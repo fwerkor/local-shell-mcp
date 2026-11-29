@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Maks. output-tokens",
   "com_endpoint_message": "Besked",
   "com_endpoint_message_new": "Besked {{0}}",
+  "com_endpoint_message_number": "Besked {{0}}",
   "com_endpoint_message_not_appendable": "Rediger din besked eller regenererer.",
   "com_endpoint_my_preset": "Min forudindstilling",
   "com_endpoint_no_presets": "Ingen forudindstillinger endnu, brug indstillingsknappen til at oprette en",

@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Առավելագույն ելքային նշաններ",
   "com_endpoint_message": "Հաղորդագրություն",
   "com_endpoint_message_new": "Հաղորդագրություն {{0}}",
+  "com_endpoint_message_number": "Հաղորդագրություն {{0}}",
   "com_endpoint_message_not_appendable": "Խմբագրել ձեր հաղորդագրությունը կամ Վերականգնել:",
   "com_endpoint_my_preset": "Իմ պրեսեթը",
   "com_endpoint_no_presets": "Նախադրվածներ դեռ չկան",

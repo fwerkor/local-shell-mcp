@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Maximális kimeneti tokenek",
   "com_endpoint_message": "Üzenet",
   "com_endpoint_message_new": "Üzenet {{0}}",
+  "com_endpoint_message_number": "Üzenet {{0}}",
   "com_endpoint_message_not_appendable": "Szerkessze az üzenetet vagy generálja újra.",
   "com_endpoint_my_preset": "Saját előre beállított",
   "com_endpoint_no_presets": "Még nincsenek előre beállítottak, használja a beállítások gombot egy létrehozásához",

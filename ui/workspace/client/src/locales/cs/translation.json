@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Maximální počet výstupních tokenů",
   "com_endpoint_message": "Zpráva",
   "com_endpoint_message_new": "Zpráva {{0}}",
+  "com_endpoint_message_number": "Zpráva {{0}}",
   "com_endpoint_message_not_appendable": "Upravte svou zprávu nebo ji znovu vygenerujte.",
   "com_endpoint_my_preset": "Moje předvolba",
   "com_endpoint_no_presets": "Žádné předvolby zatím nejsou, použijte tlačítko nastavení k vytvoření jedné",

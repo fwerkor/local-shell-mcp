@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Maksimum Çıktı Tokenleri",
   "com_endpoint_message": "Mesaj",
   "com_endpoint_message_new": "Mesaj {{0}}",
+  "com_endpoint_message_number": "Mesaj {{0}}",
   "com_endpoint_message_not_appendable": "Mesajınızı düzenleyin veya yeniden oluşturun.",
   "com_endpoint_my_preset": "Benim Hazırım",
   "com_endpoint_no_presets": "Henüz hazır ayar yok, birini oluşturmak için ayar düğmesini kullanın",

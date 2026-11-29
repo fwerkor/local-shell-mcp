@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Maks. išvesties žetonai",
   "com_endpoint_message": "Žinutė",
   "com_endpoint_message_new": "Žinutė {{0}}",
+  "com_endpoint_message_number": "Žinutė {{0}}",
   "com_endpoint_message_not_appendable": "Redaguokite žinutę arba sugeneruokite iš naujo.",
   "com_endpoint_my_preset": "Mano išankstinis nustatymas",
   "com_endpoint_no_presets": "Dar nėra išankstinių nustatymų",

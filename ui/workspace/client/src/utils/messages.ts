@@ -613,7 +613,7 @@ const getMessageNumber = (message: TMessage): number | null => {
 export const getMessageAriaLabel = (message: TMessage, localize: LocalizeFunction): string => {
   const number = getMessageNumber(message);
   return number != null
-    ? localize('com_endpoint_message_new', { 0: number })
+    ? localize('com_endpoint_message_number', { 0: number })
     : localize('com_endpoint_message');
 };
 

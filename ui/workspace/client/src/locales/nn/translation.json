@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Maks utdata Tokens",
   "com_endpoint_message": "Melding",
   "com_endpoint_message_new": "Send melding til {{0}}",
+  "com_endpoint_message_number": "Melding {{0}}",
   "com_endpoint_message_not_appendable": "Rediger meldinga di eller regenerer.",
   "com_endpoint_my_preset": "Min førehandsinnstilling",
   "com_endpoint_no_presets": "Ingen førehandsinnstillingar enno. Bruk innstillingsknappen for å lage ei.",
