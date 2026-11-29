@@ -3226,6 +3226,16 @@ def test_x11_capture_uses_composite_window_pixmap(tmp_path, monkeypatch):
     assert ("free",) in calls
     assert calls[-1] == ("close",)
 
+    with linux._capture_x11_window_sync(
+        None,
+        {"id": "atspi:1:0:sig", "pid": 1, "title": "Window",
+         "bounds": {"x": 10, "y": 20, "width": 4, "height": 3}},
+        {"DISPLAY": ":0"},
+    ) as image:
+        assert image.size == (4, 3)
+        assert image.getpixel((0, 0)) == (1, 2, 3)
+    assert calls[-1] == ("close",)
+
 
 def test_x11_capture_revalidates_target_after_pixmap_read(tmp_path, monkeypatch):
     import local_shell_mcp.gui.linux as linux
@@ -5551,3 +5561,29 @@ async def test_gui_frame_ttl_starts_when_native_capture_completes(tmp_path, monk
         await manager.frame("window:1")
     assert manager._frame_observations == {}
     get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('native', [False, True])
+async def test_internal_stream_frame_normalizes_pixels_and_releases_temp_file(tmp_path, monkeypatch, native):
+    import local_shell_mcp.gui.base as base
+
+    monkeypatch.setenv('LOCAL_SHELL_MCP_WORKSPACE_ROOT', str(tmp_path))
+    monkeypatch.setattr(base, 'temp_dir', lambda: tmp_path)
+    backend = FakeBackend()
+    if native:
+        async def capture(window_id):
+            snapshot = await backend.snapshot(window_id, screenshot_path=None, include_elements=False,
+                                              max_elements=1, max_depth=1)
+            snapshot.screenshot_image = Image.new('RGB', (600, 400), 'blue')
+            return snapshot
+        monkeypatch.setattr(backend, 'snapshot_memory', capture, raising=False)
+    manager = GuiManager(backend)
+    frame = await manager.frame_for_stream('window:1')
+    assert 'screenshot_path' not in frame
+    with frame['screenshot_image'] as image:
+        assert image.size == (300, 200)
+    assert list(tmp_path.glob('gui-frame-*.png')) == []
+    assert frame['observation_id'] in manager._frame_observations
+    await manager.discard_frame_observation('window:1', frame['observation_id'])
+    assert frame['observation_id'] not in manager._frame_observations

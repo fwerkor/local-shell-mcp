@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Preimenuj po vsakem odgovoru",
   "com_lsm_title_model": "Model za poimenovanje",
   "com_lsm_title_original_model": "Model pogovora",
-  "com_lsm_title_timing": "Naslovi se ustvarijo po končanem odgovoru modela."
+  "com_lsm_title_timing": "Naslovi se ustvarijo po končanem odgovoru modela.",
+  "com_lsm_workspace": "Delovni prostor kode",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Datoteke",
+  "com_lsm_workspace_unsaved": "Neshranjene spremembe",
+  "com_lsm_workspace_disconnected": "Prekinjena povezava",
+  "com_lsm_workspace_connecting": "Povezovanje",
+  "com_lsm_workspace_connected": "Povezan",
+  "com_lsm_workspace_open_desktop": "Namizje",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Izberite okno",
+  "com_lsm_workspace_reconnect": "Ponovno vzpostavite povezavo",
+  "com_lsm_workspace_toggle_explorer": "Preklapljanje datotek",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

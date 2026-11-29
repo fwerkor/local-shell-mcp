@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Átnevezés minden válasz után",
   "com_lsm_title_model": "Elnevezési modell",
   "com_lsm_title_original_model": "A beszélgetés modellje",
-  "com_lsm_title_timing": "A címek a modell válaszának befejezése után jönnek létre."
+  "com_lsm_title_timing": "A címek a modell válaszának befejezése után jönnek létre.",
+  "com_lsm_workspace": "Kód munkaterület",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Fájlok",
+  "com_lsm_workspace_unsaved": "Nem mentett módosítások",
+  "com_lsm_workspace_disconnected": "Lekapcsolva",
+  "com_lsm_workspace_connecting": "Csatlakozás",
+  "com_lsm_workspace_connected": "Csatlakozva",
+  "com_lsm_workspace_open_desktop": "Asztali",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Válasszon egy ablakot",
+  "com_lsm_workspace_reconnect": "Csatlakozzon újra",
+  "com_lsm_workspace_toggle_explorer": "Fájlok váltása",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

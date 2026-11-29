@@ -49,7 +49,8 @@ def test_webui_bootstrap_reports_tui_availability(monkeypatch):
     from starlette.requests import Request
 
     settings = SimpleNamespace(remote_enabled=False, state_backend="sqlite",
-                               live_workspace_enabled=False, ui_wallpaper="none")
+                               live_workspace_enabled=False, ui_wallpaper="none",
+                               ui_path="/ui", auth_mode="none")
     monkeypatch.setattr(ui, "get_settings", lambda: settings)
     monkeypatch.setattr(ui, "_require_ui_scopes", lambda *args, **kwargs: None)
     monkeypatch.setattr(ui, "_machine_rows", lambda: [])
@@ -58,4 +59,7 @@ def test_webui_bootstrap_reports_tui_availability(monkeypatch):
         monkeypatch.setattr(ui, "tui_runtime_available", lambda value=available: value)
         response = asyncio.run(ui.api_bootstrap(request))
         assert response.status_code == 200
-        assert json.loads(response.body)["data"]["features"]["tui"] is available
+        data = json.loads(response.body)["data"]
+        assert data["features"]["tui"] is available
+        assert data["ui_path"] == "/ui"
+        assert data["auth_mode"] == "none"

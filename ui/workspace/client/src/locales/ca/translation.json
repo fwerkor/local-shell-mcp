@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Canvia el nom després de cada resposta",
   "com_lsm_title_model": "Model per als noms",
   "com_lsm_title_original_model": "Model de la conversa",
-  "com_lsm_title_timing": "Els títols es generen quan el model ha acabat de respondre."
+  "com_lsm_title_timing": "Els títols es generen quan el model ha acabat de respondre.",
+  "com_lsm_workspace": "Espai de treball de codi",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Fitxers",
+  "com_lsm_workspace_unsaved": "Canvis no desats",
+  "com_lsm_workspace_disconnected": "Desconnectat",
+  "com_lsm_workspace_connecting": "Connectant",
+  "com_lsm_workspace_connected": "Connectat",
+  "com_lsm_workspace_open_desktop": "Escriptori",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Seleccioneu una finestra",
+  "com_lsm_workspace_reconnect": "Torna a connectar",
+  "com_lsm_workspace_toggle_explorer": "Commuta els fitxers",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

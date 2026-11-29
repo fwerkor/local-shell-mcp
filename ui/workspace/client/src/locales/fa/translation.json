@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "تغییر نام پس از هر پاسخ",
   "com_lsm_title_model": "مدل نام‌گذاری",
   "com_lsm_title_original_model": "مدل گفتگو",
-  "com_lsm_title_timing": "عنوان‌ها پس از تکمیل پاسخ مدل تولید می‌شوند."
+  "com_lsm_title_timing": "عنوان‌ها پس از تکمیل پاسخ مدل تولید می‌شوند.",
+  "com_lsm_workspace": "فضای کاری کد",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "فایل‌ها",
+  "com_lsm_workspace_unsaved": "تغییرات ذخیره نشده",
+  "com_lsm_workspace_disconnected": "قطع شد",
+  "com_lsm_workspace_connecting": "در حال اتصال",
+  "com_lsm_workspace_connected": "متصل شد",
+  "com_lsm_workspace_open_desktop": "دسکتاپ",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "یک پنجره را انتخاب کنید",
+  "com_lsm_workspace_reconnect": "اتصال مجدد",
+  "com_lsm_workspace_toggle_explorer": "تغییر وضعیت فایل ها",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "เปลี่ยนชื่อหลังทุกคำตอบ",
   "com_lsm_title_model": "โมเดลสำหรับตั้งชื่อ",
   "com_lsm_title_original_model": "โมเดลของการสนทนา",
-  "com_lsm_title_timing": "ระบบจะสร้างชื่อหลังจากที่โมเดลตอบเสร็จแล้ว"
+  "com_lsm_title_timing": "ระบบจะสร้างชื่อหลังจากที่โมเดลตอบเสร็จแล้ว",
+  "com_lsm_workspace": "พื้นที่ทำงานโค้ด",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "ไฟล์",
+  "com_lsm_workspace_unsaved": "การเปลี่ยนแปลงที่ไม่ได้บันทึก",
+  "com_lsm_workspace_disconnected": "ตัดการเชื่อมต่อแล้ว",
+  "com_lsm_workspace_connecting": "กำลังเชื่อมต่อ",
+  "com_lsm_workspace_connected": "เชื่อมต่อแล้ว",
+  "com_lsm_workspace_open_desktop": "เดสก์ท็อป",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "เลือกหน้าต่าง",
+  "com_lsm_workspace_reconnect": "เชื่อมต่อใหม่",
+  "com_lsm_workspace_toggle_explorer": "สลับไฟล์",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

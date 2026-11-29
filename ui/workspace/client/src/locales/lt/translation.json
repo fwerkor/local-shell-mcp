@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Pervadinti po kiekvieno atsakymo",
   "com_lsm_title_model": "Pavadinimų kūrimo modelis",
   "com_lsm_title_original_model": "Pokalbio modelis",
-  "com_lsm_title_timing": "Pavadinimai generuojami modeliui baigus atsakyti."
+  "com_lsm_title_timing": "Pavadinimai generuojami modeliui baigus atsakyti.",
+  "com_lsm_workspace": "Kodo darbo sritis",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Failai",
+  "com_lsm_workspace_unsaved": "Neišsaugoti pakeitimai",
+  "com_lsm_workspace_disconnected": "Atjungta",
+  "com_lsm_workspace_connecting": "Jungiamasi",
+  "com_lsm_workspace_connected": "Prisijungta",
+  "com_lsm_workspace_open_desktop": "Darbalaukis",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Pasirinkite langą",
+  "com_lsm_workspace_reconnect": "Prisijungti iš naujo",
+  "com_lsm_workspace_toggle_explorer": "Perjungti failus",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

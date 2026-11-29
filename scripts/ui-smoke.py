@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import socket
@@ -11,6 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,31 +60,86 @@ def run_browser(port: int) -> None:
             page.get_by_role("button", name="Approve access", exact=True).click()
             page.wait_for_url("**/c/new", timeout=30_000)
             expect(page.locator("#root")).not_to_be_empty(timeout=30_000)
-            # All control routes are the retained React application, not an iframe/old UI.
-            for section, title in [("overview", "Overview"), ("files", "Files"),
-                                   ("terminals", "Terminals"), ("desktop", "Desktop"),
-                                   ("sessions", "Sessions"), ("remotes", "Remotes"),
-                                   ("audit", "Audit"), ("settings", "Settings")]:
-                page.goto(origin + "/control/" + section)
-                expect(page.get_by_role("heading", name=title, exact=True).first).to_be_visible(timeout=20_000)
-                assert page.locator("#application").count() == 0
-                assert page.locator('iframe[src^="/ui"]').count() == 0
+            # The former pages are now panels in a single workspace.
+            page.goto(origin + "/control/workspace")
+            expect(page.get_by_role("tree")).to_be_visible(timeout=20_000)
+            for name in ("Terminals", "Jobs", "Sessions", "Audit", "Machines"):
+                panel = page.get_by_role("tab", name=name, exact=True)
+                expect(panel).to_be_visible()
+                panel.click()
+                expect(panel).to_have_attribute("aria-selected", "true")
+            expect(page.get_by_role("button", name="Open desktop", exact=True)).to_be_visible()
+            assert page.locator("#application").count() == 0
+            assert page.locator('iframe[src^="/ui"]').count() == 0
+            # The legacy file route is still a compatible workspace entry.
             page.goto(origin + "/control/files")
-            expect(page.get_by_text("mouse-second.txt", exact=True)).to_be_visible(timeout=20_000)
-            # The modern file browser edits through the native LSM API.
-            page.get_by_text("mouse-second.txt", exact=True).click()
-            page.get_by_role("button", name="Edit", exact=True).click()
-            editor = page.get_by_role("textbox", name="File editor", exact=True)
-            expect(editor).to_be_visible(timeout=10_000)
-            editor.fill("React workspace smoke edited this file")
-            page.get_by_role("button", name="Save", exact=True).click()
+            entry = page.get_by_role("treeitem", name="mouse-second.txt", exact=True)
+            expect(entry).to_be_visible(timeout=20_000)
+            entry.click()
+            editor = page.locator(".monaco-editor .view-lines")
+            expect(editor).to_contain_text("second", timeout=20_000)
+            editor.click()
+            page.keyboard.press("ControlOrMeta+a")
+            page.keyboard.insert_text("React workspace smoke edited this file")
+            save = page.get_by_role("button", name="Save", exact=True)
+            expect(save).to_be_enabled()
+            save.click()
+            expect(save).to_be_disabled(timeout=20_000)
             page.reload()
-            page.get_by_text("mouse-second.txt", exact=True).click()
-            page.get_by_role("button", name="Edit", exact=True).click()
-            expect(page.get_by_role("textbox", name="File editor", exact=True)).to_have_value("React workspace smoke edited this file")
+            page.get_by_role("treeitem", name="mouse-second.txt", exact=True).click()
+            expect(page.locator(".monaco-editor .view-lines")).to_contain_text(
+                "React workspace smoke edited this file", timeout=20_000
+            )
+            # Exercise the browser renderer with synthetic, deterministic frame data.
+            # No physical display, remote machine or user application is involved.
+            first = io.BytesIO()
+            Image.new("RGB", (320, 200), "white").save(first, "JPEG")
+            delta = io.BytesIO()
+            Image.new("RGB", (16, 16), "blue").save(delta, "PNG")
+            acknowledgements = []
+
+            def display_socket(ws):
+                metadata = {"type": "frame", "image": True, "ttl_s": 25,
+                            "bounds": {"x": 0, "y": 0, "width": 320, "height": 200},
+                            "coordinate_input": False}
+
+                def receive(message):
+                    if not isinstance(message, str):
+                        return
+                    packet = json.loads(message)
+                    if packet.get("type") != "frame-ack":
+                        return
+                    acknowledgements.append(packet["frame_id"])
+                    if packet["frame_id"] == 1:
+                        ws.send(json.dumps({**metadata, "observation_id": "fixture-2", "frame_id": 2,
+                                            "patch": {"base_id": 1, "x": 10, "y": 10, "width": 16, "height": 16}}))
+                        ws.send(delta.getvalue())
+
+                ws.on_message(receive)
+                ws.send(json.dumps({"type": "ready"}))
+                ws.send(json.dumps({**metadata, "observation_id": "fixture-1", "frame_id": 1}))
+                ws.send(first.getvalue())
+
+            page.route("**/api/lsm/controller/gui/windows**", lambda route: route.fulfill(json={
+                "ok": True, "data": {"available": True, "windows": [{"window_id": "fixture", "title": "Synthetic desktop"}]}
+            }))
+            page.route_web_socket("**/ws/desktop?**", display_socket)
+            page.get_by_role("button", name="Open desktop", exact=True).click()
+            page.get_by_role("button", name="Synthetic desktop", exact=True).click()
+            surface = page.get_by_role("img", name="Desktop window frame")
+            expect(surface).to_be_visible(timeout=20_000)
+            page.wait_for_function("""() => {
+                const c = document.querySelector('canvas[aria-label="Desktop window frame"]');
+                if (!c || c.width !== 320 || c.height !== 200) return false;
+                const ctx = c.getContext('2d');
+                const inside = ctx.getImageData(12, 12, 1, 1).data;
+                const outside = ctx.getImageData(100, 100, 1, 1).data;
+                return inside[0] === 0 && inside[1] === 0 && inside[2] === 255 && outside[0] > 245;
+            }""", timeout=20_000)
+            assert acknowledgements == [1, 2]
             page.set_viewport_size({"width": 390, "height": 844})
-            page.goto(origin + "/control/overview")
-            expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+            page.goto(origin + "/control/workspace")
+            expect(page.get_by_role("button", name="Toggle file tree", exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
             assert not errors, errors
         finally:

@@ -1394,10 +1394,10 @@ def _x11_pixmap_to_image(
 
 
 def _capture_x11_window_sync(
-    path: Path,
+    path: Path | None,
     record: dict[str, Any],
     env: dict[str, str],
-) -> None:
+) -> Image.Image | None:
     try:
         from Xlib import X, display
     except ImportError as exc:  # pragma: no cover - Linux dependency guard
@@ -1465,7 +1465,10 @@ def _capture_x11_window_sync(
             for key in ("x", "y", "width", "height")
         ):
             raise GuiUnavailableError("X11 target window moved or resized during capture")
+        if path is None:
+            return image
         image.save(path, "PNG")
+        return None
     except GuiUnavailableError:
         raise
     except Exception as exc:
@@ -1570,6 +1573,12 @@ class LinuxGuiBackend:
             },
         }
 
+    async def snapshot_memory(self, window_id: str) -> GuiSnapshot | None:
+        if _session_type(await self._ensure_env()) != "x11":
+            return None
+        return await self.snapshot(window_id, screenshot_path=None, include_elements=False,
+                                   max_elements=1, max_depth=1, capture_in_memory=True)
+
     async def snapshot(
         self,
         window_id: str,
@@ -1578,6 +1587,7 @@ class LinuxGuiBackend:
         include_elements: bool,
         max_elements: int,
         max_depth: int,
+        capture_in_memory: bool = False,
     ) -> GuiSnapshot:
         env = await self._ensure_env()
         if _is_kde_wayland(env) and window_id.startswith("kwin:"):
@@ -1634,9 +1644,10 @@ class LinuxGuiBackend:
             }
 
         screenshot_display = None
+        screenshot_image = None
         capture_backend = None
         session_type = _session_type(env)
-        if screenshot_path is not None:
+        if screenshot_path is not None or capture_in_memory:
             list_data = await asyncio.to_thread(self._list_data, env)
             monitors = list_data.get("monitors", [])
             if session_type == "wayland":
@@ -1734,11 +1745,11 @@ class LinuxGuiBackend:
                         "call gui_state again"
                     )
             elif session_type == "x11":
-                capture_backend = await _capture_x11(
-                    screenshot_path,
-                    record,
-                    env,
-                )
+                if capture_in_memory:
+                    screenshot_image = await asyncio.to_thread(_capture_x11_window_sync, None, record, env)
+                    capture_backend = "x11-composite"
+                else:
+                    capture_backend = await _capture_x11(screenshot_path, record, env)
                 post_capture = await asyncio.to_thread(
                     self._helper,
                     {
@@ -1765,16 +1776,18 @@ class LinuxGuiBackend:
                 raise GuiUnavailableError(
                     "No graphical Linux session was found; DISPLAY/WAYLAND_DISPLAY are unavailable"
                 )
-            screenshot_display = display_screenshot_path(screenshot_path)
+            if screenshot_path is not None:
+                screenshot_display = display_screenshot_path(screenshot_path)
 
         return GuiSnapshot(
             window=record,
             elements=data.get("elements", []),
             locators=locators,
             screenshot_path=screenshot_display,
+            screenshot_image=screenshot_image,
             capabilities={
                 "accessibility": "AT-SPI",
-                "window_capture": screenshot_path is not None,
+                "window_capture": screenshot_path is not None or capture_in_memory,
                 "capture_backend": capture_backend,
                 "coordinate_space": "window-relative",
                 "coordinate_input": True,

@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Her yanıttan sonra yeniden adlandır",
   "com_lsm_title_model": "Adlandırma modeli",
   "com_lsm_title_original_model": "Sohbet modeli",
-  "com_lsm_title_timing": "Başlıklar modelin yanıtı tamamlandıktan sonra oluşturulur."
+  "com_lsm_title_timing": "Başlıklar modelin yanıtı tamamlandıktan sonra oluşturulur.",
+  "com_lsm_workspace": "Kod çalışma alanı",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Dosyalar",
+  "com_lsm_workspace_unsaved": "Kaydedilmemiş değişiklikler",
+  "com_lsm_workspace_disconnected": "Bağlantı Kesildi",
+  "com_lsm_workspace_connecting": "Bağlanıyor",
+  "com_lsm_workspace_connected": "Bağlı",
+  "com_lsm_workspace_open_desktop": "Masaüstü",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Bir pencere seçin",
+  "com_lsm_workspace_reconnect": "Yeniden Bağlan",
+  "com_lsm_workspace_toggle_explorer": "Dosyaları değiştir",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

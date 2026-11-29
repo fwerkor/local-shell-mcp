@@ -117,6 +117,9 @@ def test_worker_entrypoint_preserves_required_subprocess_helpers(monkeypatch, tm
     assert calls == [("job", ["--help"]), ("capture", 123, destination)]
     with pytest.raises(SystemExit, match="requires HWND and destination"):
         remote_worker.main(["_gui-capture-window", "123"])
+    monkeypatch.setattr(windows, "_write_capture_rgb", lambda hwnd: calls.append(("rgb", hwnd)))
+    remote_worker.main(["_gui-capture-window", "123", "--stdout-rgb"])
+    assert calls[-1] == ("rgb", 123)
 
 
 def _configure(tmp_path, monkeypatch):

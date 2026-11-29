@@ -1721,3 +1721,46 @@ def test_native_remote_binary_upload_uses_bounded_chunks(tmp_path, monkeypatch):
     assert b"".join(content for _, content in chunks) == data
     assert [offset for offset, _ in chunks] == [0, 1048576, 2097152]
     assert finishes[0]["expected_sha256"] == __import__("hashlib").sha256(data).hexdigest()
+
+
+def test_workspace_job_endpoints(tmp_path, monkeypatch):
+    from local_shell_mcp import human_ui
+
+    _configure(tmp_path, monkeypatch)
+    calls = []
+
+    async def listing(**kwargs):
+        calls.append(('list', kwargs))
+        return {'jobs': [{'job_id': 'example'}]}
+
+    async def tail(job_id, lines):
+        calls.append(('tail', job_id, lines))
+        return {'output': 'example output'}
+
+    async def stop(job_id):
+        calls.append(('stop', job_id))
+        return {'job_id': job_id, 'status': 'stopped'}
+
+    async def retry(job_id):
+        calls.append(('retry', job_id))
+        return {'job_id': 'new-job'}
+
+    monkeypatch.setattr(human_ui, 'list_jobs', listing)
+    monkeypatch.setattr(human_ui, 'tail_job', tail)
+    monkeypatch.setattr(human_ui, 'stop_job', stop)
+    monkeypatch.setattr(human_ui, 'retry_job', retry)
+    with TestClient(build_http_app()) as client:
+        prefix = '/api/ui/jobs'
+        assert client.get(prefix, params={'limit': 10000, 'offset': -5}).json()['data']['jobs'] == [{'job_id': 'example'}]
+        assert calls[-1] == ('list', {'include_finished': True, 'limit': 100, 'offset': 0})
+        assert client.get(prefix, params={'limit': 'invalid'}).status_code == 400
+        assert client.get(prefix + '/output', params={'job_id': 'example', 'lines': 10000}).json()['data']['output'] == 'example output'
+        assert calls[-1] == ('tail', 'example', 1000)
+        assert client.get(prefix + '/output').status_code == 400
+        assert client.get(prefix + '/output', params={'job_id': 'example', 'lines': 'invalid'}).status_code == 400
+        assert client.post(prefix + '/stop', json={'job_id': 'example'}).json()['data']['status'] == 'stopped'
+        assert calls[-1] == ('stop', 'example')
+        assert client.post(prefix + '/retry', json={'job_id': 'example'}).json()['data']['job_id'] == 'new-job'
+        assert calls[-1] == ('retry', 'example')
+        assert client.post(prefix + '/stop', json={}).status_code == 400
+        assert client.post(prefix + '/unsupported', json={'job_id': 'example'}).status_code == 400

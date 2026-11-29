@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Переименовывать после каждого ответа",
   "com_lsm_title_model": "Модель для названий",
   "com_lsm_title_original_model": "Модель беседы",
-  "com_lsm_title_timing": "Заголовки создаются после завершения ответа модели."
+  "com_lsm_title_timing": "Заголовки создаются после завершения ответа модели.",
+  "com_lsm_workspace": "Рабочая область кода",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Файлы",
+  "com_lsm_workspace_unsaved": "Несохраненные изменения",
+  "com_lsm_workspace_disconnected": "Отключен",
+  "com_lsm_workspace_connecting": "Соединение",
+  "com_lsm_workspace_connected": "Подключен",
+  "com_lsm_workspace_open_desktop": "Рабочий стол",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Выберите окно",
+  "com_lsm_workspace_reconnect": "Переподключиться",
+  "com_lsm_workspace_toggle_explorer": "Переключить файлы",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

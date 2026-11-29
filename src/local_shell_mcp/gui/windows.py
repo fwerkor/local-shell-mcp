@@ -5,6 +5,7 @@ import contextlib
 import ctypes
 import hashlib
 import json
+import struct
 import subprocess
 import sys
 import threading
@@ -145,7 +146,7 @@ class _BitmapInfo(ctypes.Structure):
 _WINDOW_CAPTURE_TIMEOUT_S = 15.0
 
 
-def _capture_window_image_native(hwnd: int, destination: Path) -> None:
+def _capture_window_image_native(hwnd: int, destination: Path | None) -> Image.Image | None:
     windll = getattr(ctypes, "windll", None)
     if windll is None:  # pragma: no cover - Windows-only runtime guard.
         raise GuiUnavailableError("Win32 window capture is unavailable on this platform")
@@ -259,7 +260,13 @@ def _capture_window_image_native(hwnd: int, destination: Path) -> None:
             width * 4,
             1,
         )
-        image.save(destination, format="PNG")
+        if destination is None:
+            return image
+        try:
+            image.save(destination, format="PNG")
+        finally:
+            image.close()
+        return None
     finally:
         if old_object and bitmap_selected:
             gdi32.SelectObject(memory_dc, old_object)
@@ -270,43 +277,60 @@ def _capture_window_image_native(hwnd: int, destination: Path) -> None:
         user32.ReleaseDC(ctypes.c_void_p(hwnd), window_dc)
 
 
-def _capture_window_image(hwnd: int, destination: Path) -> None:
-    if getattr(sys, "frozen", False):
-        argv = [
-            sys.executable,
-            "_gui-capture-window",
-            str(int(hwnd)),
-            str(destination),
-        ]
-    else:
-        argv = [
-            sys.executable,
-            "-m",
-            "local_shell_mcp.remote_worker",
-            "_gui-capture-window",
-            str(int(hwnd)),
-            str(destination),
-        ]
+def _write_capture_rgb(hwnd: int) -> None:
+    image = _capture_window_image_native(hwnd, None)
+    if image is None:
+        raise GuiUnavailableError("Win32 capture did not return pixels")
+    try:
+        sys.stdout.buffer.write(struct.pack("!II", *image.size))
+        sys.stdout.buffer.write(image.tobytes())
+        sys.stdout.buffer.flush()
+    finally:
+        image.close()
+
+
+def _capture_window_image(hwnd: int, destination: Path | None) -> Image.Image | None:
+    target = str(destination) if destination is not None else "--stdout-rgb"
+    argv = [sys.executable]
+    if not getattr(sys, "frozen", False):
+        argv += ["-m", "local_shell_mcp.remote_worker"]
+    argv += ["_gui-capture-window", str(int(hwnd)), target]
     try:
         completed = subprocess.run(
             argv,
             capture_output=True,
-            text=True,
+            text=destination is not None,
             check=False,
             timeout=_WINDOW_CAPTURE_TIMEOUT_S,
             **managed_process_kwargs(),
         )
     except subprocess.TimeoutExpired as exc:
-        destination.unlink(missing_ok=True)
+        if destination is not None:
+            destination.unlink(missing_ok=True)
         raise GuiUnavailableError(
             f"Win32 window capture exceeded {_WINDOW_CAPTURE_TIMEOUT_S:g}s and was terminated"
         ) from exc
     if completed.returncode != 0:
-        destination.unlink(missing_ok=True)
-        detail = completed.stderr.strip() or completed.stdout.strip()
+        if destination is not None:
+            destination.unlink(missing_ok=True)
+        detail = completed.stderr.strip()
+        if isinstance(detail, bytes):
+            detail = detail[:1024].decode("utf-8", errors="replace")
+        elif not detail and destination is not None:
+            detail = completed.stdout.strip()
         raise GuiUnavailableError(
             f"Win32 window capture helper failed: {detail or completed.returncode}"
         )
+    if destination is not None:
+        return None
+    raw = completed.stdout
+    if not isinstance(raw, bytes) or len(raw) < 8:
+        raise GuiUnavailableError("Win32 capture helper returned incomplete pixels")
+    width, height = struct.unpack_from("!II", raw)
+    if (not 0 < width <= GUI_MAX_CAPTURE_DIMENSION or not 0 < height <= GUI_MAX_CAPTURE_DIMENSION
+            or width * height > GUI_MAX_CAPTURE_PIXELS or len(raw) != 8 + width * height * 3):
+        raise GuiUnavailableError("Win32 capture helper returned invalid pixel dimensions or length")
+    return Image.frombytes("RGB", (width, height), raw[8:])
 
 
 def _safe_property(control: Any, name: str, default: Any = None) -> Any:
@@ -714,6 +738,7 @@ class WindowsGuiBackend:
         include_elements: bool,
         max_elements: int,
         max_depth: int,
+        capture_in_memory: bool = False,
     ) -> GuiSnapshot:
         window = self._find_window(window_id)
         record = _window_record(window)
@@ -778,38 +803,52 @@ class WindowsGuiBackend:
                 )
 
         screenshot_display: str | None = None
-        if screenshot_path is not None:
+        screenshot_image: Image.Image | None = None
+        if screenshot_path is not None or capture_in_memory:
             handle = int(_safe_property(window, "NativeWindowHandle", 0) or 0)
             if not handle:
                 raise GuiUnavailableError("Windows target has no native HWND for safe capture")
-            _capture_window_image(handle, screenshot_path)
-            current = self._find_window(window_id, record)
-            current_record = _window_record(current)
-            if current_record is None:
-                raise LookupError(
-                    f"Window is no longer safely capturable after capture: {window_id}"
-                )
-            if current_record.get("bounds") != record.get("bounds"):
-                raise LookupError(
-                    f"Window moved or resized during capture: {window_id}"
-                )
-            if not screenshot_path.is_file():
-                raise GuiUnavailableError("Win32 window capture did not produce an image")
-            screenshot_display = display_screenshot_path(screenshot_path)
+            screenshot_image = _capture_window_image(handle, screenshot_path)
+            try:
+                current = self._find_window(window_id, record)
+                current_record = _window_record(current)
+                if current_record is None:
+                    raise LookupError(
+                        f"Window is no longer safely capturable after capture: {window_id}"
+                    )
+                if current_record.get("bounds") != record.get("bounds"):
+                    raise LookupError(f"Window moved or resized during capture: {window_id}")
+                if capture_in_memory:
+                    if screenshot_image is None:
+                        raise GuiUnavailableError("Win32 window capture did not return pixels")
+                elif screenshot_path is not None:
+                    if not screenshot_path.is_file():
+                        raise GuiUnavailableError("Win32 window capture did not produce an image")
+                    screenshot_display = display_screenshot_path(screenshot_path)
+            except BaseException:
+                if screenshot_image is not None:
+                    screenshot_image.close()
+                raise
 
         return GuiSnapshot(
             window=record,
             elements=elements,
             locators=locators,
             screenshot_path=screenshot_display,
+            screenshot_image=screenshot_image,
             capabilities={
                 "accessibility": "UI Automation",
-                "window_capture": screenshot_path is not None,
+                "window_capture": screenshot_path is not None or capture_in_memory,
                 "coordinate_space": "window-relative",
                 "coordinate_input": True,
                 "semantic_actions": True,
             },
         )
+
+    async def snapshot_memory(self, window_id: str) -> GuiSnapshot:
+        return await self._run_uia(self._snapshot_sync, window_id, screenshot_path=None,
+                                   include_elements=False, max_elements=1, max_depth=1,
+                                   capture_in_memory=True)
 
     async def snapshot(
         self,

@@ -204,41 +204,26 @@ async def test_capture_frame_cleanup_success_failure(tmp_path, monkeypatch):
     assert not (tmp_path / "gui-frame-2.png").exists()
 
 
-def test_post_frame_serialization_and_rejects_wrong_response(monkeypatch):
-    import urllib.request
+@pytest.mark.asyncio
+async def test_post_frame_serialization_and_rejects_wrong_response():
+    import httpx
 
     requests = []
 
-    class Response:
-        def __init__(self, body):
-            self.body = body
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_):
-            pass
-
-        def read(self, size):
-            assert size == stream_module.MAX_WORKER_ACTION_RESPONSE_BYTES + 1
-            return self.body
-
-    def fake_open(request, timeout):
+    def respond(request):
         requests.append(request)
-        assert timeout == 30
-        return Response(b'{"actions":[],"refresh":false}')
+        return httpx.Response(200, json={"actions": [], "refresh": False} if len(requests) == 1 else [])
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_open)
     stream_module.configure_worker_stream("https://controller/", {"Authorization": "Bearer worker"})
-    result = stream_module._post_frame("https://controller/remote/gui/stream/s", {"frame": {"type": "frame"}}, "secret")
-    assert result == {"actions": [], "refresh": False}
-    request = requests[0]
-    assert request.get_header("Authorization") == "Bearer worker"
-    assert request.get_header("X-lsm-desktop-secret") == "secret"
-    assert json.loads(request.data) == {"frame": {"type": "frame"}}
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *args, **kwargs: Response(b"[]"))
-    with pytest.raises(ValueError, match="Invalid desktop controller response"):
-        stream_module._post_frame("https://controller/remote/gui/stream/s", {}, "secret")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        result = await stream_module._post_frame("https://controller/remote/gui/stream/s", {"frame": {"type": "frame"}}, "secret", client)
+        assert result == {"actions": [], "refresh": False}
+        request = requests[0]
+        assert request.headers["Authorization"] == "Bearer worker"
+        assert request.headers["X-LSM-Desktop-Secret"] == "secret"
+        assert json.loads(request.content) == {"frame": {"type": "frame"}}
+        with pytest.raises(ValueError, match="Invalid desktop controller response"):
+            await stream_module._post_frame("https://controller/remote/gui/stream/s", {}, "secret", client)
 
 
 @pytest.mark.asyncio
@@ -262,7 +247,7 @@ async def test_worker_stream_success_deduplicates_and_runs_actions(monkeypatch):
             "capabilities": {"coordinate_input": True},
         }, b"\xff\xd8\xffsame"
 
-    def post(url, payload, secret):
+    async def post(url, payload, secret, _client):
         requests.append(payload)
         if len(requests) == 1:
             return {"actions": [
@@ -316,7 +301,7 @@ async def test_worker_stream_action_errors_and_focus_sensitive_heartbeat(monkeyp
             "observation_ttl_s": 20, "capabilities": {"coordinate_input": True},
         }, b"\xff\xd8\xffsame"
 
-    def post(url, payload, secret):
+    async def post(url, payload, secret, _client):
         requests.append(payload)
         if len(requests) == 2:
             return {"actions": [{"observation_id": "o1", "bounds": {}, "action": {"type": "click", "x": 1, "y": 1}}], "refresh": True}
@@ -361,7 +346,7 @@ async def test_focus_sensitive_action_in_frame_response_triggers_next_capture(mo
             "observation_ttl_s": 20, "capabilities": {"coordinate_input": True},
         }, b"\xff\xd8\xffsame"
 
-    def post(url, payload, secret):
+    async def post(url, payload, secret, _client):
         posts.append(payload)
         if len(posts) == 1:
             return {"actions": [{"request_id": 7, "observation_id": "o1", "bounds": {},
@@ -423,7 +408,7 @@ async def test_worker_stream_reports_network_failure_and_cleans_up(monkeypatch):
     async def capture(*_):
         return {"window": {"bounds": {}}, "observation_id": "o1", "observation_ttl_s": 20}, b"\xff\xd8\xffframe"
 
-    def fail(url, payload, secret):
+    async def fail(url, payload, secret, _client):
         requests.append(payload)
         if len(requests) == 1:
             raise RuntimeError("connection lost")
@@ -517,7 +502,7 @@ async def test_failing_native_capture_does_not_silently_keep_remote_stream_alive
     async def capture(*_):
         raise RuntimeError("screen denied")
 
-    def post(url, payload, secret):
+    async def post(url, payload, secret, _client):
         posts.append(payload)
         return {"actions": [], "refresh": False}
 
@@ -794,7 +779,7 @@ async def test_worker_acknowledges_completed_and_failed_focus_sensitive_actions(
             "observation_id": "o1",
             "observation_ttl_s": 20,
         }, b"\xff\xd8\xffframe"
-    def post(url, payload, secret):
+    async def post(url, payload, secret, _client):
         sent.append(payload)
         if len(sent) == 2:
             return {"actions": [
@@ -884,7 +869,7 @@ async def test_worker_regular_mode_reports_failed_input_without_killing_stream(m
         return {"window": {"bounds": {}}, "observation_id": "o1",
                 "observation_ttl_s": 20}, b"\xff\xd8\xffdata"
 
-    def post(url, payload, secret):
+    async def post(url, payload, secret, _client):
         posts.append(payload)
         if len(posts) == 1:
             return {"actions": [{"request_id": 17, "observation_id": "o1",
@@ -1042,38 +1027,20 @@ def test_desktop_local_disabled_by_settings(monkeypatch):
         assert denied.value.code == 4403
 
 
-def test_remote_worker_action_response_supports_four_max_length_text_inputs(monkeypatch):
-    import urllib.request
+@pytest.mark.asyncio
+async def test_remote_worker_action_response_supports_four_max_length_text_inputs():
+    import httpx
 
     actions = [{"request_id": i, "observation_id": "observation",
                 "bounds": {"x": 0, "y": 0, "width": 100, "height": 100},
                 "action": {"type": "type", "text": "x" * 4096}} for i in range(4)]
     data = json.dumps({"actions": actions}).encode()
     assert len(data) > 16 * 1024
-
-    class Response:
-        def __init__(self, body):
-            self.body = body
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_):
-            pass
-
-        def read(self, size):
-            assert size == stream_module.MAX_WORKER_ACTION_RESPONSE_BYTES + 1
-            return self.body[:size]
-
-    monkeypatch.setattr(urllib.request, "urlopen",
-                        lambda *args, **kwargs: Response(data))
-    assert stream_module._post_frame("https://controller/remote/gui/stream/id", {}, "secret") == {
-        "actions": actions,
-    }
-    monkeypatch.setattr(urllib.request, "urlopen",
-                        lambda *args, **kwargs: Response(b"x" * (stream_module.MAX_WORKER_ACTION_RESPONSE_BYTES + 1)))
-    with pytest.raises(ValueError, match="response is too large"):
-        stream_module._post_frame("https://controller/remote/gui/stream/id", {}, "secret")
+    responses = iter((data, b"x" * (stream_module.MAX_WORKER_ACTION_RESPONSE_BYTES + 1)))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, content=next(responses)))) as client:
+        assert await stream_module._post_frame("https://controller/remote/gui/stream/id", {}, "secret", client) == {"actions": actions}
+        with pytest.raises(ValueError, match="response is too large"):
+            await stream_module._post_frame("https://controller/remote/gui/stream/id", {}, "secret", client)
 
 
 @pytest.mark.asyncio
@@ -1092,7 +1059,7 @@ async def test_worker_reports_initial_gui_discovery_failure_and_cleans_task(monk
     monkeypatch.setattr(gui, "get_gui_manager", manager_factory)
     stream_module.configure_worker_stream("https://controller", {"Authorization": "Bearer worker"})
     posts = []
-    def post(url, payload, secret):
+    async def post(url, payload, secret, _client):
         posts.append(payload)
         return {"actions": [], "refresh": False}
     monkeypatch.setattr(stream_module, "_post_frame", post)
@@ -1288,3 +1255,510 @@ def test_worker_frame_ignores_non_string_error_messages():
         'errors': [False],
     })
     assert stream.frames.empty()
+
+
+def test_adaptive_pacer_downgrades_fast_and_recovers_gradually():
+    pacer = stream_module.AdaptivePacer()
+    assert pacer.level == 2
+    pacer.sample(48_000, 0.8)
+    assert pacer.level == 1
+    pacer.sample(20_000, 0.9)
+    assert pacer.level == 0
+    for _ in range(4):
+        pacer.sample(10_000, 0.025)
+    assert pacer.level == 0
+    pacer.sample(10_000, 0.025)
+    assert pacer.level == 1
+    for _ in range(40):
+        pacer.sample(10_000, 0.01)
+    assert pacer.level == len(stream_module.FRAME_PROFILES) - 1
+    for _ in range(8):
+        interval = pacer.interval(False)
+    assert interval == 0.9
+    assert pacer.interval(False, interactive=True) == pacer.profile.interval
+
+
+def test_adaptive_profiles_enforce_independent_jpeg_budgets(tmp_path):
+    path = tmp_path / 'frame.png'
+    Image.effect_noise((1920, 1080), 65).convert('RGB').save(path)
+    for profile in stream_module.FRAME_PROFILES:
+        data = stream_module.compress_frame(path, profile)
+        assert len(data) <= profile.max_bytes
+        with Image.open(io.BytesIO(data)) as image:
+            assert image.width <= profile.width
+            assert image.height <= profile.height
+
+
+def test_adaptive_worker_feedback_reduces_profile_when_image_queue_overflows():
+    stream = stream_module.DesktopStream('node', 'win', adaptive=True)
+    stream_module.STREAMS[stream.key] = stream
+    metadata = {'type': 'frame', 'bounds': {}, 'observation_id': 'one'}
+    body = {'frame': metadata, 'image': base64.b64encode(b'\xff\xd8\xfftest').decode()}
+    assert stream_module.worker_frame(stream.key, stream.secret, 'node', body)['profile_level'] == 2
+    assert stream_module.worker_frame(stream.key, stream.secret, 'node', body)['profile_level'] == 1
+    assert stream.frames.qsize() == 1
+    assert stream_module.worker_frame(stream.key, stream.secret, 'node', {'frame': metadata})['profile_level'] == 1
+
+
+def test_adaptive_desktop_waits_for_matching_browser_frame_ack(tmp_path, monkeypatch):
+    manager = FakeManager(tmp_path)
+    monkeypatch.setattr(stream_module, 'temp_dir', lambda: tmp_path)
+    monkeypatch.setattr(gui, 'get_gui_manager', lambda: manager)
+    with (TestClient(Starlette(routes=human_ui.ui_routes())) as client,
+          client.websocket_connect('/ui/ws/desktop?machine=local&window_id=win&adaptive=1') as ws):
+        assert ws.receive_json() == {'type': 'ready'}
+        first = ws.receive_json()
+        ws.receive_bytes()
+        assert first['frame_id'] == 1
+        ws.send_json({'type': 'frame-ack', 'frame_id': 2})
+        time.sleep(0.5)
+        assert manager.captured == 1
+        ws.send_json({'type': 'refresh'})
+        ws.send_json({'type': 'frame-ack', 'frame_id': 1})
+        second = ws.receive_json()
+        assert second['frame_id'] == 2
+        ws.receive_bytes()
+        ws.send_json({'type': 'frame-ack', 'frame_id': 2})
+
+
+def test_adaptive_minimum_profile_still_throttles_on_slow_links():
+    pacer = stream_module.AdaptivePacer(level=0)
+    pacer.sample(10_000, 2.0)
+    assert pacer.level == 0
+    assert pacer.network_interval == pytest.approx(2.3)
+    stream = stream_module.DesktopStream('node', 'win', adaptive=True, pacer=pacer)
+    stream_module.STREAMS[stream.key] = stream
+    feedback = stream_module.worker_frame(stream.key, stream.secret, 'node', {})
+    assert feedback['interval_s'] == pytest.approx(2.3)
+    for _ in range(30):
+        pacer.sample(10_000, 0.02)
+    assert pacer.level == len(stream_module.FRAME_PROFILES) - 1
+    assert pacer.network_interval == pacer.profile.interval
+
+
+def test_frame_encoder_reuses_only_identical_source_and_profile(tmp_path, monkeypatch):
+    path = tmp_path / 'frame.png'
+    Image.new('RGB', (640, 480), 'green').save(path)
+    calls = []
+    compress = stream_module.compress_frame
+
+    def counted(source, profile):
+        calls.append(profile)
+        return compress(source, profile)
+
+    monkeypatch.setattr(stream_module, 'compress_frame', counted)
+    encoder = stream_module.FrameEncoder()
+    low, high = stream_module.FRAME_PROFILES[0], stream_module.FRAME_PROFILES[3]
+    first = encoder.encode(path, low)
+    assert encoder.encode(path, low) is first
+    assert len(calls) == 1
+    encoder.encode(path, high)
+    assert len(calls) == 2
+    Image.new('RGB', (640, 480), 'blue').save(path)
+    assert encoder.encode(path, high) != first
+    assert len(calls) == 3
+    another = stream_module.FrameEncoder()
+    another.encode(path, high)
+    assert len(calls) == 4
+
+
+def test_adaptive_pacer_handles_abrupt_bandwidth_drop_and_recovery():
+    pacer = stream_module.AdaptivePacer()
+    # The service time includes a fixed latency and image transfer time.
+    def transmit(bytes_per_second, latency):
+        size = pacer.profile.max_bytes
+        pacer.sample(size, latency + size / bytes_per_second)
+
+    for _ in range(20):
+        transmit(5_000_000, 0.005)
+    assert pacer.level == 4
+    for _ in range(4):
+        transmit(20_000, 0.15)
+    assert pacer.level == 0
+    for _ in range(10):
+        transmit(4_000, 0.15)
+    assert pacer.level == 0
+    assert pacer.network_interval > 3
+    for _ in range(40):
+        transmit(5_000_000, 0.005)
+    assert pacer.level == 4
+    assert pacer.network_interval == pacer.profile.interval
+
+
+@pytest.mark.asyncio
+async def test_adaptive_encoder_follows_bottleneck_feedback(monkeypatch):
+    manager = FakeManager(Path('/tmp'))
+    monkeypatch.setattr(gui, 'get_gui_manager', lambda: manager)
+    stream_module.configure_worker_stream('https://controller', {'Authorization': 'Bearer worker'})
+    profiles = []
+    encoders = []
+    posts = []
+
+    async def capture(_manager, _window, profile=None, encoder=None):
+        profiles.append(profile)
+        encoders.append(encoder)
+        return {
+            'window': {'bounds': {'x': 0, 'y': 0, 'width': 10, 'height': 10}},
+            'observation_id': f'obs-{len(profiles)}', 'observation_ttl_s': 20,
+            'capabilities': {'coordinate_input': True},
+        }, b'\xff\xd8\xff' + bytes([len(profiles)])
+
+    async def post(_url, payload, _secret, _client):
+        posts.append(payload)
+        level = 0 if len(posts) == 1 else 4
+        return {'actions': [], 'refresh': False, 'profile_level': level,
+                'interval_s': stream_module.FRAME_PROFILES[level].interval}
+
+    monkeypatch.setattr(stream_module, 'capture_frame', capture)
+    monkeypatch.setattr(stream_module, '_post_frame', post)
+    task = asyncio.create_task(stream_module._worker_stream_loop('stream', 'secret', 'win'))
+    try:
+        async with asyncio.timeout(6):
+            while len(profiles) < 3:
+                await asyncio.sleep(0.01)
+        assert profiles[:3] == [None, stream_module.FRAME_PROFILES[0], stream_module.FRAME_PROFILES[2]]
+        assert encoders[0] is None
+        assert isinstance(encoders[1], stream_module.FrameEncoder)
+        assert encoders[1] is encoders[2]
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+def _jpeg_fixture(image):
+    output = io.BytesIO()
+    image.save(output, 'JPEG', quality=55)
+    return output.getvalue()
+
+
+def test_browser_rectangle_codec_roundtrips_and_falls_back():
+    from PIL import ImageChops, ImageDraw
+
+    encoder = stream_module.BrowserFrameEncoder()
+    original = Image.effect_noise((640, 480), 45).convert('RGB')
+    keyframe = _jpeg_fixture(original)
+    assert encoder.encode(keyframe, 1) == ({}, keyframe)
+    changed = original.copy()
+    ImageDraw.Draw(changed).rectangle((32, 32, 47, 47), fill='blue')
+    next_frame = _jpeg_fixture(changed)
+    metadata, patch = encoder.encode(next_frame, 2)
+    rect = metadata['patch']
+    assert rect['base_id'] == 1
+    assert len(patch) < len(next_frame) * 0.2
+    with Image.open(io.BytesIO(keyframe)) as previous, Image.open(io.BytesIO(patch)) as delta:
+        reconstructed = previous.convert('RGB')
+        reconstructed.paste(delta, (rect['x'], rect['y']))
+    with Image.open(io.BytesIO(next_frame)) as expected:
+        assert ImageChops.difference(reconstructed, expected.convert('RGB')).getbbox() is None
+    # Identical frames, wholesale screen changes and resolution changes fall back.
+    assert encoder.encode(next_frame, 3) == ({}, next_frame)
+    full_change = _jpeg_fixture(Image.new('RGB', original.size, 'red'))
+    assert encoder.encode(full_change, 4) == ({}, full_change)
+    smaller = _jpeg_fixture(Image.new('RGB', (320, 240), 'red'))
+    assert encoder.encode(smaller, 5) == ({}, smaller)
+    invalid = b'not a jpeg'
+    assert encoder.encode(invalid, 6) == ({}, invalid)
+    assert encoder.previous is None
+    assert encoder.encode(next_frame, 7) == ({}, next_frame)
+
+
+def test_browser_rectangle_codec_rejects_unhelpful_delta():
+    from PIL import ImageDraw
+
+    encoder = stream_module.BrowserFrameEncoder()
+    original = Image.new('RGB', (640, 480), 'white')
+    encoder.encode(_jpeg_fixture(original), 1)
+    ImageDraw.Draw(original).rectangle((20, 20, 319, 319), fill='red')
+    # Noise compresses poorly as a lossless patch.
+    original.paste(Image.effect_noise((300, 300), 70).convert('RGB'), (20, 20))
+    full = _jpeg_fixture(original)
+    assert encoder.encode(full, 2) == ({}, full)
+
+
+def test_browser_patch_protocol_uses_acknowledged_frame(monkeypatch):
+    from PIL import ImageDraw
+
+    async def remote_call(*args, **kwargs):
+        return {'started': True}
+
+    monkeypatch.setattr(human_ui, '_remote_call', remote_call)
+    first = Image.effect_noise((640, 480), 45).convert('RGB')
+    second = first.copy()
+    ImageDraw.Draw(second).rectangle((32, 32, 47, 47), fill='blue')
+    with (TestClient(Starlette(routes=human_ui.ui_routes())) as client,
+          client.websocket_connect('/ui/ws/desktop?machine=node&window_id=win&adaptive=1&patches=1') as ws):
+        assert ws.receive_json() == {'type': 'ready'}
+        stream = next(iter(stream_module.STREAMS.values()))
+        for i, source in enumerate((first, second), 1):
+            full = _jpeg_fixture(source)
+            stream.enqueue_frame({'type': 'frame', 'observation_id': str(i), 'bounds': {}, 'ttl_s': 20}, full)
+            message = ws.receive_json()
+            data = ws.receive_bytes()
+            assert message['frame_id'] == i
+            if i == 1:
+                assert 'patch' not in message and data == full
+            else:
+                assert message['patch']['base_id'] == 1
+                assert len(data) < len(full) * 0.2
+                assert data.startswith(b'\x89PNG')
+            ws.send_json({'type': 'frame-ack', 'frame_id': i})
+
+
+def _restart_jpeg_fixture(image):
+    output = io.BytesIO()
+    image.save(output, 'JPEG', quality=55, restart_marker_rows=1)
+    return output.getvalue()
+
+
+def test_worker_jpeg_delta_preserves_encoded_bytes_and_multiple_changed_rows():
+    from PIL import ImageDraw
+
+    original = Image.effect_noise((640, 480), 25).convert('RGB')
+    base = _restart_jpeg_fixture(original)
+    changed = original.copy()
+    draw = ImageDraw.Draw(changed)
+    draw.rectangle((32, 32, 47, 47), fill='blue')
+    draw.rectangle((500, 400, 515, 415), fill='red')
+    current = _restart_jpeg_fixture(changed)
+    delta = stream_module.jpeg_delta(base, current)
+    assert delta is not None
+    assert len(json.dumps(delta)) < len(base) / 2
+    assert stream_module.restore_jpeg_delta(base, delta) == current
+    assert stream_module.jpeg_delta(base, _restart_jpeg_fixture(Image.new('RGB', (320, 240)))) is None
+    assert stream_module.jpeg_delta(b'', current) is None
+    assert stream_module.jpeg_delta(base, _restart_jpeg_fixture(Image.effect_noise((640, 480), 40))) is None
+
+
+def test_worker_jpeg_delta_invalid_inputs_are_rejected():
+    import copy
+
+    from PIL import ImageDraw
+
+    first = Image.effect_noise((640, 480), 25).convert('RGB')
+    base = _restart_jpeg_fixture(first)
+    ImageDraw.Draw(first).rectangle((32, 32, 47, 47), fill='blue')
+    current = _restart_jpeg_fixture(first)
+    delta = stream_module.jpeg_delta(base, current)
+    assert delta
+    index, payload = delta['changes'][0]
+    bad = [None, {**delta, 'base': 'bad'}, {**delta, 'digest': 'bad'},
+           {**delta, 'changes': 'bad'}, {**delta, 'changes': [None]},
+           {**delta, 'changes': [[True, payload]]}, {**delta, 'changes': [[-1, payload]]},
+           {**delta, 'changes': [[999, payload]]}, {**delta, 'changes': [[index, '%%%']]},
+           {**delta, 'changes': [[index, payload], [index, payload]]},
+           {**delta, 'changes': [[index, base64.b64encode(b'x' * stream_module.MAX_FRAME_BYTES).decode()]]}]
+    for value in bad:
+        with pytest.raises(ValueError):
+            stream_module.restore_jpeg_delta(base, copy.deepcopy(value))
+
+
+def test_worker_jpeg_delta_survives_controller_queue_replacement():
+    from PIL import ImageDraw
+
+    first = Image.effect_noise((640, 480), 25).convert('RGB')
+    frames = [_restart_jpeg_fixture(first)]
+    for xy in ((32, 32, 47, 47), (500, 400, 515, 415)):
+        ImageDraw.Draw(first).rectangle(xy, fill='blue')
+        frames.append(_restart_jpeg_fixture(first))
+    stream = stream_module.DesktopStream('node', 'win', adaptive=True)
+    stream_module.STREAMS[stream.key] = stream
+    metadata = {'type': 'frame', 'observation_id': 'one', 'bounds': {}}
+    result = stream_module.worker_frame(stream.key, stream.secret, 'node', {
+        'frame': metadata, 'image': base64.b64encode(frames[0]).decode()})
+    assert result['jpeg_delta'] is True
+    for i in (1, 2):
+        delta = stream_module.jpeg_delta(frames[i - 1], frames[i])
+        assert delta is not None
+        stream_module.worker_frame(stream.key, stream.secret, 'node', {
+            'frame': {**metadata, 'observation_id': str(i)}, 'image_delta': delta})
+    assert stream.frames.qsize() == 1
+    assert stream.frames.get_nowait()[1] == frames[2]
+    assert stream.last_worker_image == frames[2]
+    with pytest.raises(ValueError):
+        stream_module.worker_frame(stream.key, stream.secret, 'node', {'image_delta': delta})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("binary", [False, True])
+async def test_adaptive_worker_emits_negotiated_jpeg_delta(monkeypatch, binary):
+    from PIL import ImageDraw
+
+    manager = FakeManager(Path('/tmp'))
+    monkeypatch.setattr(gui, 'get_gui_manager', lambda: manager)
+    stream_module.configure_worker_stream('https://controller', {'Authorization': 'Bearer worker'})
+    source = Image.effect_noise((640, 480), 25).convert('RGB')
+    base = _restart_jpeg_fixture(source)
+    ImageDraw.Draw(source).rectangle((32, 32, 47, 47), fill='blue')
+    updated = _restart_jpeg_fixture(source)
+    old_frame = _jpeg_fixture(source)
+    frames = [old_frame, base, base, updated]
+    posts = []
+    clients = []
+    profiles = []
+
+    async def capture(_manager, _window, profile=None, encoder=None):
+        profiles.append((profile, encoder.restart_rows if encoder else False))
+        i = len(profiles)
+        return {'window': {'bounds': {}}, 'observation_id': str(i), 'observation_ttl_s': 20}, frames[min(i - 1, len(frames) - 1)]
+
+    async def post(_url, payload, _secret, _client):
+        posts.append(payload)
+        clients.append(_client)
+        return {'actions': [], 'refresh': False, 'profile_level': 2, 'interval_s': 0.35, 'jpeg_delta': True, 'binary_frame': binary}
+
+    monkeypatch.setattr(stream_module, 'capture_frame', capture)
+    monkeypatch.setattr(stream_module, '_post_frame', post)
+    task = asyncio.create_task(stream_module._worker_stream_loop('stream', 'secret', 'win'))
+    try:
+        async with asyncio.timeout(5):
+            while len(posts) < 4:
+                await asyncio.sleep(0.01)
+        assert 'image' in posts[0]
+        assert isinstance(posts[0]['image'], str)
+        assert isinstance(posts[1]['image'], bytes if binary else str)
+        assert 'image' not in posts[2] and 'image_delta' not in posts[2]
+        assert 'image' not in posts[3]
+        assert stream_module.restore_jpeg_delta(base, posts[3]['image_delta']) == updated
+        if binary:
+            assert all(isinstance(part, bytes) for _, part in posts[3]['image_delta']['changes'])
+            kind, packet = stream_module.encode_worker_packet(posts[3])
+            assert kind == stream_module.BINARY_FRAME_CONTENT_TYPE
+            assert stream_module.decode_worker_packet(packet) == posts[3]
+        assert all(client is clients[0] for client in clients)
+        assert profiles[0] == (None, False)
+        assert profiles[1][1] is True
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+    assert clients[0].is_closed
+
+
+def test_delta_encoding_policy_prefers_compact_keyframes_during_motion():
+    policy = stream_module.DeltaEncodingPolicy()
+    for _ in range(2):
+        policy.changed_frame(attempted=True, beneficial=False)
+    policy.changed_frame(attempted=True, beneficial=True)
+    assert policy.misses == 0
+    for _ in range(3):
+        policy.changed_frame(attempted=True, beneficial=False)
+    assert not policy.restart_rows
+    for _ in range(7):
+        policy.changed_frame(attempted=False, beneficial=False)
+        assert not policy.restart_rows
+    policy.changed_frame(attempted=False, beneficial=False)
+    assert policy.restart_rows
+    policy.changed_frame(attempted=True, beneficial=True)
+    assert policy.restart_rows and policy.misses == 0
+
+
+def test_binary_worker_packet_roundtrip_and_wire_savings():
+    from PIL import ImageDraw
+
+    source = Image.effect_noise((640, 480), 25).convert('RGB')
+    first = _restart_jpeg_fixture(source)
+    ImageDraw.Draw(source).rectangle((32, 32, 47, 47), fill='blue')
+    current = _restart_jpeg_fixture(source)
+    metadata = {'type': 'frame', 'observation_id': 'obs', 'bounds': {}}
+    payload = {'frame': metadata, 'image': first}
+    content_type, wire = stream_module.encode_worker_packet(payload)
+    assert content_type == stream_module.BINARY_FRAME_CONTENT_TYPE
+    assert stream_module.decode_worker_packet(wire) == payload
+    legacy = stream_module.encode_worker_packet({'frame': metadata, 'image': base64.b64encode(first).decode()})[1]
+    assert len(wire) < len(legacy) * 0.76
+    delta = stream_module.jpeg_delta(first, current, binary=True)
+    assert delta is not None
+    delta_payload = {'frame': metadata, 'image_delta': delta}
+    content_type, packet = stream_module.encode_worker_packet(delta_payload)
+    assert content_type == stream_module.BINARY_FRAME_CONTENT_TYPE
+    decoded = stream_module.decode_worker_packet(packet)
+    assert decoded == delta_payload
+    assert stream_module.restore_jpeg_delta(first, decoded['image_delta']) == current
+    for invalid in (b'', wire[:3], wire[:-1], wire + b'x', b'\xff' * 8, packet[:-1], packet + b'x'):
+        with pytest.raises(ValueError):
+            stream_module.decode_worker_packet(invalid)
+
+
+def test_binary_worker_endpoint_keeps_existing_authorization(monkeypatch):
+    stream = stream_module.DesktopStream('node', 'win', adaptive=True)
+    stream_module.STREAMS[stream.key] = stream
+    monkeypatch.setattr(worker_routes.remote, 'remote_manager', lambda: SimpleNamespace(
+        _worker_by_token=lambda token: SimpleNamespace(name='node')))
+    image = _jpeg_fixture(Image.new('RGB', (20, 20), 'blue'))
+    content_type, packet = stream_module.encode_worker_packet({'frame': {'type': 'frame', 'observation_id': 'one', 'bounds': {}}, 'image': image})
+    headers = {'Authorization': 'Bearer valid', 'x-lsm-desktop-secret': stream.secret, 'Content-Type': content_type}
+    with TestClient(Starlette(routes=worker_routes.remote_routes())) as client:
+        uri = f'/remote/gui/stream/{stream.key}'
+        assert client.post(uri, content=packet, headers={**headers, 'x-lsm-desktop-secret': 'wrong'}).status_code == 403
+        assert stream.frames.empty()
+        assert client.post(uri, content=packet[:-1], headers=headers).status_code == 400
+        assert client.post(uri, content=b'x' * (stream_module.MAX_WORKER_UPLOAD_BYTES + 1), headers=headers).status_code == 400
+        result = client.post(uri, content=packet, headers=headers)
+        assert result.status_code == 200
+        assert result.json()['binary_frame'] is True
+        assert stream.frames.get_nowait()[1] == image
+
+
+@pytest.mark.asyncio
+async def test_desktop_http_client_reuses_loopback_connection():
+    import httpx
+
+    connections = 0
+    received = []
+    finished = asyncio.Event()
+
+    async def serve(reader, writer):
+        nonlocal connections
+        connections += 1
+        try:
+            while True:
+                try:
+                    header = await reader.readuntil(b'\r\n\r\n')
+                except asyncio.IncompleteReadError:
+                    return
+                length = next(int(line.split(b':', 1)[1]) for line in header.split(b'\r\n') if line.lower().startswith(b'content-length:'))
+                received.append(await reader.readexactly(length))
+                writer.write(b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\n{}')
+                await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+            finished.set()
+
+    server = await asyncio.start_server(serve, '127.0.0.1', 0)
+    try:
+        port = server.sockets[0].getsockname()[1]
+        async with httpx.AsyncClient(timeout=3, trust_env=False, limits=httpx.Limits(max_connections=1, max_keepalive_connections=1)) as client:
+            for i in range(5):
+                assert await stream_module._post_frame(f'http://127.0.0.1:{port}/frame', {'sequence': i}, 'fixture', client) == {}
+        await asyncio.wait_for(finished.wait(), 3)
+        assert connections == 1
+        assert [json.loads(body)['sequence'] for body in received] == list(range(5))
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_memory_capture_encodes_and_releases_image():
+    class Manager:
+        image = Image.new('RGB', (640, 480), 'blue')
+        discarded = []
+
+        async def frame_for_stream(self, _window):
+            return {'screenshot_image': self.image, 'observation_id': 'obs', 'observation_ttl_s': 25}
+
+        async def discard_frame_observation(self, _window, observation):
+            self.discarded.append(observation)
+
+    manager = Manager()
+    profile = stream_module.FRAME_PROFILES[2]
+    encoder = stream_module.FrameEncoder()
+    metadata, jpeg = await stream_module.capture_frame(manager, 'win', profile, encoder)
+    assert 'screenshot_image' not in metadata
+    assert 'screenshot_path' not in metadata
+    assert jpeg.startswith(b'\xff\xd8\xff')
+    assert manager.discarded == []
+    with pytest.raises(ValueError):
+        manager.image.getpixel((0, 0))
+    with Image.new('RGB', (640, 480), 'blue') as identical:
+        assert encoder.encode_image(identical, profile) is jpeg

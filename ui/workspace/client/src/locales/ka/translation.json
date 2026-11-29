@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "სახელი ყოველი პასუხის შემდეგ შეცვალე",
   "com_lsm_title_model": "დასახელების მოდელი",
   "com_lsm_title_original_model": "საუბრის მოდელი",
-  "com_lsm_title_timing": "სათაურები იქმნება მოდელის პასუხის დასრულების შემდეგ."
+  "com_lsm_title_timing": "სათაურები იქმნება მოდელის პასუხის დასრულების შემდეგ.",
+  "com_lsm_workspace": "კოდის სამუშაო ადგილი",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "ფაილები",
+  "com_lsm_workspace_unsaved": "შენახული ცვლილებები",
+  "com_lsm_workspace_disconnected": "გათიშულია",
+  "com_lsm_workspace_connecting": "დაკავშირება",
+  "com_lsm_workspace_connected": "დაკავშირებულია",
+  "com_lsm_workspace_open_desktop": "სამუშაო მაგიდა",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "აირჩიეთ ფანჯარა",
+  "com_lsm_workspace_reconnect": "ხელახლა დაკავშირება",
+  "com_lsm_workspace_toggle_explorer": "ფაილების გადართვა",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

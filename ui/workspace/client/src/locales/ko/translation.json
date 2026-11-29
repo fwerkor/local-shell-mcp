@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "응답마다 제목 변경",
   "com_lsm_title_model": "제목 생성 모델",
   "com_lsm_title_original_model": "대화 모델",
-  "com_lsm_title_timing": "모델의 응답이 완료된 후 제목이 생성됩니다."
+  "com_lsm_title_timing": "모델의 응답이 완료된 후 제목이 생성됩니다.",
+  "com_lsm_workspace": "코드 작업공간",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "파일",
+  "com_lsm_workspace_unsaved": "저장되지 않은 변경사항",
+  "com_lsm_workspace_disconnected": "연결이 끊김",
+  "com_lsm_workspace_connecting": "연결 중",
+  "com_lsm_workspace_connected": "연결됨",
+  "com_lsm_workspace_open_desktop": "데스크탑",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "창을 선택하세요",
+  "com_lsm_workspace_reconnect": "다시 연결",
+  "com_lsm_workspace_toggle_explorer": "파일 전환",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }
