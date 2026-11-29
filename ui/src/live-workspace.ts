@@ -1268,7 +1268,6 @@ async function deleteSelectedFile(): Promise<void> {
   const entry = fileEntries.find((item) => item.path === requestPath)
   const confirmation = await promptValue("Delete entry", `Type ${basename(requestPath)} to confirm`, "", "This action cannot be undone by the Live Workspace.")
   if (confirmation !== basename(requestPath)) return
-  if (activeTab !== "files" || fileMachine !== requestMachine || selectedFile !== requestPath) return
   await api("/api/ui/files/delete", { method: "POST", body: JSON.stringify({ machine: requestMachine, path: requestPath, recursive: entry?.type === "dir" }) })
   if (fileMachine !== requestMachine || selectedFile !== requestPath) return
   selectedFile = ""
