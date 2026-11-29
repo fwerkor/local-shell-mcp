@@ -24,7 +24,7 @@ from .audit import audit
 from .errors import process_start_not_found_error
 from .fs_ops import relative_display, resolve_path
 from .models import CommandResult
-from .process_utils import managed_process_kwargs
+from .process_utils import create_raw_windows_subprocess, managed_process_kwargs
 from .settings import get_settings
 from .shell_environment import (
     persistent_pipe_shell_args,
@@ -320,8 +320,7 @@ def _use_windows_persistent_shell_backend() -> bool:
 async def _spawn_process(command: str, cwd: str) -> asyncio.subprocess.Process:
     args = _shell_command_args(command)
     try:
-        return await asyncio.create_subprocess_exec(
-            *args,
+        kwargs = dict(
             cwd=cwd,
             env=subprocess_env(),
             stdout=asyncio.subprocess.PIPE,
@@ -329,6 +328,14 @@ async def _spawn_process(command: str, cwd: str) -> asyncio.subprocess.Process:
             start_new_session=(sys.platform != "win32"),
             **managed_process_kwargs(),
         )
+        if sys.platform == "win32" and _shell_program_name(args[0]) in {"cmd", "cmd.exe"}:
+            # Only serialize the executable token. CMD /S /C strips the outer
+            # quotes itself; C-runtime escaping would corrupt the command tail.
+            executable = subprocess.list2cmdline([args[0]])
+            return await create_raw_windows_subprocess(
+                f'{executable} /S /C "{command}"', **kwargs
+            )
+        return await asyncio.create_subprocess_exec(*args, **kwargs)
     except FileNotFoundError as exc:
         raise process_start_not_found_error(
             exc,

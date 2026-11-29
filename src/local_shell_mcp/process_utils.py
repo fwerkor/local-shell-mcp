@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import subprocess
 import sys
 from typing import Any
@@ -25,3 +26,21 @@ def managed_process_kwargs() -> dict[str, Any]:
         startupinfo.wShowWindow = getattr(subprocess, "SW_HIDE", 0)
         kwargs["startupinfo"] = startupinfo
     return kwargs
+
+
+async def create_raw_windows_subprocess(
+    command_line: str, *, stdout: int, stderr: int, **kwargs: Any
+) -> asyncio.subprocess.Process:
+    """Launch an already-serialized Windows command line without shell=True.
+
+    asyncio's public exec API always builds an argv tuple (which Popen then
+    serializes using C-runtime rules). Its shell API adds its own CMD /C
+    wrapper. Reuse the same Proactor transport and stream protocol directly
+    so Windows Popen receives the raw string with shell=False instead.
+    """
+    loop = asyncio.get_running_loop()
+    protocol = asyncio.subprocess.SubprocessStreamProtocol(limit=2**16, loop=loop)
+    transport = await loop._make_subprocess_transport(
+        protocol, command_line, False, None, stdout, stderr, 0, **kwargs
+    )
+    return asyncio.subprocess.Process(transport, protocol, loop)
