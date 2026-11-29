@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 2ad041876ff35987d7fdd66cbcdc7ed3956f427e8d8b185f354555cdc29a1b8a -->
+<!-- i18n-source-sha256: 1bc9979af3aec9951773385cf1587ec1fd6bc224fb657945a7ae17477af4ad2f -->
 # ChatGPT 连接器
 
 本页说明如何把 ChatGPT 作为客户端接入。它不负责选择运行时。使用本页前，先通过 Docker、VS Code 扩展、独立二进制或 Python 安装方式启动 `local-shell-mcp` 服务。

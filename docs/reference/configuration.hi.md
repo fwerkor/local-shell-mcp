@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 561219e9d213e49e424150e437bc51b3d0a4a222ca95cc10a5504f77c2842242 -->
+<!-- i18n-source-sha256: c7eeb88c18150c1863135db3f920deb92b241e561479b4ab658feeea98c6765a -->
 # Configuration
 
 Repository एक copyable starter file देता है: [`.env.example`](https://github.com/fwerkor/local-shell-mcp/blob/main/.env.example)। Docker Compose उससे बने `.env` को automatically पढ़ता है, और अन्य runtimes वही `LOCAL_SHELL_MCP_` environment variables उपयोग कर सकते हैं। YAML binary/source deployments के लिए optional advanced input रहता है; file explicitly बनाएँ और `LOCAL_SHELL_MCP_CONFIG` या `--config` से चुनें। Environment variables YAML values को override करती हैं, इसलिए intentional override के अलावा वही setting दोनों जगह define न करें। YAML keys नीचे दिखाए field names उपयोग करती हैं।
@@ -153,7 +153,7 @@ Windows पर Python वर्चुअल एनवायरनमेंट �
 | `oauth_resource` | `LOCAL_SHELL_MCP_OAUTH_RESOURCE` | `None` |  |
 | `oauth_admin_pin` | `LOCAL_SHELL_MCP_OAUTH_ADMIN_PIN` | `None` |  |
 | `oauth_jwt_secret` | `LOCAL_SHELL_MCP_OAUTH_JWT_SECRET` | <generated or configured> |  |
-| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | कनेक्टर के access token डिफ़ॉल्ट रूप से एक घंटे में समाप्त होते हैं और बदलते refresh token से नवीनीकृत होते हैं। |
+| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | कनेक्टर के access token डिफ़ॉल्ट रूप से एक घंटे में समाप्त होते हैं और बदलते refresh token से नवीनीकृत होते हैं। आंतरिक token का पुराना व्यवहार बना रहता है। |
 | `oauth_code_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_CODE_TTL_S` | `300` |  |
 
 ### Built-in policy lists

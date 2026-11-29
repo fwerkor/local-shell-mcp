@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 2ad041876ff35987d7fdd66cbcdc7ed3956f427e8d8b185f354555cdc29a1b8a -->
+<!-- i18n-source-sha256: 1bc9979af3aec9951773385cf1587ec1fd6bc224fb657945a7ae17477af4ad2f -->
 # ChatGPT 커넥터
 
 이 페이지는 client 연결로서 ChatGPT를 다룹니다. runtime은 선택하지 않습니다. 이 페이지를 사용하기 전에 Docker, VS Code extension, binary 또는 Python install로 서버를 실행하십시오.
