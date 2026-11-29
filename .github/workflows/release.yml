@@ -747,7 +747,10 @@ jobs:
     needs:
       - validate-release
       - github-release
-    environment: npm
+    # Keep the existing npm trusted publisher identity without replacing the launcher deployment.
+    environment:
+      name: npm
+      deployment: false
     permissions:
       id-token: write
       contents: read

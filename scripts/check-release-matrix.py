@@ -235,8 +235,14 @@ def main() -> int:
     dsh_npm_job = jobs.get("publish-dsh-npm", {})
     dsh_npm_publish_script = step_script(dsh_npm_job, "Publish DSH npm plugin")
     dsh_npm_prepare_script = step_script(dsh_npm_job, "Prepare DSH npm plugin version")
-    if "npm publish" not in dsh_npm_publish_script or dsh_npm_job.get("environment") != "npm":
-        print("Release workflow must publish the DSH npm plugin from the protected npm environment.")
+    dsh_npm_environment = dsh_npm_job.get("environment", {})
+    if (
+        "npm publish" not in dsh_npm_publish_script
+        or not isinstance(dsh_npm_environment, dict)
+        or dsh_npm_environment.get("name") != "npm"
+        or dsh_npm_environment.get("deployment") is not False
+    ):
+        print("DSH npm publication must retain the npm environment without creating a competing deployment.")
         return 1
     if "npm version" not in dsh_npm_prepare_script or "RELEASE_VERSION" not in dsh_npm_prepare_script:
         print("DSH npm publication must derive its version from validated release metadata.")
