@@ -242,10 +242,11 @@ The detailed tool reference, including purpose, inputs, returns, combinations, a
 
 ## Related projects
 
-The following independently maintained projects explore adjacent session and orchestration models around LSM:
+The following independently maintained projects explore adjacent session, orchestration, and client integrations around LSM:
 
 - [rijuyuezhu/local-shell-mcp](https://github.com/rijuyuezhu/local-shell-mcp) uses a different, execution-oriented session model that binds workspace context and related resources to explicit sessions. It has its own tool surface and release lifecycle.
 - [DongYaoZe/localshell-web-supervisor](https://github.com/DongYaoZe/localshell-web-supervisor) is a local reliability and orchestration layer for browser-driven agents using Local Shell MCP. It supervises replaceable browser workers while reconciling durable LSM sessions, Goals/jobs, and actual workspace/Git state, with guarded lease, handoff, takeover, and recovery flows. It is not part of the LSM runtime or release lifecycle.
+- [Krittof/gemini-web-bridge-cli](https://github.com/Krittof/gemini-web-bridge-cli) is a terminal client for Gemini Web that supports MCP connectors and recommends Local Shell MCP for local and remote tool execution.
 
 ## Star History
 
