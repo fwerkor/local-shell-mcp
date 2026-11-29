@@ -64,6 +64,7 @@ from .playwright_ops import playwright_run_script
 from .search_ops import grep, tree
 from .settings import get_settings, safe_settings_dump
 from .shell_ops import (
+    ENVIRONMENT_PROBE_TIMEOUT_S,
     PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S,
     PUBLIC_RUN_SHELL_TIMEOUT_CAP_S,
     environment_probe_command,
@@ -147,12 +148,13 @@ def remote_execution_rpc_timeout_s(
 
 async def _wait_remote_future(future: asyncio.Future[Any], timeout_s: float) -> Any:
     """Wait without cancelling the underlying future if this task is cancelled."""
-    done, _ = await asyncio.wait(
-        {future},
-        timeout=max(0.0, float(timeout_s)),
-        return_when=asyncio.FIRST_COMPLETED,
-    )
-    if future not in done:
+    if not future.done():
+        await asyncio.wait(
+            {future},
+            timeout=max(0.0, float(timeout_s)),
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+    if not future.done():
         raise TimeoutError
     return future.result()
 
@@ -1595,10 +1597,12 @@ class RemoteManager:
             except TimeoutError:
                 # Claim and queue timeout can race. If the worker claimed the job,
                 # continue against the remaining execution/result budget.
-                if self._cancel_job_if_unclaimed(job_id):
+                if not future.done() and self._cancel_job_if_unclaimed(job_id):
                     raise
             remaining = deadline - loop.time()
-            if remaining <= 0:
+            # A result can already be accepted while the caller is waiting for
+            # the claim notification. Do not discard it due to scheduling delay.
+            if remaining <= 0 and not future.done():
                 raise TimeoutError
             result = await _wait_remote_future(future, remaining)
         except TimeoutError as exc:
@@ -2781,7 +2785,9 @@ async def _execute_environment_worker_tool(tool: str, args: dict[str, Any]) -> A
         public_settings = safe_settings_dump()
         public_settings["default_timeout_s"] = PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S
         public_settings["max_timeout_s"] = PUBLIC_RUN_SHELL_TIMEOUT_CAP_S
-        result = await run_shell(environment_probe_command(), cwd=".", timeout_s=10)
+        result = await run_shell(
+            environment_probe_command(), cwd=".", timeout_s=ENVIRONMENT_PROBE_TIMEOUT_S
+        )
         return {
             "version": get_version_info(),
             "settings": public_settings,

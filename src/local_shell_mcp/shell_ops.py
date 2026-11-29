@@ -45,6 +45,9 @@ from .tmux_helper import resolve_tmux, tmux_socket_name
 PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S = 10
 PUBLIC_RUN_SHELL_TIMEOUT_CAP_S = 3600
 PUBLIC_TOOL_WATCHDOG_TIMEOUT_S = 130
+# A cold PowerShell startup and its diagnostic commands can take over 10s
+# on slower hosts. Keep this bounded independently of ordinary shell calls.
+ENVIRONMENT_PROBE_TIMEOUT_S = 30
 GRACEFUL_TERMINATION_TIMEOUT_S = 5
 KILL_TERMINATION_TIMEOUT_S = 2
 READER_DRAIN_TIMEOUT_S = 2
@@ -975,11 +978,10 @@ async def _native_read_shell(session_id: str, lines: int = 200) -> dict:
 async def _native_stop_process(proc: asyncio.subprocess.Process) -> str:
     if proc.returncode is not None:
         return ""
+    if sys.platform == "win32":
+        return await _terminate_windows_process_tree(proc)
     try:
-        if sys.platform != "win32":
-            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-        else:
-            proc.terminate()
+        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
     except Exception:
         proc.terminate()
 
@@ -987,10 +989,7 @@ async def _native_stop_process(proc: asyncio.subprocess.Process) -> str:
         return ""
 
     try:
-        if sys.platform != "win32":
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        else:
-            proc.kill()
+        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
     except Exception:
         proc.kill()
 

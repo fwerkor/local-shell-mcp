@@ -232,7 +232,10 @@ async def test_controller_timeout_is_visible_to_running_worker(tmp_path, monkeyp
     assert heartbeat["cancelled"] is True
 
 @pytest.mark.asyncio
-async def test_claimed_remote_mutation_waits_for_definitive_result(tmp_path, monkeypatch):
+@pytest.mark.parametrize("deadline_elapsed", [False, True])
+async def test_claimed_remote_mutation_waits_for_definitive_result(
+    tmp_path, monkeypatch, deadline_elapsed
+):
     _configure_workspace(tmp_path, monkeypatch)
     manager = RemoteManager()
     manager._registry_loaded = True
@@ -245,7 +248,7 @@ async def test_claimed_remote_mutation_waits_for_definitive_result(tmp_path, mon
             "worker-a",
             "write_file",
             {"path": "target.txt", "content": "done"},
-            timeout_s=1,
+            timeout_s=10,
         )
     )
     polled = await manager.poll(worker.token)
@@ -257,8 +260,17 @@ async def test_claimed_remote_mutation_waits_for_definitive_result(tmp_path, mon
         {"job_id": polled["job"]["id"], "ok": True, "data": {"path": "target.txt"}},
     )
     assert accepted["accepted"] is True
-    result = await call
+    assert call.done() is False
+    loop = asyncio.get_running_loop()
+    original_time = loop.time
+    with monkeypatch.context() as clock:
+        if deadline_elapsed:
+            # Simulate the caller resuming after its deadline, even though the
+            # worker result was accepted before it could resume.
+            clock.setattr(loop, "time", lambda: original_time() + 11)
+        result = await call
     assert result["data"]["path"] == "target.txt"
+    assert polled["job"]["id"] not in manager.cancelled_jobs
 
 @pytest.mark.asyncio
 async def test_worker_cancels_cooperative_task_when_controller_rejects_heartbeat(monkeypatch):
