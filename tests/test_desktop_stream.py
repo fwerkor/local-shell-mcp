@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from conftest import poll_until_deadline
 from fastapi.testclient import TestClient
 from PIL import Image
 from starlette.applications import Starlette
@@ -259,7 +260,7 @@ async def test_worker_stream_success_deduplicates_and_runs_actions(monkeypatch):
     monkeypatch.setattr(stream_module, "capture_frame", capture)
     monkeypatch.setattr(stream_module, "_post_frame", post)
     task = asyncio.create_task(stream_module._worker_stream_loop("stream", "secret", "win"))
-    for _ in range(50):
+    for _ in poll_until_deadline():
         if len(requests) >= 3:
             break
         await asyncio.sleep(0.01)
@@ -310,7 +311,7 @@ async def test_worker_stream_action_errors_and_focus_sensitive_heartbeat(monkeyp
     monkeypatch.setattr(stream_module, "capture_frame", capture)
     monkeypatch.setattr(stream_module, "_post_frame", post)
     task = asyncio.create_task(stream_module._worker_stream_loop("stream-wayland", "secret", "win"))
-    for _ in range(50):
+    for _ in poll_until_deadline():
         if len(requests) >= 5:
             break
         await asyncio.sleep(0.01)
@@ -356,7 +357,7 @@ async def test_focus_sensitive_action_in_frame_response_triggers_next_capture(mo
     monkeypatch.setattr(stream_module, "capture_frame", capture)
     monkeypatch.setattr(stream_module, "_post_frame", post)
     task = asyncio.create_task(stream_module._worker_stream_loop("focus-action", "secret", "win"))
-    for _ in range(50):
+    for _ in poll_until_deadline():
         if len(posts) >= 3:
             break
         await asyncio.sleep(0.01)
@@ -791,7 +792,7 @@ async def test_worker_acknowledges_completed_and_failed_focus_sensitive_actions(
     monkeypatch.setattr(stream_module, "capture_frame", capture)
     monkeypatch.setattr(stream_module, "_post_frame", post)
     task = asyncio.create_task(stream_module._worker_stream_loop("s-acks", "secret", "win"))
-    for _ in range(50):
+    for _ in poll_until_deadline():
         if len(sent) >= 4:
             break
         await asyncio.sleep(0.01)
@@ -879,7 +880,7 @@ async def test_worker_regular_mode_reports_failed_input_without_killing_stream(m
     monkeypatch.setattr(stream_module, "capture_frame", capture)
     monkeypatch.setattr(stream_module, "_post_frame", post)
     task = asyncio.create_task(stream_module._worker_stream_loop("failed-input", "secret", "win"))
-    for _ in range(40):
+    for _ in poll_until_deadline():
         if len(posts) >= 5:
             break
         await asyncio.sleep(0.01)

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.settings import get_settings
@@ -102,7 +103,7 @@ async def test_background_generation_honors_explicit_machine_disable_and_reenabl
                                  {"local": "none"})
             deny = await client.post("/api/agents/chat", json={"conversationId": cid, "text": "Before permission"})
             assert deny.status_code == 202
-            for _ in range(100):
+            for _ in poll_until_deadline():
                 if (await client.get(f"/api/agents/chat/status/{cid}")).json().get("status") == "complete":
                     break
                 await asyncio.sleep(.02)
@@ -113,7 +114,7 @@ async def test_background_generation_honors_explicit_machine_disable_and_reenabl
             assert response.status_code == 200
             new = await client.post("/api/agents/chat", json={"conversationId": cid, "text": "List files"})
             assert new.status_code == 202
-            for _ in range(150):
+            for _ in poll_until_deadline():
                 outcome = (await client.get(f"/api/agents/chat/status/{cid}")).json()
                 if outcome.get("status") in {"complete", "error"}:
                     break
@@ -186,7 +187,7 @@ async def test_limited_oauth_scopes_allow_text_chat_but_not_native_tools(tmp_pat
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=principal), base_url="http://test") as client:
             response = await client.post("/api/agents/chat", json={"conversationId": cid, "text": "read secret"})
             assert response.status_code == 202
-            for _ in range(120):
+            for _ in poll_until_deadline():
                 status = (await client.get(f"/api/agents/chat/status/{cid}")).json()
                 if status["status"] in {"complete", "error"}:
                     break

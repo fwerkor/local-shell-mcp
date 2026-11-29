@@ -5,6 +5,7 @@ import asyncio
 import json
 
 import pytest
+from conftest import poll_until_deadline
 
 from local_shell_mcp.settings import get_settings
 from local_shell_mcp.sqlite_store import SQLiteDatabase
@@ -61,7 +62,7 @@ async def test_nested_background_child_run_uses_root_scope_and_depth(tmp_path, m
     handle = json.loads(next(m["content"] for m in result if m.get("role") == "tool"))
     host = SQLiteSubagentTaskHost(database, "local", generation.conversation_id,
                                   stream_tools=model, stream_text=model)
-    for _ in range(100):
+    for _ in poll_until_deadline():
         if len(host.list()) == 2 and all(task["status"] == "completed" for task in host.list()):
             break
         await asyncio.sleep(.03)
@@ -136,7 +137,7 @@ async def test_detached_graph_team_parallel_join_uses_designated_result(tmp_path
     handle = json.loads(next(item["content"] for item in parent if item.get("role") == "tool"))
     host = SQLiteSubagentTaskHost(database, "local", generation.conversation_id,
                                   stream_tools=model, stream_text=model)
-    for _ in range(100):
+    for _ in poll_until_deadline():
         row = host._get(handle["background_task_id"])
         if row and row["status"] != "running":
             break

@@ -320,17 +320,13 @@ async def test_async_pack_cancellation_waits_for_thread_cleanup(tmp_path, monkey
 
     def blocking_pack(path, compression, cancel_event):
         started.set()
-        assert cancel_event.wait(2)
+        assert cancel_event.wait(15)
         stopped.set()
         raise InterruptedError("transfer operation was cancelled")
 
     monkeypatch.setattr(transfer_module, "transfer_pack_dir", blocking_pack)
     task = asyncio.create_task(transfer_module.transfer_pack_dir_async("src", "none"))
-    for _ in range(100):
-        if started.is_set():
-            break
-        await asyncio.sleep(0.01)
-    assert started.is_set()
+    assert await asyncio.to_thread(started.wait, 15), "packing thread did not start"
 
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -350,7 +346,7 @@ async def test_async_pack_cancellation_cleans_late_success_result(tmp_path, monk
         archive.write_bytes(b"packed")
         transfer_module.refresh_temp_file_lease(archive)
         started.set()
-        assert release.wait(2)
+        assert release.wait(15)
         return {
             "path": path,
             "archive_path": transfer_module.relative_display(archive),
@@ -361,11 +357,7 @@ async def test_async_pack_cancellation_cleans_late_success_result(tmp_path, monk
 
     monkeypatch.setattr(transfer_module, "transfer_pack_dir", nearly_finished_pack)
     task = asyncio.create_task(transfer_module.transfer_pack_dir_async("src", "none"))
-    for _ in range(100):
-        if started.is_set():
-            break
-        await asyncio.sleep(0.01)
-    assert started.is_set()
+    assert await asyncio.to_thread(started.wait, 15), "packing thread did not start"
 
     task.cancel()
     await asyncio.sleep(0)

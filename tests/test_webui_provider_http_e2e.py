@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 import uvicorn
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.settings import get_settings
@@ -91,7 +92,7 @@ async def test_real_http_sse_tool_loop_reload_and_followup(tmp_path, monkeypatch
                                            log_level="error", access_log=False))
     running = asyncio.create_task(server.serve())
     try:
-        for _ in range(100):
+        for _ in poll_until_deadline():
             if server.started:
                 break
             await asyncio.sleep(.02)

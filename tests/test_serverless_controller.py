@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import zstandard as zstd
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
@@ -719,7 +720,7 @@ async def test_stateless_managed_job_and_audit_stay_off_disk(tmp_path, monkeypat
 
     jobs_module.register_managed_job_handler(kind, handler)
     job = await jobs_module.start_managed_job(kind, {"value": 7})
-    for _ in range(100):
+    for _ in poll_until_deadline():
         await asyncio.sleep(0.01)
         rows = await jobs_module.list_jobs()
         current = next(row for row in rows["jobs"] if row["job_id"] == job["job_id"])

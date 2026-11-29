@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from conftest import poll_until_deadline
 
 from local_shell_mcp import jobs, remote
 from local_shell_mcp.settings import get_settings
@@ -66,7 +67,7 @@ async def test_managed_job_idempotency_and_worker_lookup(native_state):
         jobs.lookup_job_idempotency("")
     with pytest.raises(ValueError, match="different"):
         await jobs.start_managed_job("durable-idem-test", {"a": 2}, idempotency_key="managed-unique")
-    for _ in range(50):
+    for _ in poll_until_deadline():
         if (await jobs.get_job(created["job_id"]))["job"]["status"] == "succeeded":
             break
         await asyncio.sleep(0.03)

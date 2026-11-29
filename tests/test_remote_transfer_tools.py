@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
@@ -1442,7 +1443,7 @@ async def test_transfer_path_starts_tracked_managed_job(tmp_path, monkeypatch):
     assert job["status"] == "running"
 
     current = job
-    for _ in range(100):
+    for _ in poll_until_deadline():
         await asyncio.sleep(0.01)
         current = (await jobs_module.list_jobs())["jobs"][0]
         if current["status"] != "running":

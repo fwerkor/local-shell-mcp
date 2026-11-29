@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.webui import auth, frontend
@@ -81,7 +82,7 @@ async def test_browser_default_entry_authenticates_without_an_open_button(
         host="127.0.0.1", port=port, log_level="error", access_log=False))
     task = asyncio.create_task(server.serve())
     try:
-        for _ in range(100):
+        for _ in poll_until_deadline():
             if server.started:
                 break
             await asyncio.sleep(.05)

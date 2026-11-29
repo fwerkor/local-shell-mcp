@@ -10,6 +10,7 @@ import asyncio
 import socket
 
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.main import _with_oauth_routes
@@ -59,7 +60,7 @@ async def test_real_react_chat_uses_native_python_streaming_and_sqlite(tmp_path,
     task = asyncio.create_task(server.serve())
     browser = None
     try:
-        for _ in range(100):
+        for _ in poll_until_deadline():
             if server.started:
                 break
             if task.done():
@@ -138,7 +139,7 @@ async def test_real_react_machine_permission_scopes_and_inheritance(tmp_path, mo
     task = asyncio.create_task(server.serve())
     browser = None
     try:
-        for _ in range(100):
+        for _ in poll_until_deadline():
             if server.started:
                 break
             if task.done():
@@ -179,21 +180,21 @@ async def test_real_react_machine_permission_scopes_and_inheritance(tmp_path, mo
                 await page.get_by_role("button", name="local Read only").wait_for(timeout=10_000)
                 await page.get_by_role("group", name="Permission scope").get_by_role("button", name="Global defaults", exact=True).click()
                 await page.get_by_role("button", name="local Read only").click()
-                for _ in range(100):
+                for _ in poll_until_deadline():
                     if (await http.get("/api/lsm/permissions/defaults")).json().get("machines", {}).get("local") == "read":
                         break
                     await asyncio.sleep(0.03)
                 assert (await http.get("/api/lsm/permissions/defaults")).json()["machines"]["local"] == "read"
                 await page.get_by_role("group", name="Permission scope").get_by_role("button", name="Project defaults", exact=True).click()
                 await page.get_by_role("button", name="local Read/write").click()
-                for _ in range(100):
+                for _ in poll_until_deadline():
                     if (await http.get(f"/api/lsm/permissions/projects/{project_id}")).json().get("machines", {}).get("local") == "write":
                         break
                     await asyncio.sleep(0.03)
                 assert (await http.get(f"/api/lsm/permissions/projects/{project_id}")).json()["machines"]["local"] == "write"
                 await page.get_by_role("group", name="Permission scope").get_by_role("button", name="Current chat", exact=True).click()
                 await page.get_by_role("button", name="local None").click()
-                for _ in range(100):
+                for _ in poll_until_deadline():
                     if (await http.get(f"/api/lsm/preferences/{conversation_id}")).json().get("machines", {}).get("local") == "none":
                         break
                     await asyncio.sleep(0.03)

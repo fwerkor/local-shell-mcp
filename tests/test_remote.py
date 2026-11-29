@@ -214,13 +214,13 @@ async def test_worker_job_outbox_sender_drains_and_accepts_persisted_result(
         remote._worker_result_outbox_sender("https://controller.test", {}, 1.0, set())
     )
     try:
-        await asyncio.wait_for(accepted.wait(), timeout=1.0)
+        await asyncio.wait_for(accepted.wait(), timeout=15)
         assert submitted[0]["job_id"] == "job-outbox"
         async def wait_until_drained():
             while outbox_files[0].exists():
                 await asyncio.sleep(0.01)
 
-        await asyncio.wait_for(wait_until_drained(), timeout=1.0)
+        await asyncio.wait_for(wait_until_drained(), timeout=15)
         assert not outbox_files[0].exists()
     finally:
         sender.cancel()
@@ -377,6 +377,45 @@ async def test_shutdown_interrupt_wakes_waiting_remote_poll(tmp_path, monkeypatc
             await manager.poll(worker.token)
     finally:
         remote._prepare_remote_polls_for_server_start()  # noqa: SLF001
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interrupt", ["cancel", "shutdown"])
+async def test_interrupted_poll_returns_dequeued_job_to_worker_queue(interrupt):
+    dequeued = asyncio.Event()
+
+    class ObservedQueue(asyncio.Queue):
+        async def get(self):
+            item = await super().get()
+            dequeued.set()
+            return item
+
+    queue = ObservedQueue()
+    job = {"id": "job-in-flight", "tool": "list_files", "args": {}}
+    queue.put_nowait(job)
+    remote._prepare_remote_polls_for_server_start()
+    poll = asyncio.create_task(remote._wait_for_remote_poll_item(queue, 30))
+    try:
+        await asyncio.wait_for(dequeued.wait(), timeout=15)
+        assert queue.empty()
+        assert not poll.done()
+        if interrupt == "cancel":
+            poll.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await poll
+        else:
+            remote._interrupt_remote_polls_for_shutdown()
+            with pytest.raises(remote.RemoteControllerShuttingDown):
+                await poll
+        assert not remote._REMOTE_POLL_SHUTDOWN_WAITERS
+        remote._prepare_remote_polls_for_server_start()
+        assert await remote._wait_for_remote_poll_item(queue, 1) == job
+        assert queue.empty()
+    finally:
+        remote._prepare_remote_polls_for_server_start()
+        if not poll.done():
+            poll.cancel()
+            await asyncio.gather(poll, return_exceptions=True)
 
 
 @pytest.mark.asyncio
@@ -1736,7 +1775,7 @@ async def test_started_reset_preserved_worker_job_ignores_generation_change(monk
     async def fake_execute(actual_tool, args):
         assert actual_tool == tool
         assert args == {"value": 1}
-        await asyncio.wait_for(heartbeat_seen.wait(), timeout=1)
+        await asyncio.wait_for(heartbeat_seen.wait(), timeout=15)
         return {"finished": True}
 
     def fake_post(url, payload, headers=None, timeout=None):
@@ -1782,7 +1821,7 @@ async def test_worker_job_sends_heartbeats_while_running(monkeypatch):
     async def fake_execute(tool, args):
         assert tool == "slow_tool"
         assert args == {"value": 1}
-        await asyncio.wait_for(heartbeat_seen.wait(), timeout=1)
+        await asyncio.wait_for(heartbeat_seen.wait(), timeout=15)
         return {"done": True}
 
     def fake_post(url, payload, headers=None, timeout=None):
@@ -1815,6 +1854,7 @@ async def test_worker_job_sends_heartbeats_while_running(monkeypatch):
 async def test_worker_result_submission_sends_heartbeats_while_retrying(monkeypatch):
     result_attempts = 0
     heartbeat_calls = []
+    heartbeat_observed = threading.Event()
     result = {"job_id": "job-1", "ok": True, "data": {"done": True}}
     headers = {"Authorization": "Bearer token"}
 
@@ -1827,11 +1867,13 @@ async def test_worker_result_submission_sends_heartbeats_while_retrying(monkeypa
             result_attempts += 1
             if result_attempts < 3:
                 raise RuntimeError(f"temporary result failure {result_attempts}")
+            assert heartbeat_observed.wait(15), "heartbeat never ran while upload was pending"
             return {"ok": True, "data": {"accepted": True}}
         assert url.endswith("/heartbeat")
         assert timeout == 30
         assert payload == {"job_id": "job-1", "resources": payload["resources"]}
         heartbeat_calls.append(url)
+        heartbeat_observed.set()
         return {"ok": True, "data": {"accepted": True}}
 
     monkeypatch.setattr(remote, "_worker_post_json", fake_post)
@@ -1864,6 +1906,7 @@ def test_worker_result_request_timeout_scales_with_payload_size():
 @pytest.mark.asyncio
 async def test_worker_result_submission_stops_when_controller_cancels(monkeypatch):
     result_attempts = 0
+    first_attempt = threading.Event()
     heartbeat_calls = []
     result = {"job_id": "job-1", "ok": True, "data": {"stdout": "x"}}
     headers = {"Authorization": "Bearer token"}
@@ -1873,8 +1916,10 @@ async def test_worker_result_submission_stops_when_controller_cancels(monkeypatc
         assert request_headers == headers
         if url.endswith("/result"):
             result_attempts += 1
+            first_attempt.set()
             raise RuntimeError("slow result upload")
         assert url.endswith("/heartbeat")
+        assert first_attempt.wait(15), "result submission did not start"
         assert timeout == 30
         assert payload == {"job_id": "job-1", "resources": payload["resources"]}
         heartbeat_calls.append(payload)
@@ -1902,6 +1947,7 @@ async def test_worker_result_submission_stops_when_controller_cancels(monkeypatc
 @pytest.mark.asyncio
 async def test_worker_result_submission_stops_when_reset_generation_changes(monkeypatch):
     result_attempts = 0
+    first_attempt = threading.Event()
     result = {
         "job_id": "job-reset",
         "ok": True,
@@ -1915,8 +1961,10 @@ async def test_worker_result_submission_stops_when_reset_generation_changes(monk
         assert request_headers == headers
         if url.endswith("/result"):
             result_attempts += 1
+            first_attempt.set()
             raise RuntimeError("slow result upload")
         assert url.endswith("/heartbeat")
+        assert first_attempt.wait(15), "result submission did not start"
         assert timeout == 30
         assert payload == {"job_id": "job-reset", "resources": payload["resources"]}
         return {"ok": True, "data": {"accepted": True, "reset_generation": 4}}
@@ -1960,7 +2008,7 @@ async def test_worker_result_submission_preserves_started_mutation_across_reset(
                 raise RuntimeError("slow result upload")
             # Keep the upload in flight long enough for the heartbeat scheduler
             # even on heavily loaded macOS runners.
-            heartbeat_observed.wait(2)
+            assert heartbeat_observed.wait(15), "heartbeat never observed reset"
             return {"ok": True, "data": {"accepted": True}}
         assert url.endswith("/heartbeat")
         assert timeout == 30

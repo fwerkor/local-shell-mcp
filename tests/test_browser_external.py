@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import poll_until_deadline
 
 from local_shell_mcp import browser_sessions
 from local_shell_mcp.browser_external_client import ExternalBrowserSessionManager
@@ -240,7 +241,7 @@ asyncio.run(browser_external_service._serve(Path(sys.argv[1])))
     try:
         slow = asyncio.create_task(manager.act("slow", []))
         ready_file = script.with_suffix(".ready")
-        for _ in range(200):
+        for _ in poll_until_deadline():
             if ready_file.exists():
                 break
             await asyncio.sleep(0.025)
@@ -257,7 +258,7 @@ asyncio.run(browser_external_service._serve(Path(sys.argv[1])))
         with pytest.raises(asyncio.CancelledError):
             await cancelled
         cancelled_marker = script.with_suffix(".cancelled")
-        for _ in range(200):
+        for _ in poll_until_deadline():
             if cancelled_marker.exists():
                 break
             await asyncio.sleep(0.025)

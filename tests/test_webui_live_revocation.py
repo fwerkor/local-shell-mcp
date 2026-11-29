@@ -94,19 +94,20 @@ async def test_native_command_is_stopped_when_its_own_grant_is_lost(policy, tmp_
 @pytest.mark.asyncio
 async def test_guard_drains_protected_mutation_and_checks_ownership(policy):
     repo, (cid, _) = policy
-    started, settled = asyncio.Event(), asyncio.Event()
+    started, settled, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
     async def protected():
         from local_shell_mcp.tools import _await_non_cancellable
         async def mutation():
             started.set()
-            await asyncio.sleep(0.08)
+            await release.wait()
             settled.set()
             return "committed"
         return await _await_non_cancellable(mutation())
 
     def authorized():
         if started.is_set():
+            release.set()
             raise KeyError("Conversation ownership removed")
 
     with pytest.raises(PermissionError, match="no longer available"):
