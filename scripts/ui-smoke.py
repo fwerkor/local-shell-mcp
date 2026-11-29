@@ -58,31 +58,39 @@ def run_browser(port: int) -> None:
             page.get_by_role("button", name="Approve access", exact=True).click()
             page.wait_for_url("**/c/new", timeout=30_000)
             expect(page.locator("#root")).not_to_be_empty(timeout=30_000)
-            # All control routes are the retained React application, not an iframe/old UI.
-            for section, title in [("overview", "Overview"), ("files", "Files"),
-                                   ("terminals", "Terminals"), ("desktop", "Desktop"),
-                                   ("sessions", "Sessions"), ("remotes", "Remotes"),
-                                   ("audit", "Audit"), ("settings", "Settings")]:
-                page.goto(origin + "/control/" + section)
-                expect(page.get_by_role("heading", name=title, exact=True).first).to_be_visible(timeout=20_000)
-                assert page.locator("#application").count() == 0
-                assert page.locator('iframe[src^="/ui"]').count() == 0
+            # The former pages are now panels in a single workspace.
+            page.goto(origin + "/control/workspace")
+            expect(page.get_by_role("tree")).to_be_visible(timeout=20_000)
+            for name in ("Terminals", "Jobs", "Sessions", "Audit", "Machines"):
+                panel = page.get_by_role("tab", name=name, exact=True)
+                expect(panel).to_be_visible()
+                panel.click()
+                expect(panel).to_have_attribute("aria-selected", "true")
+            expect(page.get_by_role("button", name="Open desktop", exact=True)).to_be_visible()
+            assert page.locator("#application").count() == 0
+            assert page.locator('iframe[src^="/ui"]').count() == 0
+            # The legacy file route is still a compatible workspace entry.
             page.goto(origin + "/control/files")
-            expect(page.get_by_text("mouse-second.txt", exact=True)).to_be_visible(timeout=20_000)
-            # The modern file browser edits through the native LSM API.
-            page.get_by_text("mouse-second.txt", exact=True).click()
-            page.get_by_role("button", name="Edit", exact=True).click()
-            editor = page.get_by_role("textbox", name="File editor", exact=True)
-            expect(editor).to_be_visible(timeout=10_000)
-            editor.fill("React workspace smoke edited this file")
-            page.get_by_role("button", name="Save", exact=True).click()
+            entry = page.get_by_role("treeitem", name="mouse-second.txt", exact=True)
+            expect(entry).to_be_visible(timeout=20_000)
+            entry.click()
+            editor = page.locator(".monaco-editor .view-lines")
+            expect(editor).to_contain_text("second", timeout=20_000)
+            editor.click()
+            page.keyboard.press("ControlOrMeta+a")
+            page.keyboard.insert_text("React workspace smoke edited this file")
+            save = page.get_by_role("button", name="Save", exact=True)
+            expect(save).to_be_enabled()
+            save.click()
+            expect(save).to_be_disabled(timeout=20_000)
             page.reload()
-            page.get_by_text("mouse-second.txt", exact=True).click()
-            page.get_by_role("button", name="Edit", exact=True).click()
-            expect(page.get_by_role("textbox", name="File editor", exact=True)).to_have_value("React workspace smoke edited this file")
+            page.get_by_role("treeitem", name="mouse-second.txt", exact=True).click()
+            expect(page.locator(".monaco-editor .view-lines")).to_contain_text(
+                "React workspace smoke edited this file", timeout=20_000
+            )
             page.set_viewport_size({"width": 390, "height": 844})
-            page.goto(origin + "/control/overview")
-            expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+            page.goto(origin + "/control/workspace")
+            expect(page.get_by_role("button", name="Toggle file tree", exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
             assert not errors, errors
         finally:

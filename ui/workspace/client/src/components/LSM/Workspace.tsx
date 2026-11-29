@@ -93,7 +93,7 @@ function FileEditor({ tab, onChange, onSave, onDownload }: { tab: FileTab; onCha
     <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
       {tab.preview?.kind === 'image' ? <ImagePreview preview={tab.preview}/> : tab.content !== undefined || tab.preview?.kind === 'text' ?
         <Editor height="100%" value={tab.content ?? String(tab.preview?.content ?? '')} language={language(tab.path)} theme={resolvedMode === 'dark' ? 'vs-dark' : 'vs'}
-          options={{ automaticLayout: true, readOnly: !tab.sha, minimap: { enabled: true }, scrollBeyondLastLine: false, fontSize: 13, wordWrap: 'off' }}
+          options={{ ariaLabel: localize('com_lsm_file_editor'), automaticLayout: true, readOnly: !tab.sha, minimap: { enabled: true }, scrollBeyondLastLine: false, fontSize: 13, wordWrap: 'off' }}
           onChange={value => { if (tab.sha) onChange(value ?? ''); }}
           onMount={(editor, monaco) => { editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => save.current()); }} /> :
         <pre className="h-full overflow-auto whitespace-pre-wrap break-all p-3 text-xs">{asText(tab.preview?.content ?? tab.preview?.preview ?? tab.preview?.kind ?? '')}</pre>}
