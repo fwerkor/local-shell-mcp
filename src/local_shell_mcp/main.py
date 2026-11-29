@@ -366,7 +366,12 @@ def main(argv: list[str] | None = None) -> None:
 
         from .gui.windows import _capture_window_image_native
 
-        _capture_window_image_native(int(argv[1]), Path(argv[2]))
+        if argv[2] == "--stdout-rgb":
+            from .gui.windows import _write_capture_rgb
+
+            _write_capture_rgb(int(argv[1]))
+        else:
+            _capture_window_image_native(int(argv[1]), Path(argv[2]))
         return
     if argv and argv[0] == "job-runner":
         from .job_runner_entry import run_job_runner

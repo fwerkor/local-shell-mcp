@@ -1256,3 +1256,92 @@ def test_windows_capture_helper_uses_hidden_process_flags(tmp_path, monkeypatch)
     windows._capture_window_image(123, destination)
 
     assert captured["creationflags"] == 0x08000000
+
+
+def test_windows_capture_pipe_roundtrip(monkeypatch, capsysbinary):
+    import struct
+    from types import SimpleNamespace
+
+    import local_shell_mcp.gui.windows as windows
+
+    source = Image.new('RGB', (4, 3), (10, 20, 30))
+    monkeypatch.setattr(windows, '_capture_window_image_native', lambda hwnd, path: source)
+    windows._write_capture_rgb(123)
+    data = capsysbinary.readouterr().out
+    assert data == struct.pack('!II', 4, 3) + bytes([10, 20, 30]) * 12
+    with pytest.raises(ValueError):
+        source.getpixel((0, 0))
+
+    def run(argv, **kwargs):
+        assert argv[-2:] == ['123', '--stdout-rgb']
+        assert kwargs['text'] is False
+        assert kwargs['capture_output'] is True
+        assert kwargs['timeout'] == windows._WINDOW_CAPTURE_TIMEOUT_S
+        return SimpleNamespace(returncode=0, stdout=data, stderr=b'')
+
+    monkeypatch.setattr(windows.subprocess, 'run', run)
+    with windows._capture_window_image(123, None) as image:
+        assert image.size == (4, 3)
+        assert image.getpixel((0, 0)) == (10, 20, 30)
+
+
+@pytest.mark.parametrize('data', [b'', b'1234567', b'\x00'*8, b'\xff'*8, b'\x00\x00\x00\x02\x00\x00\x00\x02'+b'\x00'*11])
+def test_windows_capture_pipe_rejects_bad_output(monkeypatch, data):
+    from types import SimpleNamespace
+
+    import local_shell_mcp.gui.windows as windows
+
+    monkeypatch.setattr(windows.subprocess, 'run', lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=data, stderr=b''))
+    with pytest.raises(GuiUnavailableError, match='pixels|pixel dimensions'):
+        windows._capture_window_image(123, None)
+
+
+def test_windows_capture_pipe_timeout_and_failure(monkeypatch):
+    from types import SimpleNamespace
+
+    import local_shell_mcp.gui.windows as windows
+
+    def timeout(argv, **kwargs):
+        raise windows.subprocess.TimeoutExpired(argv, kwargs['timeout'])
+
+    monkeypatch.setattr(windows.subprocess, 'run', timeout)
+    with pytest.raises(GuiUnavailableError, match='exceeded'):
+        windows._capture_window_image(123, None)
+    monkeypatch.setattr(windows.subprocess, 'run', lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout=b'partial', stderr=b'capture failed'))
+    with pytest.raises(GuiUnavailableError, match='capture failed'):
+        windows._capture_window_image(123, None)
+
+
+@pytest.mark.asyncio
+async def test_windows_stream_snapshot_uses_memory_and_revalidates(monkeypatch):
+    from types import SimpleNamespace
+
+    import local_shell_mcp.gui.windows as windows
+
+    backend = WindowsGuiBackend()
+    window = SimpleNamespace(NativeWindowHandle=123)
+    record = {'id': 'hwnd:123:fingerprint', 'title': 'Window', 'app': 'App', 'pid': 1,
+              'bounds': {'x': 10, 'y': 20, 'width': 100, 'height': 80}}
+    monkeypatch.setattr(backend, '_find_window', lambda *_: window)
+    monkeypatch.setattr(windows, '_window_record', lambda _: record.copy())
+    async def run(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+    monkeypatch.setattr(backend, '_run_uia', run)
+    images = []
+    def capture(hwnd, destination):
+        assert hwnd == 123 and destination is None
+        image = Image.new('RGB', (100, 80), 'blue')
+        images.append(image)
+        return image
+    monkeypatch.setattr(windows, '_capture_window_image', capture)
+    result = await backend.snapshot_memory(record['id'])
+    assert result.screenshot_path is None
+    assert result.capabilities['window_capture'] is True
+    with result.screenshot_image as image:
+        assert image.size == (100, 80)
+    records = iter((record, {**record, 'bounds': {**record['bounds'], 'x': 11}}))
+    monkeypatch.setattr(windows, '_window_record', lambda _: next(records))
+    with pytest.raises(LookupError, match='moved or resized'):
+        await backend.snapshot_memory(record['id'])
+    with pytest.raises(ValueError):
+        images[-1].getpixel((0, 0))

@@ -348,6 +348,9 @@ def test_main_internal_gui_capture_helper(tmp_path, monkeypatch):
     assert calls == [(123, destination)]
     with pytest.raises(SystemExit, match="requires HWND and destination"):
         main_module.main(["_gui-capture-window", "123"])
+    monkeypatch.setattr(windows, "_write_capture_rgb", lambda hwnd: calls.append(("rgb", hwnd)))
+    main_module.main(["_gui-capture-window", "123", "--stdout-rgb"])
+    assert calls[-1] == ("rgb", 123)
 
 
 def test_main_modes_config_and_errors(tmp_path, monkeypatch):

@@ -36,7 +36,12 @@ def _run_worker_main(args: list[str]) -> None:
             raise SystemExit("_gui-capture-window requires HWND and destination")
         from .gui.windows import _capture_window_image_native
 
-        _capture_window_image_native(int(args[1]), Path(args[2]))
+        if args[2] == "--stdout-rgb":
+            from .gui.windows import _write_capture_rgb
+
+            _write_capture_rgb(int(args[1]))
+        else:
+            _capture_window_image_native(int(args[1]), Path(args[2]))
         return
     # Retain the public `worker <command>` management spelling.
     if args and args[0] == "worker":
