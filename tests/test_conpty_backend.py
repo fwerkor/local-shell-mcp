@@ -220,3 +220,38 @@ async def test_conpty_cleanup_tolerates_reader_from_closed_event_loop():
     await conpty_ops._cleanup_reader(reader)
 
     assert reader._log_destroy_pending is False
+
+
+def test_conpty_cmd_spawn_preserves_raw_tail(tmp_path, monkeypatch):
+    captured = {}
+
+    class RawPty:
+        def __init__(self, cols, rows, backend=None):
+            captured["dimensions"] = (rows, cols)
+            captured["backend"] = backend
+
+        def spawn(self, executable, **kwargs):
+            captured.update(executable=executable, **kwargs)
+
+    class RawProcess:
+        def __init__(self, pty):
+            self.pty = pty
+
+        @classmethod
+        def spawn(cls, *args, **kwargs):
+            pytest.fail("CMD must not be serialized as CRT argv")
+
+    monkeypatch.setattr(conpty_ops, "winpty", SimpleNamespace(PTY=RawPty, PtyProcess=RawProcess))
+    monkeypatch.setattr(conpty_ops.shutil, "which", lambda executable, path: executable)
+    monkeypatch.setattr(conpty_ops, "subprocess_env", lambda: {"PATH": "test", "VISIBLE": "yes"})
+    monkeypatch.delenv("PYWINPTY_BACKEND", raising=False)
+    command = '"C:/Program Files/Python/python.exe" -m module "state with spaces"'
+    argv = ["C:/Windows/System32/cmd.exe", "/S", "/C", command]
+    process = conpty_ops._spawn_pty(argv, tmp_path)
+    assert captured == {
+        "dimensions": (24, 80), "backend": None, "executable": argv[0],
+        "cwd": str(tmp_path), "env": "PATH=test\0VISIBLE=yes\0",
+        "cmdline": f' /S /C "{command}"',
+    }
+    assert process.argv == argv
+    assert process._winsize == (24, 80)

@@ -110,3 +110,61 @@ async def test_environment_probe_outputs(tmp_path, monkeypatch, shell, entrypoin
         assert git_version.startswith("git version "), probe
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("entrypoint", ["controller", "worker"])
+@pytest.mark.parametrize("shell", ["powershell", "cmd", "bash", "pwsh"])
+@pytest.mark.parametrize("failure", ["python", "git", "both", "nonzero-python"])
+async def test_environment_probe_retains_partial_output_and_reports_failure(
+    tmp_path, monkeypatch, shell, entrypoint, failure
+):
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("Git is not installed")
+    shell_path = _shell_path(shell, git)
+    workspace = tmp_path / "workspace with spaces"
+    workspace.mkdir()
+    monkeypatch.delenv("LOCAL_SHELL_MCP_CONFIG", raising=False)
+    if os.name == "nt" and not os.environ.get("PATHEXT"):
+        monkeypatch.setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(workspace))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND", "file")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_AUTH_MODE", "none")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_SHELL_EXECUTABLE", shell_path)
+    python = sys.executable
+    missing = str(workspace / "missing executable.exe")
+    if failure in {"python", "both"}:
+        python = missing
+    elif failure == "nonzero-python":
+        python = (str(Path(os.environ["SYSTEMROOT"]) / "System32" / "where.exe")
+                  if os.name == "nt" else shutil.which("false"))
+        if not python:
+            pytest.skip("No native failing executable")
+    if failure in {"git", "both"}:
+        git = missing
+    monkeypatch.setenv("LOCAL_SHELL_MCP_PYTHON_BIN", python)
+    monkeypatch.setenv("LOCAL_SHELL_MCP_GIT_BIN", git)
+    get_settings.cache_clear()
+    try:
+        if entrypoint == "controller":
+            _, result = await build_mcp().call_tool("environment_get", {"verbose": True})
+            assert result["ok"], result
+            data = result["data"]
+        else:
+            data = await execute_worker_tool("environment_info", {})
+        probe = data["probe"]
+        assert not probe["ok"], probe
+        assert probe["exit_code"] == 1, probe
+        assert not probe["timed_out"], probe
+        lines = [line.strip() for line in probe["stdout"].splitlines() if line.strip()]
+        assert lines[1:6:2] == ["---"] * 3, probe
+        assert all(lines[i] for i in (0, 2, 4)), probe
+        if failure in {"python", "nonzero-python"}:
+            assert any(line.startswith("git version ") for line in lines), probe
+        if failure == "git":
+            assert f"Python {platform.python_version()}" in lines, probe
+        if failure != "nonzero-python":
+            assert probe["stderr"].strip(), probe
+    finally:
+        get_settings.cache_clear()
