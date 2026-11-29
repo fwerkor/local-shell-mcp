@@ -1535,3 +1535,139 @@ def test_browser_patch_protocol_uses_acknowledged_frame(monkeypatch):
                 assert len(data) < len(full) * 0.2
                 assert data.startswith(b'\x89PNG')
             ws.send_json({'type': 'frame-ack', 'frame_id': i})
+
+
+def _restart_jpeg_fixture(image):
+    output = io.BytesIO()
+    image.save(output, 'JPEG', quality=55, restart_marker_rows=1)
+    return output.getvalue()
+
+
+def test_worker_jpeg_delta_preserves_encoded_bytes_and_multiple_changed_rows():
+    from PIL import ImageDraw
+
+    original = Image.effect_noise((640, 480), 25).convert('RGB')
+    base = _restart_jpeg_fixture(original)
+    changed = original.copy()
+    draw = ImageDraw.Draw(changed)
+    draw.rectangle((32, 32, 47, 47), fill='blue')
+    draw.rectangle((500, 400, 515, 415), fill='red')
+    current = _restart_jpeg_fixture(changed)
+    delta = stream_module.jpeg_delta(base, current)
+    assert delta is not None
+    assert len(json.dumps(delta)) < len(base) / 2
+    assert stream_module.restore_jpeg_delta(base, delta) == current
+    assert stream_module.jpeg_delta(base, _restart_jpeg_fixture(Image.new('RGB', (320, 240)))) is None
+    assert stream_module.jpeg_delta(b'', current) is None
+    assert stream_module.jpeg_delta(base, _restart_jpeg_fixture(Image.effect_noise((640, 480), 40))) is None
+
+
+def test_worker_jpeg_delta_invalid_inputs_are_rejected():
+    import copy
+
+    from PIL import ImageDraw
+
+    first = Image.effect_noise((640, 480), 25).convert('RGB')
+    base = _restart_jpeg_fixture(first)
+    ImageDraw.Draw(first).rectangle((32, 32, 47, 47), fill='blue')
+    current = _restart_jpeg_fixture(first)
+    delta = stream_module.jpeg_delta(base, current)
+    assert delta
+    index, payload = delta['changes'][0]
+    bad = [None, {**delta, 'base': 'bad'}, {**delta, 'digest': 'bad'},
+           {**delta, 'changes': 'bad'}, {**delta, 'changes': [None]},
+           {**delta, 'changes': [[True, payload]]}, {**delta, 'changes': [[-1, payload]]},
+           {**delta, 'changes': [[999, payload]]}, {**delta, 'changes': [[index, '%%%']]},
+           {**delta, 'changes': [[index, payload], [index, payload]]},
+           {**delta, 'changes': [[index, base64.b64encode(b'x' * stream_module.MAX_FRAME_BYTES).decode()]]}]
+    for value in bad:
+        with pytest.raises(ValueError):
+            stream_module.restore_jpeg_delta(base, copy.deepcopy(value))
+
+
+def test_worker_jpeg_delta_survives_controller_queue_replacement():
+    from PIL import ImageDraw
+
+    first = Image.effect_noise((640, 480), 25).convert('RGB')
+    frames = [_restart_jpeg_fixture(first)]
+    for xy in ((32, 32, 47, 47), (500, 400, 515, 415)):
+        ImageDraw.Draw(first).rectangle(xy, fill='blue')
+        frames.append(_restart_jpeg_fixture(first))
+    stream = stream_module.DesktopStream('node', 'win', adaptive=True)
+    stream_module.STREAMS[stream.key] = stream
+    metadata = {'type': 'frame', 'observation_id': 'one', 'bounds': {}}
+    result = stream_module.worker_frame(stream.key, stream.secret, 'node', {
+        'frame': metadata, 'image': base64.b64encode(frames[0]).decode()})
+    assert result['jpeg_delta'] is True
+    for i in (1, 2):
+        delta = stream_module.jpeg_delta(frames[i - 1], frames[i])
+        assert delta is not None
+        stream_module.worker_frame(stream.key, stream.secret, 'node', {
+            'frame': {**metadata, 'observation_id': str(i)}, 'image_delta': delta})
+    assert stream.frames.qsize() == 1
+    assert stream.frames.get_nowait()[1] == frames[2]
+    assert stream.last_worker_image == frames[2]
+    with pytest.raises(ValueError):
+        stream_module.worker_frame(stream.key, stream.secret, 'node', {'image_delta': delta})
+
+
+@pytest.mark.asyncio
+async def test_adaptive_worker_emits_negotiated_jpeg_delta(monkeypatch):
+    from PIL import ImageDraw
+
+    manager = FakeManager(Path('/tmp'))
+    monkeypatch.setattr(gui, 'get_gui_manager', lambda: manager)
+    stream_module.configure_worker_stream('https://controller', {'Authorization': 'Bearer worker'})
+    source = Image.effect_noise((640, 480), 25).convert('RGB')
+    base = _restart_jpeg_fixture(source)
+    ImageDraw.Draw(source).rectangle((32, 32, 47, 47), fill='blue')
+    updated = _restart_jpeg_fixture(source)
+    old_frame = _jpeg_fixture(source)
+    frames = [old_frame, base, base, updated]
+    posts = []
+    profiles = []
+
+    async def capture(_manager, _window, profile=None, encoder=None):
+        profiles.append((profile, encoder.restart_rows if encoder else False))
+        i = len(profiles)
+        return {'window': {'bounds': {}}, 'observation_id': str(i), 'observation_ttl_s': 20}, frames[min(i - 1, len(frames) - 1)]
+
+    def post(_url, payload, _secret):
+        posts.append(payload)
+        return {'actions': [], 'refresh': False, 'profile_level': 2, 'interval_s': 0.35, 'jpeg_delta': True}
+
+    monkeypatch.setattr(stream_module, 'capture_frame', capture)
+    monkeypatch.setattr(stream_module, '_post_frame', post)
+    task = asyncio.create_task(stream_module._worker_stream_loop('stream', 'secret', 'win'))
+    try:
+        async with asyncio.timeout(5):
+            while len(posts) < 4:
+                await asyncio.sleep(0.01)
+        assert 'image' in posts[0]
+        assert 'image' in posts[1]
+        assert 'image' not in posts[2] and 'image_delta' not in posts[2]
+        assert 'image' not in posts[3]
+        assert stream_module.restore_jpeg_delta(base, posts[3]['image_delta']) == updated
+        assert profiles[0] == (None, False)
+        assert profiles[1][1] is True
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+def test_delta_encoding_policy_prefers_compact_keyframes_during_motion():
+    policy = stream_module.DeltaEncodingPolicy()
+    for _ in range(2):
+        policy.changed_frame(attempted=True, beneficial=False)
+    policy.changed_frame(attempted=True, beneficial=True)
+    assert policy.misses == 0
+    for _ in range(3):
+        policy.changed_frame(attempted=True, beneficial=False)
+    assert not policy.restart_rows
+    for _ in range(7):
+        policy.changed_frame(attempted=False, beneficial=False)
+        assert not policy.restart_rows
+    policy.changed_frame(attempted=False, beneficial=False)
+    assert policy.restart_rows
+    policy.changed_frame(attempted=True, beneficial=True)
+    assert policy.restart_rows and policy.misses == 0

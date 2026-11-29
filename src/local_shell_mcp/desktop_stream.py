@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import io
 import json
+import re
 import secrets
 import time
 import urllib.request
@@ -90,7 +91,7 @@ class AdaptivePacer:
         return max(self.network_interval, min(0.9, 0.15 * self.unchanged))
 
 
-def compress_frame(path: Path, profile: FrameProfile | None = None) -> bytes:
+def compress_frame(path: Path, profile: FrameProfile | None = None, *, restart_rows: bool = False) -> bytes:
     from PIL import Image
     with Image.open(path) as opened:
         image = opened.convert("RGB")
@@ -100,7 +101,8 @@ def compress_frame(path: Path, profile: FrameProfile | None = None) -> bytes:
             for quality in ((profile.quality, min(32, profile.quality), 22) if profile else (FRAME_QUALITY, 32, 22)):
                 output.seek(0)
                 output.truncate(0)
-                image.save(output, "JPEG", quality=quality, optimize=True)
+                image.save(output, "JPEG", quality=quality, optimize=not restart_rows,
+                           **({"restart_marker_rows": 1} if restart_rows else {}))
                 if output.tell() <= (profile.max_bytes if profile else MAX_FRAME_BYTES):
                     return output.getvalue()
             image.thumbnail((max(240, image.width * 3 // 4), max(160, image.height * 3 // 4)))
@@ -111,19 +113,101 @@ def compress_frame(path: Path, profile: FrameProfile | None = None) -> bytes:
 class FrameEncoder:
     """Cache one encoded frame per viewer, with no cross-session sharing."""
 
-    _key: tuple[bytes, FrameProfile] | None = None
+    restart_rows: bool = False
+    _key: tuple[bytes, FrameProfile, bool] | None = None
     _image: bytes = b""
 
     def encode(self, path: Path, profile: FrameProfile) -> bytes:
         with path.open("rb") as source:
             digest = hashlib.file_digest(source, "blake2s").digest()
-        key = (digest, profile)
+        key = (digest, profile, self.restart_rows)
         if key == self._key:
             return self._image
-        image = compress_frame(path, profile)
+        image = (compress_frame(path, profile, restart_rows=True) if self.restart_rows
+                 else compress_frame(path, profile))
         self._key = key
         self._image = image
         return image
+
+
+# JPEG restart markers delimit independently encoded MCU rows. Keep the
+# header and marker bytes in each segment so reconstruction is byte-exact.
+MAX_JPEG_SEGMENTS = 256
+_RESTART_MARKER = re.compile(rb"(?=\xff[\xd0-\xd7])")
+
+
+def _jpeg_segments(image: bytes) -> list[bytes]:
+    return _RESTART_MARKER.split(image, maxsplit=MAX_JPEG_SEGMENTS)
+
+
+def jpeg_delta(previous: bytes, current: bytes) -> dict[str, Any] | None:
+    if not previous or len(current) > MAX_FRAME_BYTES:
+        return None
+    old, new = _jpeg_segments(previous), _jpeg_segments(current)
+    if len(old) != len(new) or not 1 < len(new) <= MAX_JPEG_SEGMENTS:
+        return None
+    changes = [[i, base64.b64encode(part).decode("ascii")]
+               for i, part in enumerate(new) if part != old[i]]
+    delta = {"base": hashlib.blake2s(previous).hexdigest(),
+             "digest": hashlib.blake2s(current).hexdigest(), "changes": changes}
+    if len(json.dumps(delta, separators=(",", ":"))) >= len(current) * 4 / 3 * 0.8:
+        return None
+    return delta
+
+
+def restore_jpeg_delta(previous: bytes, delta: Any) -> bytes:
+    if not isinstance(delta, dict) or not previous or delta.get("base") != hashlib.blake2s(previous).hexdigest():
+        raise ValueError("Desktop delta base mismatch")
+    parts = _jpeg_segments(previous)
+    changes = delta.get("changes")
+    if not 1 < len(parts) <= MAX_JPEG_SEGMENTS or not isinstance(changes, list) or len(changes) > len(parts):
+        raise ValueError("Invalid desktop delta segments")
+    last = -1
+    total = len(previous)
+    encoded_total = 0
+    for change in changes:
+        if not isinstance(change, list) or len(change) != 2:
+            raise ValueError("Invalid desktop delta segment")
+        index, encoded = change
+        if type(index) is not int or not last < index < len(parts) or not isinstance(encoded, str) or len(encoded) > MAX_FRAME_BYTES * 2:
+            raise ValueError("Invalid desktop delta segment")
+        encoded_total += len(encoded)
+        if encoded_total > MAX_FRAME_BYTES * 2:
+            raise ValueError("Desktop delta exceeds encoded budget")
+        try:
+            part = base64.b64decode(encoded, validate=True)
+        except (ValueError, base64.binascii.Error) as exc:
+            raise ValueError("Invalid desktop delta encoding") from exc
+        total += len(part) - len(parts[index])
+        if total > MAX_FRAME_BYTES:
+            raise ValueError("Desktop delta exceeds frame budget")
+        parts[index] = part
+        last = index
+    image = b"".join(parts)
+    if not image.startswith(b"\xff\xd8\xff") or hashlib.blake2s(image).hexdigest() != delta.get("digest"):
+        raise ValueError("Invalid reconstructed desktop frame")
+    return image
+
+
+@dataclass
+class DeltaEncodingPolicy:
+    """Temporarily prefer compact full JPEGs when deltas stop paying off."""
+
+    misses: int = 0
+    cooldown: int = 0
+
+    @property
+    def restart_rows(self) -> bool:
+        return self.cooldown == 0
+
+    def changed_frame(self, *, attempted: bool, beneficial: bool) -> None:
+        if self.cooldown:
+            self.cooldown -= 1
+        elif attempted:
+            self.misses = 0 if beneficial else self.misses + 1
+            if self.misses >= 3:
+                self.cooldown = 8
+                self.misses = 0
 
 
 @dataclass
@@ -234,6 +318,7 @@ class DesktopStream:
     force_frame: bool = False
     adaptive: bool = False
     pacer: AdaptivePacer = field(default_factory=AdaptivePacer)
+    last_worker_image: bytes = b""
 
     def enqueue_frame(self, metadata: dict[str, Any], image: bytes) -> None:
         if metadata.get("type") == "frame":
@@ -266,6 +351,9 @@ def worker_frame(stream_id: str, secret: str, machine: str, body: dict[str, Any]
         STREAMS.pop(stream_id, None)
         raise PermissionError("Desktop stream expired")
     raw = body.get("image")
+    delta = body.get("image_delta")
+    if delta is not None and (raw is not None or not stream.adaptive):
+        raise ValueError("Unexpected desktop delta")
     metadata = body.get("frame")
     if metadata is not None:
         if not isinstance(metadata, dict) or metadata.get("type") != "frame":
@@ -297,6 +385,13 @@ def worker_frame(stream_id: str, secret: str, machine: str, body: dict[str, Any]
             raise ValueError("Invalid desktop image encoding") from exc
         if len(image) > MAX_FRAME_BYTES or not image.startswith(b"\xff\xd8\xff"):
             raise ValueError("Invalid JPEG frame")
+        stream.last_worker_image = image
+        stream.enqueue_frame(metadata, image)
+    elif delta is not None:
+        if metadata is None:
+            raise ValueError("Missing desktop delta metadata")
+        image = restore_jpeg_delta(stream.last_worker_image, delta)
+        stream.last_worker_image = image
         stream.enqueue_frame(metadata, image)
     elif metadata is not None:
         stream.enqueue_frame(metadata, b"")
@@ -319,6 +414,7 @@ def worker_frame(stream_id: str, secret: str, machine: str, body: dict[str, Any]
     if stream.adaptive:
         result["profile_level"] = stream.pacer.level
         result["interval_s"] = stream.pacer.network_interval
+        result["jpeg_delta"] = True
     return result
 
 
@@ -355,6 +451,11 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
     manager = None
     url = f"{_WORKER_SERVER}/remote/gui/stream/{stream_id}"
     previous_image = b""
+    previous_bytes = b""
+    delta_enabled = False
+    delta_policy = DeltaEncodingPolicy()
+    previous_profile: FrameProfile | None = None
+    previous_restart = False
     observations: list[str] = []
     force_frame = True
     pending_errors: list[str] = []
@@ -366,10 +467,11 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
     encoder = FrameEncoder()
 
     def feedback(result: dict[str, Any], size: int, elapsed: float) -> None:
-        nonlocal adaptive, controller_level, controller_interval
+        nonlocal adaptive, controller_level, controller_interval, delta_enabled
         level = result.get("profile_level")
         if type(level) is int and 0 <= level < len(FRAME_PROFILES):
             adaptive = True
+            delta_enabled = result.get("jpeg_delta") is True
             controller_level = level
             interval = result.get("interval_s")
             controller_interval = (max(FRAME_PROFILES[level].interval, min(4.0, interval))
@@ -414,6 +516,7 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
             if len(observations) >= (ADAPTIVE_OBSERVATIONS if adaptive else RETAINED_OBSERVATIONS):
                 await manager.discard_frame_observation(window_id, observations.pop(0))
             profile = FRAME_PROFILES[min(pacer.level, controller_level)] if adaptive else None
+            encoder.restart_rows = delta_enabled and delta_policy.restart_rows
             data, image = await capture_frame(manager, window_id, profile, encoder) if profile else await capture_frame(manager, window_id)
             observation = data["observation_id"]
             changed = force_frame or hashlib.blake2s(image).digest() != previous_image
@@ -424,13 +527,27 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
             if pending_acks:
                 payload["acks"] = pending_acks
                 pending_acks = []
+            wire_size = 0
             if changed:
-                payload["image"] = base64.b64encode(image).decode("ascii")
+                attempted = (delta_enabled and not force_frame and encoder.restart_rows
+                             and previous_restart and previous_profile == profile)
+                delta = jpeg_delta(previous_bytes, image) if attempted else None
+                if delta_enabled:
+                    delta_policy.changed_frame(attempted=attempted, beneficial=delta is not None)
+                if delta is not None:
+                    payload["image_delta"] = delta
+                    wire_size = len(json.dumps(delta, separators=(",", ":")))
+                else:
+                    payload["image"] = base64.b64encode(image).decode("ascii")
+                    wire_size = len(payload["image"])
+                previous_bytes = image
+                previous_profile = profile
+                previous_restart = encoder.restart_rows
                 previous_image = hashlib.blake2s(image).digest()
             try:
                 sent_at = time.monotonic()
                 result = await asyncio.to_thread(_post_frame, url, payload, secret)
-                feedback(result, len(payload.get("image", "")), time.monotonic() - sent_at)
+                feedback(result, wire_size, time.monotonic() - sent_at)
                 force_frame = bool(result.get("refresh"))
                 for entry in result.get("actions", []):
                     if not isinstance(entry, dict):
