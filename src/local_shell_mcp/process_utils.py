@@ -28,6 +28,11 @@ def managed_process_kwargs() -> dict[str, Any]:
     return kwargs
 
 
+def windows_cmd_command_line(shell: str, command: str) -> str:
+    """Serialize only the executable; CMD /S /C parses its raw command tail."""
+    return f'{subprocess.list2cmdline([shell])} /S /C "{command}"'
+
+
 async def create_raw_windows_subprocess(
     command_line: str, *, stdout: int, stderr: int, **kwargs: Any
 ) -> asyncio.subprocess.Process:
