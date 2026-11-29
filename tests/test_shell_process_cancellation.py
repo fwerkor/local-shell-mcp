@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import sys
 from types import SimpleNamespace
 
@@ -58,10 +59,15 @@ async def test_windows_owned_tree_termination_and_failure_diagnostics(monkeypatc
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["shell", "exec"])
+@pytest.mark.parametrize("mode", [
+    "shell", "exec",
+    pytest.param("cmd", marks=pytest.mark.skipif(sys.platform != "win32", reason="native CMD")),
+])
 async def test_cancel_during_process_registration_cleans_child_and_pipes(tmp_path, monkeypatch, mode):
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
     monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".local-shell-mcp"))
+    if mode == "cmd":
+        monkeypatch.setenv("LOCAL_SHELL_MCP_SHELL_EXECUTABLE", "cmd.exe")
     get_settings.cache_clear()
     marker, leaked = tmp_path / "started", tmp_path / "leaked"
     allow_effect = tmp_path / "allow-effect"
@@ -71,7 +77,9 @@ async def test_cancel_during_process_registration_cleans_child_and_pipes(tmp_pat
             "    time.sleep(.02)\n"
             f"Path({str(leaked)!r}).write_text('bad')\n")
     compile(code, "owned-child", "exec")
-    original = shell_ops.asyncio.create_subprocess_exec
+    spawn_owner = shell_ops if mode == "cmd" else shell_ops.asyncio
+    spawn_name = "create_raw_windows_subprocess" if mode == "cmd" else "create_subprocess_exec"
+    original = getattr(spawn_owner, spawn_name)
     release = asyncio.Event()
     created = asyncio.Event()
     processes = []
@@ -83,9 +91,14 @@ async def test_cancel_during_process_registration_cleans_child_and_pipes(tmp_pat
         await release.wait()
         return process
 
-    monkeypatch.setattr(shell_ops.asyncio, "create_subprocess_exec", delayed_registration)
-    task = asyncio.create_task(shell_ops.run_shell(python_shell_command(code), cwd=str(tmp_path), timeout_s=120)
-        if mode == "shell" else shell_ops._run_exec([sys.executable, "-c", code], cwd=str(tmp_path), timeout_s=120))
+    monkeypatch.setattr(spawn_owner, spawn_name, delayed_registration)
+    if mode == "cmd":
+        encoded = base64.b64encode(code.encode()).decode("ascii")
+        command = f"\"{sys.executable}\" -c \"import base64; exec(base64.b64decode('{encoded}'))\""
+    else:
+        command = python_shell_command(code)
+    task = asyncio.create_task(shell_ops.run_shell(command, cwd=str(tmp_path), timeout_s=120)
+        if mode != "exec" else shell_ops._run_exec([sys.executable, "-c", code], cwd=str(tmp_path), timeout_s=120))
     try:
         # Target the ownership-registration window, not Python interpreter
         # startup speed. The real OS process exists while its handle is held
