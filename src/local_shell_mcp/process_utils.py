@@ -28,13 +28,18 @@ def managed_process_kwargs() -> dict[str, Any]:
     return kwargs
 
 
+def windows_cmd_command_tail(command: str) -> str:
+    """CMD /S /C parses its raw command tail, not a C-runtime argv token."""
+    return f' /S /C "{command}"'
+
+
 def windows_cmd_command_line(shell: str, command: str) -> str:
-    """Serialize only the executable; CMD /S /C parses its raw command tail."""
-    return f'{subprocess.list2cmdline([shell])} /S /C "{command}"'
+    """Serialize only the executable; preserve the CMD command tail."""
+    return subprocess.list2cmdline([shell]) + windows_cmd_command_tail(command)
 
 
 async def create_raw_windows_subprocess(
-    command_line: str, *, stdout: int, stderr: int, **kwargs: Any
+    command_line: str, *, stdout: int, stderr: int, stdin: int | None = None, **kwargs: Any
 ) -> asyncio.subprocess.Process:
     """Launch an already-serialized Windows command line without shell=True.
 
@@ -46,6 +51,6 @@ async def create_raw_windows_subprocess(
     loop = asyncio.get_running_loop()
     protocol = asyncio.subprocess.SubprocessStreamProtocol(limit=2**16, loop=loop)
     transport = await loop._make_subprocess_transport(
-        protocol, command_line, False, None, stdout, stderr, 0, **kwargs
+        protocol, command_line, False, stdin, stdout, stderr, 0, **kwargs
     )
     return asyncio.subprocess.Process(transport, protocol, loop)

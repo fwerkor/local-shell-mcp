@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import importlib
+import os
 import re
+import shutil
 import subprocess
 import time
 import uuid
@@ -14,10 +16,12 @@ from typing import Any
 from .audit import audit
 from .errors import process_start_not_found_error
 from .fs_ops import relative_display, resolve_path
+from .process_utils import windows_cmd_command_tail
 from .settings import get_settings
 from .shell_environment import (
     persistent_shell_args,
     shell_command_args,
+    shell_program_name,
     subprocess_env,
 )
 
@@ -91,6 +95,24 @@ def _spawn_pty(argv: list[str], cwd: Path) -> Any:
     assert winpty is not None
     spawn = winpty.PtyProcess.spawn
     env = subprocess_env()
+    if len(argv) == 4 and shell_program_name(argv[0]) in {"cmd", "cmd.exe"} and argv[1:3] == ["/S", "/C"]:
+        # PtyProcess.spawn serializes all arguments using list2cmdline, even
+        # when given a string. Use pywinpty's public low-level PTY API for
+        # CMD, then wrap the resulting PTY in the usual process abstraction.
+        executable = shutil.which(argv[0], path=env.get("PATH", os.defpath))
+        if executable is None:
+            raise FileNotFoundError(f"The command was not found or was not executable: {argv[0]}")
+        backend = os.environ.get("PYWINPTY_BACKEND")
+        dimensions = (24, 80)
+        pty = winpty.PTY(dimensions[1], dimensions[0], backend=int(backend) if backend is not None else None)
+        env_block = "\0".join(f"{key}={value}" for key, value in env.items()) + "\0"
+        pty.spawn(executable, cwd=str(cwd), env=env_block, cmdline=windows_cmd_command_tail(argv[3]))
+        process = winpty.PtyProcess(pty)
+        process._winsize = dimensions
+        process.argv = [executable, *argv[1:]]
+        process.env = env_block
+        process.launch_dir = str(cwd)
+        return process
     try:
         return spawn(argv, cwd=str(cwd), env=env)
     except TypeError:

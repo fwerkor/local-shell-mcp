@@ -133,3 +133,46 @@ async def test_cmd_bare_executable_preserves_environment_and_output_limit(cmd_wo
     )
     assert result.ok and result.truncated
     assert len(result.stdout.encode()) <= 128
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires native Windows CMD")
+@pytest.mark.parametrize("backend", ["native", "conpty"])
+async def test_persistent_cmd_job_with_spaced_state_and_workspace(tmp_path, monkeypatch, backend):
+    from local_shell_mcp import conpty_ops, jobs
+
+    if backend == "conpty" and not conpty_ops.is_available():
+        pytest.skip("pywinpty not installed")
+    if backend == "native":
+        monkeypatch.setattr(conpty_ops, "is_available", lambda: False)
+    workspace = tmp_path / "workspace with spaces"
+    workspace.mkdir()
+    cmd = Path(os.environ["SYSTEMROOT"]) / "System32" / "cmd.exe"
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(workspace))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / "state with spaces"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND", "file")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_SHELL_EXECUTABLE", str(cmd))
+    get_settings.cache_clear()
+    job_id = None
+    try:
+        job = await jobs.start_job('echo "job marker"')
+        job_id = job["job_id"]
+        for attempt in (1, 2):
+            if attempt == 2:
+                await jobs.retry_job(job_id)
+            for _ in range(300):
+                result = await jobs.tail_job(job_id)
+                row = result["job"]
+                if row["status"] not in {"starting", "running", "retrying"}:
+                    break
+                await asyncio.sleep(0.1)
+            assert row["status"] == "succeeded", result
+            assert row["exit_code"] == 0, result
+            assert row["attempts"] == attempt, result
+            assert row["backend"] == backend, result
+            assert result["output"].strip() == '"job marker"', result
+    finally:
+        if job_id is not None:
+            row = (await jobs.get_job(job_id))["job"]
+            if row["status"] in {"starting", "running", "retrying"}:
+                await jobs.stop_job(job_id)
+        get_settings.cache_clear()
