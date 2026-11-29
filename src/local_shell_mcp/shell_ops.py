@@ -301,6 +301,29 @@ def quote_shell_executable(value: str) -> str:
     return quoted
 
 
+def environment_probe_command() -> str:
+    """Build the environment diagnostics for the configured shell."""
+    settings = get_settings()
+    name = _shell_program_name(settings.shell_executable)
+    python = quote_shell_executable(settings.python_bin)
+    git = quote_shell_executable(settings.git_bin)
+    powershell = "power" + "shell"
+    if name in {powershell + ".exe", powershell, "pwsh.exe", "pwsh"}:
+        return (
+            "[Environment]::OSVersion.VersionString; echo '---'; [Environment]::UserName; echo '---'; "
+            f"(Get-Location).Path; echo '---'; {python} --version; {git} --version"
+        )
+    if name in {"cmd.exe", "cmd"}:
+        return (
+            "ver & echo ---& whoami & echo ---& cd & echo ---& "
+            f"{python} --version & {git} --version"
+        )
+    return (
+        "uname -a; echo '---'; id; echo '---'; pwd; echo '---'; "
+        f"{python} --version; {git} --version"
+    )
+
+
 def _shell_command_args(command: str) -> list[str]:
     return shell_command_args(get_settings().shell_executable, command)
 

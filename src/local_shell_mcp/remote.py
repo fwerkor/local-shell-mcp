@@ -66,6 +66,7 @@ from .settings import get_settings, safe_settings_dump
 from .shell_ops import (
     PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S,
     PUBLIC_RUN_SHELL_TIMEOUT_CAP_S,
+    environment_probe_command,
     kill_shell,
     list_shells,
     public_run_shell,
@@ -2780,14 +2781,7 @@ async def _execute_environment_worker_tool(tool: str, args: dict[str, Any]) -> A
         public_settings = safe_settings_dump()
         public_settings["default_timeout_s"] = PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S
         public_settings["max_timeout_s"] = PUBLIC_RUN_SHELL_TIMEOUT_CAP_S
-        python = quote_shell_argument(get_settings().python_bin)
-        git = quote_shell_argument(get_settings().git_bin)
-        result = await run_shell(
-            f"uname -a; echo '---'; id; echo '---'; pwd; echo '---'; "
-            f"{python} --version; {git} --version",
-            cwd=".",
-            timeout_s=10,
-        )
+        result = await run_shell(environment_probe_command(), cwd=".", timeout_s=10)
         return {
             "version": get_version_info(),
             "settings": public_settings,
