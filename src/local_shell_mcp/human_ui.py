@@ -3448,6 +3448,7 @@ async def ui_desktop_websocket(websocket: WebSocket) -> None:
         RETAINED_OBSERVATIONS,
         STREAM_IDLE_S,
         STREAMS,
+        BrowserFrameEncoder,
         DesktopStream,
         FrameEncoder,
         capture_frame,
@@ -3473,6 +3474,7 @@ async def ui_desktop_websocket(websocket: WebSocket) -> None:
     frame_ack = asyncio.Event()
     frame_serial = 0
     pending_frame: int | None = None
+    browser_encoder = BrowserFrameEncoder() if stream.adaptive and websocket.query_params.get("patches") == "1" else None
 
     def live_credential_valid() -> bool:
         if live_credentials is None:
@@ -3493,6 +3495,9 @@ async def ui_desktop_websocket(websocket: WebSocket) -> None:
             pending_frame = frame_serial
             frame_ack.clear()
             metadata = {**metadata, "frame_id": frame_serial}
+            if browser_encoder is not None:
+                patch_metadata, image = await asyncio.to_thread(browser_encoder.encode, image, frame_serial)
+                metadata.update(patch_metadata)
         async with send_lock:
             if metadata.get("type") == "frame" and isinstance(metadata.get("ttl_s"), (int, float)):
                 metadata = dict(metadata)

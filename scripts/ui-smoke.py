@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import socket
@@ -11,6 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +90,53 @@ def run_browser(port: int) -> None:
             expect(page.locator(".monaco-editor .view-lines")).to_contain_text(
                 "React workspace smoke edited this file", timeout=20_000
             )
+            # Exercise the browser renderer with synthetic, deterministic frame data.
+            # No physical display, remote machine or user application is involved.
+            first = io.BytesIO()
+            Image.new("RGB", (320, 200), "white").save(first, "JPEG")
+            delta = io.BytesIO()
+            Image.new("RGB", (16, 16), "blue").save(delta, "PNG")
+            acknowledgements = []
+
+            def display_socket(ws):
+                metadata = {"type": "frame", "image": True, "ttl_s": 25,
+                            "bounds": {"x": 0, "y": 0, "width": 320, "height": 200},
+                            "coordinate_input": False}
+
+                def receive(message):
+                    if not isinstance(message, str):
+                        return
+                    packet = json.loads(message)
+                    if packet.get("type") != "frame-ack":
+                        return
+                    acknowledgements.append(packet["frame_id"])
+                    if packet["frame_id"] == 1:
+                        ws.send(json.dumps({**metadata, "observation_id": "fixture-2", "frame_id": 2,
+                                            "patch": {"base_id": 1, "x": 10, "y": 10, "width": 16, "height": 16}}))
+                        ws.send(delta.getvalue())
+
+                ws.on_message(receive)
+                ws.send(json.dumps({"type": "ready"}))
+                ws.send(json.dumps({**metadata, "observation_id": "fixture-1", "frame_id": 1}))
+                ws.send(first.getvalue())
+
+            page.route("**/api/lsm/controller/gui/windows**", lambda route: route.fulfill(json={
+                "ok": True, "data": {"available": True, "windows": [{"window_id": "fixture", "title": "Synthetic desktop"}]}
+            }))
+            page.route_web_socket("**/ws/desktop?**", display_socket)
+            page.get_by_role("button", name="Open desktop", exact=True).click()
+            page.get_by_role("button", name="Synthetic desktop", exact=True).click()
+            surface = page.get_by_role("img", name="Desktop window frame")
+            expect(surface).to_be_visible(timeout=20_000)
+            page.wait_for_function("""() => {
+                const c = document.querySelector('canvas[aria-label="Desktop window frame"]');
+                if (!c || c.width !== 320 || c.height !== 200) return false;
+                const ctx = c.getContext('2d');
+                const inside = ctx.getImageData(12, 12, 1, 1).data;
+                const outside = ctx.getImageData(100, 100, 1, 1).data;
+                return inside[0] === 0 && inside[1] === 0 && inside[2] === 255 && outside[0] > 245;
+            }""", timeout=20_000)
+            assert acknowledgements == [1, 2]
             page.set_viewport_size({"width": 390, "height": 844})
             page.goto(origin + "/control/workspace")
             expect(page.get_by_role("button", name="Toggle file tree", exact=True)).to_be_visible()

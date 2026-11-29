@@ -126,6 +126,51 @@ class FrameEncoder:
         return image
 
 
+@dataclass
+class BrowserFrameEncoder:
+    """Encode a lossless rectangle against the previous delivered JPEG frame.
+
+    Only used on the acknowledged browser leg. A new connection starts with a
+    full frame. The worker protocol remains unchanged.
+    """
+
+    previous: Any = None
+    previous_id: int | None = None
+
+    def encode(self, image: bytes, frame_id: int) -> tuple[dict[str, Any], bytes]:
+        from PIL import Image, ImageChops
+
+        try:
+            with Image.open(io.BytesIO(image)) as opened:
+                if opened.format != "JPEG" or opened.width > 1920 or opened.height > 1080:
+                    self.previous = None
+                    self.previous_id = None
+                    return {}, image
+                current = opened.convert("RGB")
+        except (OSError, ValueError):
+            self.previous = None
+            self.previous_id = None
+            return {}, image
+        previous, base_id = self.previous, self.previous_id
+        self.previous, self.previous_id = current, frame_id
+        if previous is None or base_id is None or previous.size != current.size:
+            return {}, image
+        box = ImageChops.difference(previous, current).getbbox()
+        if box is None:
+            return {}, image
+        left, top, right, bottom = box
+        width, height = right - left, bottom - top
+        if width * height > current.width * current.height * 0.35:
+            return {}, image
+        output = io.BytesIO()
+        current.crop(box).save(output, "PNG", compress_level=1)
+        patch = output.getvalue()
+        if len(patch) + 128 >= len(image) * 0.8:
+            return {}, image
+        return {"patch": {"base_id": base_id, "x": left, "y": top,
+                          "width": width, "height": height}}, patch
+
+
 async def capture_frame(
     manager: Any, window_id: str, profile: FrameProfile | None = None,
     encoder: FrameEncoder | None = None,

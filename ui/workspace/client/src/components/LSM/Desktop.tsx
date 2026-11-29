@@ -6,7 +6,8 @@ import { workspaceSocket, type WorkspaceConnection } from './workspaceTransport'
 import type { RecordValue } from './api';
 
 type Bounds = { x: number; y: number; width: number; height: number };
-type Frame = { type: 'frame'; observation_id: string; bounds: Bounds; ttl_s: number; coordinate_input: boolean; image: boolean; frame_id?: number };
+type FramePatch = { base_id: number; x: number; y: number; width: number; height: number };
+type Frame = { type: 'frame'; observation_id: string; bounds: Bounds; ttl_s: number; coordinate_input: boolean; image: boolean; frame_id?: number; patch?: FramePatch };
 type Observation = Frame & { expires: number };
 const toolButton = 'rounded p-1.5 hover:bg-surface-hover disabled:opacity-40';
 
@@ -17,13 +18,13 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
   const socket = useRef<WebSocket | null>(null);
   const observation = useRef<Observation | null>(null);
   const sequence = useRef(0);
-  const [image, setImage] = useState('');
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [hasFrame, setHasFrame] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const [generation, setGeneration] = useState(0);
   const [keys, setKeys] = useState('');
   const [coordinateInput, setCoordinateInput] = useState(false);
-  const urlRef = useRef('');
   useEffect(() => {
     let stopped = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -32,22 +33,22 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
     let latest: Observation | null = null;
     let frameVersion = 0;
     let paintedVersion = -1;
+    let paintedFrameId: number | undefined;
     const clearFrame = () => {
       observation.current = null;
       pending = null;
       latest = null;
       frameVersion++;
       paintedVersion = -1;
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-      urlRef.current = '';
-      setImage('');
+      paintedFrameId = undefined;
+      setHasFrame(false);
       setCoordinateInput(false);
     };
     clearFrame();
     const connect = () => {
       if (stopped) return;
       setStatus('connecting');
-      const ws = workspaceSocket(connection, token, 'desktop', { machine, window_id: windowId, adaptive: '1' });
+      const ws = workspaceSocket(connection, token, 'desktop', { machine, window_id: windowId, adaptive: '1', patches: '1' });
       ws.binaryType = 'arraybuffer';
       socket.current = ws;
       ws.onopen = () => { if (!stopped && socket.current === ws) setError(''); };
@@ -55,30 +56,50 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
         if (stopped || socket.current !== ws) return;
         if (event.data instanceof ArrayBuffer) {
           if (!pending) return;
-          const next = URL.createObjectURL(new Blob([event.data], { type: 'image/jpeg' }));
           const version = frameVersion;
-          const frameId = pending.frame_id;
+          const frame = pending;
           pending = null;
-          const acknowledge = () => {
-            if (!stopped && socket.current === ws && ws.readyState === WebSocket.OPEN && typeof frameId === 'number') {
-              ws.send(JSON.stringify({ type: 'frame-ack', frame_id: frameId }));
+          const blob = new Blob([event.data], { type: frame.patch ? 'image/png' : 'image/jpeg' });
+          void createImageBitmap(blob).then(bitmap => {
+            try {
+              if (stopped || socket.current !== ws || version !== frameVersion || !latest) return;
+              const surface = canvas.current;
+              const ctx = surface?.getContext('2d');
+              if (!surface || !ctx) throw new Error('Desktop canvas unavailable');
+              const patch = frame.patch;
+              if (patch) {
+                if (patch.base_id !== paintedFrameId ||
+                    ![patch.x, patch.y, patch.width, patch.height].every(Number.isSafeInteger) ||
+                    patch.x < 0 || patch.y < 0 || patch.width <= 0 || patch.height <= 0 ||
+                    patch.width !== bitmap.width || patch.height !== bitmap.height ||
+                    patch.x + patch.width > surface.width || patch.y + patch.height > surface.height) {
+                  throw new Error('Desktop patch does not match the displayed frame');
+                }
+                ctx.drawImage(bitmap, patch.x, patch.y);
+              } else {
+                surface.width = bitmap.width;
+                surface.height = bitmap.height;
+                ctx.drawImage(bitmap, 0, 0);
+              }
+              paintedFrameId = frame.frame_id;
+              paintedVersion = version;
+              observation.current = latest;
+              setHasFrame(true);
+              setCoordinateInput(latest.coordinate_input);
+              setStatus('connected');
+              delay = 500;
+              if (ws.readyState === WebSocket.OPEN && typeof frame.frame_id === 'number') {
+                ws.send(JSON.stringify({ type: 'frame-ack', frame_id: frame.frame_id }));
+              }
+            } finally {
+              bitmap.close();
             }
-          };
-          const decoded = new Image();
-          decoded.onload = () => {
-            if (stopped || socket.current !== ws || version !== frameVersion || !latest) { URL.revokeObjectURL(next); return; }
-            if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-            urlRef.current = next;
-            paintedVersion = version;
-            observation.current = latest;
-            setImage(next);
-            setCoordinateInput(latest.coordinate_input);
-            setStatus('connected');
-            delay = 500;
-            acknowledge();
-          };
-          decoded.onerror = () => { URL.revokeObjectURL(next); ws.close(); };
-          decoded.src = next;
+          }).catch(err => {
+            if (!stopped && socket.current === ws) {
+              setError(String(err));
+              ws.close(4000, 'Frame decode failed');
+            }
+          });
           return;
         }
         if (typeof event.data !== 'string') return;
@@ -89,7 +110,7 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
             const next = { ...frame, expires: performance.now() + Math.max(0, frame.ttl_s * 1000) };
             latest = next;
             if (frame.image) { frameVersion++; pending = next; observation.current = null; }
-            else if (urlRef.current && paintedVersion === frameVersion) { observation.current = next; setCoordinateInput(frame.coordinate_input); }
+            else if (paintedVersion >= 0 && paintedVersion === frameVersion) { observation.current = next; setCoordinateInput(frame.coordinate_input); }
           } else if (message.type === 'error' || (message.type === 'action-ack' && message.ok === false)) {
             setError(String(message.message || 'Desktop operation failed'));
             if (message.refresh && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'refresh' }));
@@ -113,8 +134,6 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
       socket.current?.close();
       socket.current = null;
       observation.current = null;
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-      urlRef.current = '';
     };
   }, [machine, windowId, connection.ui_path, connection.auth_mode, token, generation]);
   const send = (action: RecordValue) => {
@@ -124,7 +143,7 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
     if (!frame || frame.expires <= performance.now()) { ws.send(JSON.stringify({ type: 'refresh' })); return; }
     ws.send(JSON.stringify({ type: 'action', request_id: ++sequence.current, observation_id: frame.observation_id, bounds: frame.bounds, action }));
   };
-  const click = (event: React.MouseEvent<HTMLImageElement>) => {
+  const click = (event: React.MouseEvent<HTMLCanvasElement>) => {
     const frame = observation.current;
     if (!frame?.coordinate_input || !frame.bounds.width || !frame.bounds.height) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -142,7 +161,8 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
     </div>
     {error && <div role="alert" className="shrink-0 px-2 py-1 text-xs text-status-error">{error}</div>}
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black/90 p-1">
-      {image ? <img src={image} alt={localize('com_lsm_desktop_window_frame')} draggable={false} className={'max-h-full max-w-full object-contain ' + (coordinateInput ? 'cursor-crosshair' : '')} onClick={click} onContextMenu={e => { e.preventDefault(); click(e); }} /> : <span className="text-sm text-white/70">{localize('com_lsm_workspace_connecting')}</span>}
+      <canvas ref={canvas} role="img" aria-label={localize('com_lsm_desktop_window_frame')} className={'max-h-full max-w-full object-contain ' + (!hasFrame ? 'hidden ' : '') + (coordinateInput ? 'cursor-crosshair' : '')} onClick={click} onContextMenu={e => { e.preventDefault(); click(e); }} />
+      {!hasFrame && <span className="text-sm text-white/70">{localize('com_lsm_workspace_connecting')}</span>}
     </div>
     <form className="flex shrink-0 gap-2 border-t border-border-light p-1" onSubmit={e => { e.preventDefault(); if (keys) { send({ type: 'key', keys }); setKeys(''); } }}>
       <input aria-label={localize('com_lsm_keyboard')} value={keys} onChange={e => setKeys(e.target.value)} placeholder={localize('com_lsm_e_g_ctrl_l')} className="min-w-0 flex-1 rounded border border-border-medium bg-surface-primary px-2 py-1 text-xs" />

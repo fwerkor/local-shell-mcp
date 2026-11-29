@@ -1456,3 +1456,82 @@ async def test_adaptive_encoder_follows_bottleneck_feedback(monkeypatch):
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+def _jpeg_fixture(image):
+    output = io.BytesIO()
+    image.save(output, 'JPEG', quality=55)
+    return output.getvalue()
+
+
+def test_browser_rectangle_codec_roundtrips_and_falls_back():
+    from PIL import ImageChops, ImageDraw
+
+    encoder = stream_module.BrowserFrameEncoder()
+    original = Image.effect_noise((640, 480), 45).convert('RGB')
+    keyframe = _jpeg_fixture(original)
+    assert encoder.encode(keyframe, 1) == ({}, keyframe)
+    changed = original.copy()
+    ImageDraw.Draw(changed).rectangle((32, 32, 47, 47), fill='blue')
+    next_frame = _jpeg_fixture(changed)
+    metadata, patch = encoder.encode(next_frame, 2)
+    rect = metadata['patch']
+    assert rect['base_id'] == 1
+    assert len(patch) < len(next_frame) * 0.2
+    with Image.open(io.BytesIO(keyframe)) as previous, Image.open(io.BytesIO(patch)) as delta:
+        reconstructed = previous.convert('RGB')
+        reconstructed.paste(delta, (rect['x'], rect['y']))
+    with Image.open(io.BytesIO(next_frame)) as expected:
+        assert ImageChops.difference(reconstructed, expected.convert('RGB')).getbbox() is None
+    # Identical frames, wholesale screen changes and resolution changes fall back.
+    assert encoder.encode(next_frame, 3) == ({}, next_frame)
+    full_change = _jpeg_fixture(Image.new('RGB', original.size, 'red'))
+    assert encoder.encode(full_change, 4) == ({}, full_change)
+    smaller = _jpeg_fixture(Image.new('RGB', (320, 240), 'red'))
+    assert encoder.encode(smaller, 5) == ({}, smaller)
+    invalid = b'not a jpeg'
+    assert encoder.encode(invalid, 6) == ({}, invalid)
+    assert encoder.previous is None
+    assert encoder.encode(next_frame, 7) == ({}, next_frame)
+
+
+def test_browser_rectangle_codec_rejects_unhelpful_delta():
+    from PIL import ImageDraw
+
+    encoder = stream_module.BrowserFrameEncoder()
+    original = Image.new('RGB', (640, 480), 'white')
+    encoder.encode(_jpeg_fixture(original), 1)
+    ImageDraw.Draw(original).rectangle((20, 20, 319, 319), fill='red')
+    # Noise compresses poorly as a lossless patch.
+    original.paste(Image.effect_noise((300, 300), 70).convert('RGB'), (20, 20))
+    full = _jpeg_fixture(original)
+    assert encoder.encode(full, 2) == ({}, full)
+
+
+def test_browser_patch_protocol_uses_acknowledged_frame(monkeypatch):
+    from PIL import ImageDraw
+
+    async def remote_call(*args, **kwargs):
+        return {'started': True}
+
+    monkeypatch.setattr(human_ui, '_remote_call', remote_call)
+    first = Image.effect_noise((640, 480), 45).convert('RGB')
+    second = first.copy()
+    ImageDraw.Draw(second).rectangle((32, 32, 47, 47), fill='blue')
+    with (TestClient(Starlette(routes=human_ui.ui_routes())) as client,
+          client.websocket_connect('/ui/ws/desktop?machine=node&window_id=win&adaptive=1&patches=1') as ws):
+        assert ws.receive_json() == {'type': 'ready'}
+        stream = next(iter(stream_module.STREAMS.values()))
+        for i, source in enumerate((first, second), 1):
+            full = _jpeg_fixture(source)
+            stream.enqueue_frame({'type': 'frame', 'observation_id': str(i), 'bounds': {}, 'ttl_s': 20}, full)
+            message = ws.receive_json()
+            data = ws.receive_bytes()
+            assert message['frame_id'] == i
+            if i == 1:
+                assert 'patch' not in message and data == full
+            else:
+                assert message['patch']['base_id'] == 1
+                assert len(data) < len(full) * 0.2
+                assert data.startswith(b'\x89PNG')
+            ws.send_json({'type': 'frame-ack', 'frame_id': i})
