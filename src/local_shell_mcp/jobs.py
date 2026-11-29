@@ -23,7 +23,7 @@ from typing import Any, BinaryIO
 from .audit import audit
 from .fs_ops import resolve_path
 from .job_runner_entry import runner_error_path
-from .process_utils import managed_process_kwargs
+from .process_utils import managed_process_kwargs, windows_cmd_command_line
 from .settings import get_settings
 from .shell_environment import filtered_subprocess_env
 from .shell_ops import (
@@ -2328,8 +2328,13 @@ def run_job_runner_cli(argv: list[str] | None = None) -> None:
         blocked_prefixes = _parse_runner_env_policy(
             args.env_blocked_prefixes_b64, "env blocked prefixes"
         )
+        # Like one-shot CMD, preserve the command tail instead of applying
+        # C-runtime argv quoting. Popen accepts a raw string on Windows.
+        launch_args: list[str] | str = _runner_shell_args(args.shell, command)
+        if sys.platform == "win32" and Path(args.shell).name.lower() in {"cmd", "cmd.exe"}:
+            launch_args = windows_cmd_command_line(args.shell, command)
         process = subprocess.Popen(  # noqa: S603
-            _runner_shell_args(args.shell, command),
+            launch_args,
             cwd=args.cwd,
             env=filtered_subprocess_env(blocked_names, blocked_prefixes),
             stdout=subprocess.PIPE,
