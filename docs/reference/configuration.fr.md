@@ -153,7 +153,7 @@ Sous Windows, un Controller exécuté dans un environnement virtuel Python ne tr
 | `oauth_resource` | `LOCAL_SHELL_MCP_OAUTH_RESOURCE` | `None` |  |
 | `oauth_admin_pin` | `LOCAL_SHELL_MCP_OAUTH_ADMIN_PIN` | `None` |  |
 | `oauth_jwt_secret` | `LOCAL_SHELL_MCP_OAUTH_JWT_SECRET` | <generated or configured> |  |
-| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | `0` signifie que les access tokens n’expirent pas automatiquement. |
+| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | Les jetons d’accès des connecteurs expirent après une heure par défaut et sont renouvelés par des jetons de rafraîchissement rotatifs. |
 | `oauth_code_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_CODE_TTL_S` | `300` |  |
 
 ### Listes de politiques intégrées

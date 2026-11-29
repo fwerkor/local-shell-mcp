@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Access token mặc định không hết hạn vì coding session dài có thể vượt quá lifetime token ngắn. Khi cần, revoke quyền bằng cách rotate JWT secret hoặc redeploy với state mới.
+Token truy cập của trình kết nối mặc định hết hạn sau một giờ và được gia hạn bằng refresh token xoay vòng.
 
 ## Thêm connector
 

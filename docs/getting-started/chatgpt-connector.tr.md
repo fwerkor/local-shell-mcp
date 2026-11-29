@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Uzun coding session’ları kısa token lifetime sürelerini aşabildiği için access token’lar varsayılan olarak sona ermez. Gerektiğinde JWT secret’ı döndürerek veya yeni state ile redeploy ederek erişimi revoke edin.
+Bağlayıcı erişim belirteçleri varsayılan olarak bir saat sonra sona erer ve dönüşümlü yenileme belirteçleriyle yenilenir.
 
 ## Bağlayıcı ekleme
 

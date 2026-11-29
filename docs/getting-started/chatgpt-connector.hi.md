@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Access tokens डिफ़ॉल्ट रूप से expire नहीं होते क्योंकि लंबे coding sessions छोटी token lifetime से अधिक हो सकते हैं। जरूरत होने पर JWT secret rotate करके या fresh state के साथ redeploy करके access revoke करें।
+कनेक्टर के access token डिफ़ॉल्ट रूप से एक घंटे में समाप्त होते हैं और बदलते refresh token से नवीनीकृत होते हैं।
 
 ## Connector जोड़ना
 

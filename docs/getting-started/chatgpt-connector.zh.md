@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-访问令牌默认不会自动过期，因为较长的编程会话可能超过短令牌寿命。需要撤销访问时，可以轮换 JWT secret，或使用全新的状态重新部署。
+外部连接器的访问令牌默认一小时过期，可通过轮换的刷新令牌自动续期。
 
 ## 添加连接器
 

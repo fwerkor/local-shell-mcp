@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Los access tokens no caducan de forma predeterminada porque las sesiones de código largas pueden superar vidas de token cortas. Revoque el acceso rotando el JWT secret o volviendo a desplegar con un estado nuevo cuando sea necesario.
+Los tokens de acceso de los conectores caducan por defecto tras una hora y se renuevan mediante tokens de actualización rotatorios.
 
 ## Añadir el conector
 

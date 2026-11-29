@@ -53,6 +53,11 @@ _CLIENTS: dict[str, OAuthClient] = {}
 _CODES: dict[str, AuthCode] = {}
 MAX_OAUTH_CLIENTS = 1_024
 MAX_OAUTH_CODES = 2_048
+MAX_REFRESH_GRANTS = 4_096
+REFRESH_STORE = "oauth-refresh-grants.json"
+_REFRESH_LOCK = threading.RLock()
+DEFAULT_CONNECTOR_ACCESS_TTL = 3600
+REFRESH_IDLE_TTL = 90 * 24 * 60 * 60
 MAX_REDIRECT_URIS = 10
 MAX_OAUTH_URI_LENGTH = 2_048
 MAX_CLIENT_NAME_LENGTH = 200
@@ -109,6 +114,21 @@ def issuer_url(request: Request | None = None) -> str:
 def resource_url(request: Request | None = None) -> str:
     settings = get_settings()
     return (settings.oauth_resource or public_base_url(request)).rstrip("/")
+
+
+def _resource_aliases(request: Request | None = None) -> tuple[str, ...]:
+    resource = resource_url(request)
+    public = public_base_url(request)
+    aliases = {resource, resource + "/"}
+    # Only the advertised service root and its actual MCP endpoint are aliases.
+    # A separately configured resource identifier is not a wildcard.
+    if resource in {public, public + "/mcp"}:
+        aliases.update({public, public + "/", public + "/mcp", public + "/mcp/"})
+    return tuple(sorted(aliases))
+
+
+def _canonical_resource(value: str, request: Request) -> str | None:
+    return resource_url(request) if value in _resource_aliases(request) else None
 
 
 def _scopes() -> list[str]:
@@ -323,7 +343,7 @@ def _registration_response(client: OAuthClient, *, reused: bool) -> JSONResponse
             "client_id_issued_at": client.created_at,
             "client_name": client.client_name or "OAuth client",
             "redirect_uris": client.redirect_uris,
-            "grant_types": ["authorization_code"],
+            "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
             "token_endpoint_auth_method": "none",
             "reused": reused,
@@ -385,7 +405,9 @@ def authorization_server_metadata(request: Request) -> dict[str, Any]:
         "token_endpoint": f"{issuer}/oauth/token",
         "registration_endpoint": f"{issuer}/oauth/register",
         "response_types_supported": ["code"],
-        "grant_types_supported": ["authorization_code"],
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "revocation_endpoint": f"{issuer}/oauth/revoke",
+        "revocation_endpoint_auth_methods_supported": ["none"],
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["none"],
         "scopes_supported": _scopes(),
@@ -395,7 +417,7 @@ def authorization_server_metadata(request: Request) -> dict[str, Any]:
 
 
 def _json(data: dict, status_code: int = 200) -> JSONResponse:
-    return JSONResponse(data, status_code=status_code, headers={"Cache-Control": "no-store"})
+    return JSONResponse(data, status_code=status_code, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
 
 async def oauth_protected_resource(request: Request) -> JSONResponse:
@@ -665,6 +687,8 @@ def _make_redirect(redirect_uri: str, query: dict[str, str]) -> RedirectResponse
 async def oauth_authorize_get(request: Request) -> Response:
     params = {k: v for k, v in request.query_params.items()}
     error = _validate_authorize_params(params)
+    if not error and params.get("resource") and _canonical_resource(params["resource"], request) is None:
+        return _authorize_form(params, error="Invalid resource", status_code=400)
     if error:
         return _authorize_form(params, error=error)
     return _authorize_form(params)
@@ -674,6 +698,8 @@ async def oauth_authorize_post(request: Request) -> Response:
     form = await request.form()
     params = {k: str(v) for k, v in form.items() if k != "pin"}
     error = _validate_authorize_params(params)
+    if not error and params.get("resource") and _canonical_resource(params["resource"], request) is None:
+        return _authorize_form(params, error="Invalid resource", status_code=400)
     if error:
         return _authorize_form(params, error=error)
 
@@ -719,7 +745,7 @@ async def oauth_authorize_post(request: Request) -> Response:
         client_id=params["client_id"],
         redirect_uri=params["redirect_uri"],
         scope=_scope_value() + (" admin:config" if ui_admin else ""),
-        resource=params.get("resource") or resource_url(request),
+        resource=resource_url(request),
         code_challenge=params.get("code_challenge"),
         code_challenge_method=params.get("code_challenge_method"),
     )
@@ -758,6 +784,7 @@ def issue_access_token(
     resource: str,
     subject: str = "local-user",
     issuer: str | None = None,
+    ttl_s: int | None = None,
 ) -> str:
     settings = get_settings()
     now = int(time.time())
@@ -769,14 +796,136 @@ def issue_access_token(
         "client_id": client_id,
         "scope": scope,
     }
-    if settings.oauth_access_token_ttl_s > 0:
-        payload["exp"] = now + settings.oauth_access_token_ttl_s
+    ttl = settings.oauth_access_token_ttl_s if ttl_s is None else ttl_s
+    if ttl > 0:
+        payload["exp"] = now + ttl
     return jwt.encode(payload, settings.oauth_jwt_secret, algorithm="HS256")
+
+
+def _refresh_signature(value: str) -> str:
+    return hmac.new(
+        get_settings().oauth_jwt_secret.encode(), ("lsm-refresh-v1:" + value).encode(),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _refresh_family(token: str) -> str | None:
+    if len(token) > 256:
+        return None
+    parts = token.split(".")
+    if (
+        len(parts) != 3
+        or not re.fullmatch(r"[A-Za-z0-9_-]{24}", parts[0])
+        or not re.fullmatch(r"[A-Za-z0-9_-]{43}", parts[1])
+        or not re.fullmatch(r"[0-9a-f]{64}", parts[2])
+    ):
+        return None
+    if not hmac.compare_digest(_refresh_signature(".".join(parts[:2])), parts[2]):
+        return None
+    return parts[0]
+
+
+def _read_refresh_grants() -> dict[str, Any]:
+    raw = get_state_store().read_bytes(REFRESH_STORE)
+    if raw is None:
+        return {}
+    grants = json.loads(raw)
+    if not isinstance(grants, dict):
+        raise ValueError("Invalid OAuth refresh store")
+    now = int(time.time())
+    return {key: row for key, row in grants.items() if row["expires_at"] > now}
+
+
+def _save_refresh_grants(grants: dict[str, Any]) -> None:
+    get_state_store().write_bytes(
+        REFRESH_STORE, json.dumps(grants, separators=(",", ":")).encode()
+    )
+
+
+def _rotate_refresh(family: str, row: dict[str, Any]) -> str:
+    value = family + "." + secrets.token_urlsafe(32)
+    token = value + "." + _refresh_signature(value)
+    row["digest"] = hashlib.sha256(token.encode()).hexdigest()
+    row["expires_at"] = int(time.time()) + REFRESH_IDLE_TTL
+    return token
+
+
+def _token_response(
+    request: Request, client_id: str, scope: str, resource: str,
+    refresh_token: str | None = None,
+) -> JSONResponse:
+    ttl = get_settings().oauth_access_token_ttl_s
+    if refresh_token is not None:
+        ttl = ttl or DEFAULT_CONNECTOR_ACCESS_TTL
+    body = {
+        "access_token": issue_access_token(
+            client_id=client_id, scope=scope, resource=resource,
+            issuer=issuer_url(request), ttl_s=ttl,
+        ),
+        "token_type": "Bearer",
+        "scope": scope,
+    }
+    if ttl:
+        body["expires_in"] = ttl
+    if refresh_token is not None:
+        body["refresh_token"] = refresh_token
+    audit("oauth_token_issued", client_id=client_id, resource=resource)
+    return _json(body)
+
+
+def _refresh_grant(request: Request, form: Any) -> JSONResponse:
+    token = str(form.get("refresh_token") or "")
+    family = _refresh_family(token)
+    client_id = str(form.get("client_id") or "")
+    invalid = {"error": "invalid_grant"}
+    if family is None or not client_id:
+        return _json(invalid, status_code=400)
+    with _REFRESH_LOCK, state_lock(REFRESH_STORE):
+        grants = _read_refresh_grants()
+        row = grants.get(family)
+        if not row or row["client_id"] != client_id or row["issuer"] != issuer_url(request):
+            return _json(invalid, status_code=400)
+        if not hmac.compare_digest(row["digest"], hashlib.sha256(token.encode()).hexdigest()):
+            # A correctly authenticated but superseded token is a replay.
+            grants.pop(family)
+            _save_refresh_grants(grants)
+            return _json(invalid, status_code=400)
+        resource = _canonical_resource(row["resource"], request)
+        requested = str(form.get("resource") or "")
+        if resource is None or (requested and _canonical_resource(requested, request) != resource):
+            return _json({"error": "invalid_target"}, status_code=400)
+        scope = row["scope"]
+        if "scope" in form:
+            requested_scopes = set(str(form.get("scope") or "").split())
+            if not requested_scopes or not requested_scopes.issubset(scope.split()):
+                return _json({"error": "invalid_scope"}, status_code=400)
+            scope = " ".join(item for item in scope.split() if item in requested_scopes)
+        row["scope"] = scope
+        row["resource"] = resource
+        replacement = _rotate_refresh(family, row)
+        _save_refresh_grants(grants)
+    return _token_response(request, client_id, scope, resource, replacement)
+
+
+async def oauth_revoke(request: Request) -> JSONResponse:
+    form = await request.form()
+    family = _refresh_family(str(form.get("token") or ""))
+    client_id = str(form.get("client_id") or "")
+    if family is not None:
+        with _REFRESH_LOCK, state_lock(REFRESH_STORE):
+            grants = _read_refresh_grants()
+            row = grants.get(family)
+            if row and row["client_id"] == client_id and row["issuer"] == issuer_url(request):
+                grants.pop(family)
+                _save_refresh_grants(grants)
+    return _json({})
 
 
 async def oauth_token(request: Request) -> JSONResponse:
     form = await request.form()
     grant_type = str(form.get("grant_type") or "")
+    if grant_type == "refresh_token":
+        return _refresh_grant(request, form)
     if grant_type != "authorization_code":
         return _json({"error": "unsupported_grant_type"}, status_code=400)
     code = str(form.get("code") or "")
@@ -806,24 +955,29 @@ async def oauth_token(request: Request) -> JSONResponse:
                 {"error": "invalid_grant", "error_description": "PKCE verification failed"},
                 status_code=400,
             )
+        resource = _canonical_resource(code_obj.resource, request)
+        requested = str(form.get("resource") or "")
+        if resource is None or (requested and _canonical_resource(requested, request) != resource):
+            return _json({"error": "invalid_target"}, status_code=400)
+        refresh_token = None
+        # The first-party WebUI uses its own session renewal and grant lifetime.
+        if "admin:config" not in code_obj.scope.split():
+            with _REFRESH_LOCK, state_lock(REFRESH_STORE):
+                grants = _read_refresh_grants()
+                if len(grants) >= MAX_REFRESH_GRANTS:
+                    return _json({"error": "temporarily_unavailable"}, status_code=503)
+                family = secrets.token_urlsafe(18)
+                row = {
+                    "client_id": client_id, "scope": code_obj.scope,
+                    "resource": resource, "issuer": issuer_url(request),
+                }
+                refresh_token = _rotate_refresh(family, row)
+                grants[family] = row
+                _save_refresh_grants(grants)
         code_obj.used = True
         _CODES.pop(code, None)
         _save_codes_locked()
-    token = issue_access_token(
-        client_id=client_id,
-        scope=code_obj.scope,
-        resource=code_obj.resource,
-        issuer=issuer_url(request),
-    )
-    audit("oauth_token_issued", client_id=client_id, resource=code_obj.resource)
-    body = {
-        "access_token": token,
-        "token_type": "Bearer",
-        "scope": code_obj.scope,
-    }
-    if get_settings().oauth_access_token_ttl_s > 0:
-        body["expires_in"] = get_settings().oauth_access_token_ttl_s
-    return _json(body)
+    return _token_response(request, client_id, code_obj.scope, resource, refresh_token)
 
 
 def validate_bearer_token(token: str, request: Request | None = None) -> dict[str, Any]:
@@ -832,7 +986,7 @@ def validate_bearer_token(token: str, request: Request | None = None) -> dict[st
         token,
         settings.oauth_jwt_secret,
         algorithms=["HS256"],
-        audience=resource_url(request),
+        audience=_resource_aliases(request),
         issuer=issuer_url(request),
         options={"require": ["iat", "aud", "iss"]},
     )

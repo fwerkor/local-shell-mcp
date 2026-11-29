@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Les access tokens n’expirent pas par défaut, car les longues sessions de code peuvent dépasser une durée de token courte. Révoquez l’accès en faisant tourner le JWT secret ou en redéployant avec un état neuf lorsque nécessaire.
+Les jetons d’accès des connecteurs expirent après une heure par défaut et sont renouvelés par des jetons de rafraîchissement rotatifs.
 
 ## Ajouter le connecteur
 

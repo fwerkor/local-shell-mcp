@@ -44,7 +44,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Access tokens do not expire by default because long coding sessions can exceed short token lifetimes. Revoke access by rotating the JWT secret or redeploying with a fresh state when needed.
+Connector access tokens expire after one hour by default and can be renewed automatically with rotating refresh tokens. Set a positive `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` to override the access token lifetime. Refresh grants expire after 90 days of inactivity; revoke a grant at `/oauth/revoke` or rotate the JWT secret to invalidate all tokens.
 
 ## Adding the connector
 

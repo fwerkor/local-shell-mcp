@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Access Tokens laufen standardmäßig nicht ab, da lange Coding-Sessions kurze Token-Laufzeiten überschreiten können. Widerrufen Sie Zugriff bei Bedarf durch Rotation des JWT Secret oder erneutes Deployment mit frischem Zustand.
+Access Tokens für Konnektoren laufen standardmäßig nach einer Stunde ab und werden mit rotierenden Refresh Tokens erneuert.
 
 ## Connector hinzufügen
 

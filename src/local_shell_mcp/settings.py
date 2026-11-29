@@ -510,7 +510,7 @@ class _SettingsFields:
     oauth_jwt_secret: str = _setting_factory(
         default_factory=lambda: os.getenv("LOCAL_SHELL_MCP_OAUTH_JWT_SECRET") or "dev-change-me"
     )
-    # 0 means access tokens never expire.
+    # 0 preserves legacy/internal token behavior; refreshable connector tokens default to 1h.
     oauth_access_token_ttl_s: int = 0
     oauth_code_ttl_s: int = 300
 

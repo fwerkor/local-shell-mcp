@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Access tokens não expiram por padrão, pois sessões longas de código podem exceder vidas curtas de token. Revogue o acesso rotacionando o JWT secret ou refazendo o deployment com estado novo quando necessário.
+Os tokens de acesso dos conectores expiram após uma hora por padrão e são renovados com refresh tokens rotativos.
 
 ## Adicionar o conector
 

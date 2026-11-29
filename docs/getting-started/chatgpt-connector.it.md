@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Gli access token non scadono per impostazione predefinita perché le sessioni di coding lunghe possono superare lifetime brevi dei token. Revoca l’accesso ruotando il JWT secret o facendo un nuovo deployment con stato pulito quando necessario.
+I token di accesso dei connettori scadono dopo un’ora per impostazione predefinita e vengono rinnovati con refresh token a rotazione.
 
 ## Aggiungere il connettore
 

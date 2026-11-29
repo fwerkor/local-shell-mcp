@@ -123,6 +123,7 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
         oauth_authorize_post,
         oauth_protected_resource,
         oauth_register,
+        oauth_revoke,
         oauth_server_metadata,
         oauth_token,
     )
@@ -230,6 +231,8 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
         Route("/oauth/authorize", oauth_authorize_get, methods=["GET"]),
         Route("/oauth/authorize", oauth_authorize_post, methods=["POST"]),
         Route("/oauth/token", oauth_token, methods=["POST"]),
+        Route("/oauth/revoke", oauth_revoke, methods=["POST"]),
+        Route("/.well-known/oauth-protected-resource/mcp", oauth_protected_resource, methods=["GET"]),
         Mount("/", app=inner_app),
     ]
     settings = get_settings()

@@ -695,3 +695,112 @@ def test_controller_url_fallback_uses_configured_listener(tmp_path, monkeypatch,
     get_settings.cache_clear()
     assert oauth.public_base_url() == expected
     assert downloads._public_base_url() == remote_transfer._public_base_url() == expected
+
+
+def _connector_code(client, resource=None):
+    redirect = "https://client.test/callback"
+    registration = client.post("/oauth/register", json={"redirect_uris": [redirect]})
+    assert registration.status_code in {200, 201}
+    client_id = registration.json()["client_id"]
+    verifier = "verifier-with-enough-entropy"
+    params = {
+        "response_type": "code", "client_id": client_id,
+        "redirect_uri": redirect, "code_challenge": _challenge(verifier),
+        "code_challenge_method": "S256", "pin": "correct-admin-pin",
+    }
+    if resource is not None:
+        params["resource"] = resource
+    response = client.post("/oauth/authorize", data=params, follow_redirects=False)
+    if response.status_code != 302:
+        return response, None
+    code = parse_qs(urlsplit(response.headers["location"]).query)["code"][0]
+    return response, {
+        "grant_type": "authorization_code", "code": code,
+        "client_id": client_id, "redirect_uri": redirect, "code_verifier": verifier,
+    }
+
+
+@pytest.mark.parametrize("resource", [
+    None, "http://testserver", "http://testserver/",
+    "http://testserver/mcp", "http://testserver/mcp/",
+])
+def test_connector_resource_aliases(tmp_path, monkeypatch, resource):
+    _configure(tmp_path, monkeypatch)
+    client = TestClient(_app())
+    approved, form = _connector_code(client, resource)
+    assert approved.status_code == 302
+    if resource:
+        form["resource"] = resource
+    body = client.post("/oauth/token", data=form).json()
+    assert body["expires_in"] == 3600
+    assert body["refresh_token"]
+    claims = oauth.validate_bearer_token(body["access_token"])
+    assert claims["aud"] == "http://testserver"
+    assert claims["exp"] - claims["iat"] == 3600
+
+
+def test_connector_rejects_other_resources_and_accepts_legacy_audiences(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    client = TestClient(_app())
+    for resource in ("https://other.test", "http://testserver/other", "http://testserver/mcp?x=1"):
+        response, _ = _connector_code(client, resource)
+        assert response.status_code == 400
+        token = oauth.issue_access_token(client_id="old", scope="shell:read", resource=resource)
+        with pytest.raises(jwt.InvalidAudienceError):
+            oauth.validate_bearer_token(token)
+    for resource in ("http://testserver/", "http://testserver/mcp"):
+        token = oauth.issue_access_token(client_id="old", scope="shell:read", resource=resource)
+        assert oauth.validate_bearer_token(token)["aud"] == resource
+
+    _, form = _connector_code(client)
+    assert client.post("/oauth/token", data={**form, "resource": "https://other.test"}).json()["error"] == "invalid_target"
+    assert client.post("/oauth/token", data=form).status_code == 200
+
+
+@pytest.mark.parametrize("backend", ["file", "sqlite"])
+def test_refresh_rotation_scope_binding_expiry_and_revoke(tmp_path, monkeypatch, backend):
+    _configure(tmp_path, monkeypatch, LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=120,
+               LOCAL_SHELL_MCP_STATE_BACKEND=backend)
+    app = _app()
+    app.router.routes.append(Route("/oauth/revoke", oauth.oauth_revoke, methods=["POST"]))
+    client = TestClient(app)
+    _, form = _connector_code(client, "http://testserver/mcp")
+    body = client.post("/oauth/token", data=form).json()
+    refresh = {
+        "grant_type": "refresh_token", "client_id": form["client_id"],
+        "refresh_token": body["refresh_token"],
+    }
+    assert body["expires_in"] == 120
+    assert "refresh_token" in client.get("/.well-known/oauth-authorization-server").json()["grant_types_supported"]
+    assert client.post("/oauth/token", data={**refresh, "client_id": "wrong"}).json()["error"] == "invalid_grant"
+    assert client.post("/oauth/token", data={**refresh, "resource": "https://other.test"}).json()["error"] == "invalid_target"
+    assert client.post("/oauth/token", data={**refresh, "scope": "admin:config"}).json()["error"] == "invalid_scope"
+    assert client.post("/oauth/token", data={**refresh, "refresh_token": "invalid.abc.é"}).json()["error"] == "invalid_grant"
+    assert body["refresh_token"].encode() not in oauth.get_state_store().read_bytes(oauth.REFRESH_STORE)
+
+    # No in-memory refresh registry; a recreated app reads the persistent grant.
+    oauth._CLIENTS.clear()
+    oauth._CODES.clear()
+    get_settings.cache_clear()
+    client = TestClient(app)
+    rotated = client.post("/oauth/token", data={**refresh, "scope": "shell:read", "resource": "http://testserver/"}).json()
+    assert rotated["refresh_token"] != body["refresh_token"]
+    assert oauth.validate_bearer_token(rotated["access_token"])["scope"] == "shell:read"
+    assert client.post("/oauth/token", data=refresh).json()["error"] == "invalid_grant"
+    assert client.post("/oauth/token", data={**refresh, "refresh_token": rotated["refresh_token"]}).json()["error"] == "invalid_grant"
+
+    _, form = _connector_code(client)
+    body = client.post("/oauth/token", data=form).json()
+    refresh.update(client_id=form["client_id"], refresh_token=body["refresh_token"])
+    assert client.post("/oauth/revoke", data={"token": body["refresh_token"], "client_id": "wrong"}).status_code == 200
+    rotated = client.post("/oauth/token", data=refresh).json()
+    assert rotated["refresh_token"]
+    assert client.post("/oauth/revoke", data={"token": rotated["refresh_token"], "client_id": form["client_id"]}).status_code == 200
+    assert client.post("/oauth/token", data={**refresh, "refresh_token": rotated["refresh_token"]}).json()["error"] == "invalid_grant"
+
+    _, form = _connector_code(client)
+    body = client.post("/oauth/token", data=form).json()
+    refresh.update(client_id=form["client_id"], refresh_token=body["refresh_token"])
+    now = time.time()
+    monkeypatch.setattr(oauth.time, "time", lambda: now + oauth.REFRESH_IDLE_TTL + 1)
+    assert client.post("/oauth/token", data=refresh).json()["error"] == "invalid_grant"

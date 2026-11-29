@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-긴 coding session은 짧은 token lifetime을 넘을 수 있으므로 access token은 기본적으로 만료되지 않습니다. 필요할 때 JWT secret을 rotate하거나 새 state로 재배포해 access를 revoke하십시오.
+커넥터 액세스 토큰은 기본적으로 한 시간 후 만료되며, 순환 갱신되는 리프레시 토큰으로 갱신됩니다.
 
 ## 커넥터 추가
 

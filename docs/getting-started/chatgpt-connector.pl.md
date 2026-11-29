@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Access tokens domyślnie nie wygasają, ponieważ długie coding sessions mogą przekraczać krótkie lifetime tokenów. W razie potrzeby revoke dostęp przez rotację JWT secret albo redeploy z nowym state.
+Tokeny dostępu konektorów domyślnie wygasają po godzinie i są odnawiane za pomocą rotowanych tokenów odświeżania.
 
 ## Dodawanie connectora
 

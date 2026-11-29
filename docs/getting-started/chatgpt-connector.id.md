@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Access token tidak kedaluwarsa secara default karena sesi coding panjang dapat melebihi lifetime token pendek. Cabut akses dengan merotasi JWT secret atau redeploy dengan state baru bila diperlukan.
+Token akses konektor kedaluwarsa setelah satu jam secara default dan diperbarui dengan refresh token yang dirotasi.
 
 ## Menambahkan konektor
 
