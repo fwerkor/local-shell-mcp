@@ -64,6 +64,7 @@ from .playwright_ops import playwright_run_script
 from .search_ops import grep, tree
 from .settings import get_settings, safe_settings_dump
 from .shell_ops import (
+    ENVIRONMENT_PROBE_TIMEOUT_S,
     PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S,
     PUBLIC_RUN_SHELL_TIMEOUT_CAP_S,
     environment_probe_command,
@@ -2781,7 +2782,9 @@ async def _execute_environment_worker_tool(tool: str, args: dict[str, Any]) -> A
         public_settings = safe_settings_dump()
         public_settings["default_timeout_s"] = PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S
         public_settings["max_timeout_s"] = PUBLIC_RUN_SHELL_TIMEOUT_CAP_S
-        result = await run_shell(environment_probe_command(), cwd=".", timeout_s=10)
+        result = await run_shell(
+            environment_probe_command(), cwd=".", timeout_s=ENVIRONMENT_PROBE_TIMEOUT_S
+        )
         return {
             "version": get_version_info(),
             "settings": public_settings,

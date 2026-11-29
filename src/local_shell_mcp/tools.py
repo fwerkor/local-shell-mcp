@@ -113,6 +113,7 @@ from .session_runtime import (
 )
 from .settings import get_settings, safe_settings_dump
 from .shell_ops import (
+    ENVIRONMENT_PROBE_TIMEOUT_S,
     PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S,
     PUBLIC_RUN_SHELL_TIMEOUT_CAP_S,
     PUBLIC_TOOL_WATCHDOG_TIMEOUT_S,
@@ -3657,7 +3658,9 @@ def _register_environment_tools(
             public_settings = safe_settings_dump(settings)
             public_settings["default_timeout_s"] = PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S
             public_settings["max_timeout_s"] = PUBLIC_RUN_SHELL_TIMEOUT_CAP_S
-            result = await run_shell(environment_probe_command(), cwd=".", timeout_s=10)
+            result = await run_shell(
+                environment_probe_command(), cwd=".", timeout_s=ENVIRONMENT_PROBE_TIMEOUT_S
+            )
             return _ok(
                 {
                     "version": get_version_info(),
