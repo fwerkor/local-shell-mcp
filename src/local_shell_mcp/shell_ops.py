@@ -317,9 +317,62 @@ def _use_windows_persistent_shell_backend() -> bool:
     return _use_native_persistent_shell_backend()
 
 
+def _windows_cmd_executable(shell: str) -> str | None:
+    if Path(shell).name != shell:
+        # Preserve CreateProcess's existing extension lookup for an explicit
+        # extensionless path. Absolute and relative paths behave differently;
+        # quoting the configured path lets Windows retain that exact behavior.
+        if not Path(shell).suffix:
+            return None
+        return os.path.abspath(shell)
+
+    # Resolve bare cmd/cmd.exe without trusting PATH, cwd or SYSTEMROOT.
+    import ctypes
+    from ctypes import wintypes
+
+    get_system_directory = ctypes.WinDLL("kernel32", use_last_error=True).GetSystemDirectoryW
+    get_system_directory.argtypes = (wintypes.LPWSTR, wintypes.UINT)
+    get_system_directory.restype = wintypes.UINT
+    buffer = ctypes.create_unicode_buffer(32768)
+    size = get_system_directory(buffer, len(buffer))
+    if not size:
+        raise ctypes.WinError(ctypes.get_last_error())
+    if size >= len(buffer):
+        raise OSError("Windows system directory exceeds the path buffer")
+    return str(Path(buffer.value) / "cmd.exe")
+
+
+async def _spawn_windows_cmd(shell: str, command: str, cwd: str) -> asyncio.subprocess.Process:
+    executable = _windows_cmd_executable(shell)
+    # CMD /S strips the outer quotes and preserves the command tail. The
+    # public asyncio subprocess_exec API always constructs an argv tuple,
+    # while subprocess_shell adds /C without /S. Pass a raw command line
+    # to CPython's existing Windows Proactor transport instead. This private
+    # API is also used by subprocess_exec and retains its overlapped pipes,
+    # process handle and cancellation semantics. Keep this dependency local.
+    loop = asyncio.get_running_loop()
+    protocol = asyncio.subprocess.SubprocessStreamProtocol(limit=65536, loop=loop)
+    transport = await loop._make_subprocess_transport(
+        protocol,
+        f'"{executable or shell}" /S /C "{command}"',
+        False,
+        None,
+        asyncio.subprocess.PIPE,
+        asyncio.subprocess.PIPE,
+        0,
+        executable=executable,
+        cwd=cwd,
+        env=subprocess_env(),
+        **managed_process_kwargs(),
+    )
+    return asyncio.subprocess.Process(transport, protocol, loop)
+
+
 async def _spawn_process(command: str, cwd: str) -> asyncio.subprocess.Process:
     args = _shell_command_args(command)
     try:
+        if sys.platform == "win32" and _shell_program_name(args[0]) in {"cmd", "cmd.exe"}:
+            return await _spawn_windows_cmd(args[0], command, cwd)
         return await asyncio.create_subprocess_exec(
             *args,
             cwd=cwd,
