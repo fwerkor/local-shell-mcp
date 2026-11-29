@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 561219e9d213e49e424150e437bc51b3d0a4a222ca95cc10a5504f77c2842242 -->
+<!-- i18n-source-sha256: c7eeb88c18150c1863135db3f920deb92b241e561479b4ab658feeea98c6765a -->
 # 設定
 
 Repository にはコピー可能な starter file [`.env.example`](https://github.com/fwerkor/local-shell-mcp/blob/main/.env.example) が含まれます。Docker Compose は作成した `.env` を自動的に読み取り、他の runtime でも同じ `LOCAL_SHELL_MCP_` environment variables を使用できます。YAML は binary/source deployment 向けの optional advanced input です。File を明示的に作成し、`LOCAL_SHELL_MCP_CONFIG` または `--config` で選択します。Environment variables は YAML values を override するため、意図的な override でない限り同じ setting を両方に定義しないでください。YAML keys は以下の field names を使います。
@@ -153,7 +153,7 @@ Windows では、Python 仮想環境内で動作する Controller は、継承�
 | `oauth_resource` | `LOCAL_SHELL_MCP_OAUTH_RESOURCE` | `None` |  |
 | `oauth_admin_pin` | `LOCAL_SHELL_MCP_OAUTH_ADMIN_PIN` | `None` |  |
 | `oauth_jwt_secret` | `LOCAL_SHELL_MCP_OAUTH_JWT_SECRET` | <generated or configured> |  |
-| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | `0` は access tokens が自動 expiration しないことを意味します。 |
+| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | コネクタのアクセストークンは既定で1時間後に期限切れとなり、ローテーションされるリフレッシュトークンで更新できます。 内部トークンは従来の動作を維持します。 |
 | `oauth_code_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_CODE_TTL_S` | `300` |  |
 
 ### Built-in policy lists

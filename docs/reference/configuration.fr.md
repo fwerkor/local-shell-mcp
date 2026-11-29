@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 561219e9d213e49e424150e437bc51b3d0a4a222ca95cc10a5504f77c2842242 -->
+<!-- i18n-source-sha256: c7eeb88c18150c1863135db3f920deb92b241e561479b4ab658feeea98c6765a -->
 # Configuration
 
 Le repository fournit un seul fichier de démarrage copiable : [`.env.example`](https://github.com/fwerkor/local-shell-mcp/blob/main/.env.example). Docker Compose lit automatiquement le `.env` obtenu, et les autres runtimes peuvent utiliser les mêmes variables d’environnement `LOCAL_SHELL_MCP_`. YAML reste une entrée avancée optionnelle pour les deployments binary ou source ; créez explicitement un fichier et sélectionnez-le avec `LOCAL_SHELL_MCP_CONFIG` ou `--config`. Les variables d’environnement remplacent les valeurs YAML ; évitez donc de définir le même réglage dans les deux sauf si l’override est voulu. Les clés YAML utilisent les noms de champs ci-dessous.
@@ -153,7 +153,7 @@ Sous Windows, un Controller exécuté dans un environnement virtuel Python ne tr
 | `oauth_resource` | `LOCAL_SHELL_MCP_OAUTH_RESOURCE` | `None` |  |
 | `oauth_admin_pin` | `LOCAL_SHELL_MCP_OAUTH_ADMIN_PIN` | `None` |  |
 | `oauth_jwt_secret` | `LOCAL_SHELL_MCP_OAUTH_JWT_SECRET` | <generated or configured> |  |
-| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | `0` signifie que les access tokens n’expirent pas automatiquement. |
+| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | Les jetons d’accès des connecteurs expirent après une heure par défaut et sont renouvelés par des jetons de rafraîchissement rotatifs. Les jetons internes conservent le comportement précédent. |
 | `oauth_code_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_CODE_TTL_S` | `300` |  |
 
 ### Listes de politiques intégrées

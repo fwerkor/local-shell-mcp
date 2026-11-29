@@ -577,3 +577,52 @@ def test_mcp_sessions_have_idle_timeout_and_hard_limit(tmp_path, monkeypatch):
     assert second.status_code == 200
     assert rejected.status_code == 429
     assert rejected.json()["error"] == "mcp_session_limit"
+
+
+@pytest.mark.parametrize("resource", ["http://testserver/", "http://testserver/mcp"])
+def test_connector_oauth_exchange_and_refresh_over_mcp_http(tmp_path, monkeypatch, resource):
+    from urllib.parse import parse_qs, urlsplit
+
+    for key, value in {
+        "WORKSPACE_ROOT": str(tmp_path),
+        "STATE_DIR": str(tmp_path / ".state"),
+        "AUTH_MODE": "oauth",
+        "AUTH_BYPASS_LOCALHOST": "false",
+        "PUBLIC_BASE_URL": "http://testserver",
+        "OAUTH_JWT_SECRET": "test-secret-that-is-definitely-at-least-32-bytes",
+        "OAUTH_ADMIN_PIN": "test-pin",
+        "REMOTE_ENABLED": "false",
+    }.items():
+        monkeypatch.setenv("LOCAL_SHELL_MCP_" + key, value)
+    get_settings.cache_clear()
+    verifier = "a" * 43
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    redirect = "https://connector.example/callback"
+    with TestClient(_build_mcp_http_app(build_mcp()), base_url="http://testserver") as client:
+        registered = client.post("/oauth/register", json={"redirect_uris": [redirect]})
+        client_id = registered.json()["client_id"]
+        approved = client.post("/oauth/authorize", data={
+            "response_type": "code", "client_id": client_id, "redirect_uri": redirect,
+            "code_challenge": challenge, "code_challenge_method": "S256",
+            "resource": resource, "pin": "test-pin",
+        }, follow_redirects=False)
+        assert approved.status_code == 302
+        code = parse_qs(urlsplit(approved.headers["location"]).query)["code"][0]
+        exchanged = client.post("/oauth/token", data={
+            "grant_type": "authorization_code", "client_id": client_id,
+            "redirect_uri": redirect, "code": code, "code_verifier": verifier,
+            "resource": resource,
+        })
+        assert exchanged.status_code == 200
+        body = exchanged.json()
+        initialized = client.post("/mcp", json=_mcp_initialize_payload(),
+                                  headers=_mcp_headers(authorization="Bearer " + body["access_token"]))
+        assert initialized.status_code == 200
+        refreshed = client.post("/oauth/token", data={
+            "grant_type": "refresh_token", "client_id": client_id,
+            "refresh_token": body["refresh_token"],
+        })
+        assert refreshed.status_code == 200
+        initialized = client.post("/mcp", json=_mcp_initialize_payload(),
+                                  headers=_mcp_headers(authorization="Bearer " + refreshed.json()["access_token"]))
+        assert initialized.status_code == 200

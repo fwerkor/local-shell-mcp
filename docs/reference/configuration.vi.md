@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 561219e9d213e49e424150e437bc51b3d0a4a222ca95cc10a5504f77c2842242 -->
+<!-- i18n-source-sha256: c7eeb88c18150c1863135db3f920deb92b241e561479b4ab658feeea98c6765a -->
 # Cấu hình
 
 Repository cung cấp một starter file có thể copy: [`.env.example`](https://github.com/fwerkor/local-shell-mcp/blob/main/.env.example). Docker Compose tự động đọc `.env` được tạo, và runtime khác có thể dùng cùng environment variables `LOCAL_SHELL_MCP_`. YAML vẫn là optional advanced input cho binary/source deployments; tạo file rõ ràng và chọn bằng `LOCAL_SHELL_MCP_CONFIG` hoặc `--config`. Environment variables override YAML values, vì vậy tránh định nghĩa cùng setting ở cả hai nơi trừ khi override là chủ ý. YAML keys dùng các field names bên dưới.
@@ -153,7 +153,7 @@ Trên Windows, Controller chạy trong môi trường ảo Python không truyề
 | `oauth_resource` | `LOCAL_SHELL_MCP_OAUTH_RESOURCE` | `None` |  |
 | `oauth_admin_pin` | `LOCAL_SHELL_MCP_OAUTH_ADMIN_PIN` | `None` |  |
 | `oauth_jwt_secret` | `LOCAL_SHELL_MCP_OAUTH_JWT_SECRET` | <generated or configured> |  |
-| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | `0` nghĩa là access tokens không tự expire. |
+| `oauth_access_token_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` | `0` | Token truy cập của trình kết nối mặc định hết hạn sau một giờ và được gia hạn bằng refresh token xoay vòng. Token nội bộ giữ nguyên hành vi trước đây. |
 | `oauth_code_ttl_s` | `LOCAL_SHELL_MCP_OAUTH_CODE_TTL_S` | `300` |  |
 
 ### Built-in policy lists

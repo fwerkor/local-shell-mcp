@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 2ad041876ff35987d7fdd66cbcdc7ed3956f427e8d8b185f354555cdc29a1b8a -->
+<!-- i18n-source-sha256: 1bc9979af3aec9951773385cf1587ec1fd6bc224fb657945a7ae17477af4ad2f -->
 # ChatGPT bağlayıcısı
 
 Bu sayfa ChatGPT’yi bir client bağlantısı olarak ele alır. Runtime seçmez. Bu sayfayı kullanmadan önce sunucuyu Docker, VS Code extension, binary veya Python kurulumu ile çalıştırın.
@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Uzun coding session’ları kısa token lifetime sürelerini aşabildiği için access token’lar varsayılan olarak sona ermez. Gerektiğinde JWT secret’ı döndürerek veya yeni state ile redeploy ederek erişimi revoke edin.
+Bağlayıcı erişim belirteçleri varsayılan olarak bir saat sonra sona erer ve dönüşümlü yenileme belirteçleriyle yenilenir.
 
 ## Bağlayıcı ekleme
 

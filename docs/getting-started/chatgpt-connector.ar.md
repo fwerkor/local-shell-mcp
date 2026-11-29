@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 2ad041876ff35987d7fdd66cbcdc7ed3956f427e8d8b185f354555cdc29a1b8a -->
+<!-- i18n-source-sha256: 1bc9979af3aec9951773385cf1587ec1fd6bc224fb657945a7ae17477af4ad2f -->
 # موصل ChatGPT
 
 تتناول هذه الصفحة ChatGPT بوصفه اتصال client. وهي لا تختار runtime. قبل استخدامها شغّل الخادم باستخدام Docker أو VS Code extension أو binary أو تثبيت Python.
@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-لا تنتهي access tokens افتراضيًا لأن جلسات البرمجة الطويلة قد تتجاوز أعمار token القصيرة. عند الحاجة، ألغِ الوصول بتدوير JWT secret أو إعادة النشر بحالة جديدة.
+تنتهي صلاحية رموز الوصول للموصلات بعد ساعة واحدة افتراضيًا، وتُجدّد باستخدام رمز تحديث متناوب.
 
 ## إضافة الموصل
 

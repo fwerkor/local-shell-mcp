@@ -43,7 +43,22 @@ https://your-public-host.example.com/mcp
 
 On first connection, ChatGPT will open `/oauth/authorize`. Enter `LOCAL_SHELL_MCP_OAUTH_ADMIN_PIN` to approve the connector. ChatGPT will then exchange the authorization code for a bearer token and call `/mcp` with `Authorization: Bearer ...`.
 
-Bearer tokens do not expire by default. Set `LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` to a positive number of seconds if you want expiring tokens.
+External connector access tokens expire after one hour by default and include
+`expires_in` and a rotating `refresh_token`. Set
+`LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S` to a positive number of seconds to
+override the lifetime. The legacy value `0` keeps the internal WebUI token
+behavior unchanged, but uses the one-hour default for refreshable connector tokens.
+
+Connectors can exchange a refresh token at `/oauth/token` using
+`grant_type=refresh_token` and their registered `client_id`. Store the new
+refresh token from each response and discard the previous one. Refresh grants
+expire after 90 days of inactivity, survive controller restarts with a persistent
+state backend, and can be revoked using `/oauth/revoke` with the token and client
+ID. Revocation prevents future refreshes; already issued access tokens remain
+valid until their expiration. Existing access tokens retain their original lifetime.
+
+The advertised resource, its trailing-slash form and (for the service root)
+the matching `/mcp` endpoint are accepted. Other resources are rejected.
 
 ## Important
 

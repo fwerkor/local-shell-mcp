@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 2ad041876ff35987d7fdd66cbcdc7ed3956f427e8d8b185f354555cdc29a1b8a -->
+<!-- i18n-source-sha256: 1bc9979af3aec9951773385cf1587ec1fd6bc224fb657945a7ae17477af4ad2f -->
 # ChatGPT コネクタ
 
 このページでは client 接続としての ChatGPT を扱います。runtime はここでは選びません。このページを使う前に Docker、VS Code extension、binary、または Python install でサーバーを起動してください。
@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-長い coding session は短い token lifetime を超えることがあるため、access token は既定では期限切れになりません。必要に応じて JWT secret を rotate するか、新しい state で再 deploy して access を revoke してください。
+コネクタのアクセストークンは既定で1時間後に期限切れとなり、ローテーションされるリフレッシュトークンで更新できます。
 
 ## コネクタを追加
 

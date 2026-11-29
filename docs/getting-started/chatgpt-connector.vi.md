@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 2ad041876ff35987d7fdd66cbcdc7ed3956f427e8d8b185f354555cdc29a1b8a -->
+<!-- i18n-source-sha256: 1bc9979af3aec9951773385cf1587ec1fd6bc224fb657945a7ae17477af4ad2f -->
 # Trình kết nối ChatGPT
 
 Trang này nói về ChatGPT như một kết nối client. Nó không chọn runtime. Trước khi dùng, hãy chạy server bằng Docker, VS Code extension, binary hoặc cài đặt Python.
@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Access token mặc định không hết hạn vì coding session dài có thể vượt quá lifetime token ngắn. Khi cần, revoke quyền bằng cách rotate JWT secret hoặc redeploy với state mới.
+Token truy cập của trình kết nối mặc định hết hạn sau một giờ và được gia hạn bằng refresh token xoay vòng.
 
 ## Thêm connector
 

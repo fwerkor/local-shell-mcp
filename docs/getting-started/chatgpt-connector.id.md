@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 2ad041876ff35987d7fdd66cbcdc7ed3956f427e8d8b185f354555cdc29a1b8a -->
+<!-- i18n-source-sha256: 1bc9979af3aec9951773385cf1587ec1fd6bc224fb657945a7ae17477af4ad2f -->
 # Konektor ChatGPT
 
 Halaman ini membahas ChatGPT sebagai koneksi client. Halaman ini tidak memilih runtime. Sebelum menggunakannya, jalankan server dengan Docker, VS Code extension, binary, atau instalasi Python.
@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Access token tidak kedaluwarsa secara default karena sesi coding panjang dapat melebihi lifetime token pendek. Cabut akses dengan merotasi JWT secret atau redeploy dengan state baru bila diperlukan.
+Token akses konektor kedaluwarsa setelah satu jam secara default dan diperbarui dengan refresh token yang dirotasi.
 
 ## Menambahkan konektor
 

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 2ad041876ff35987d7fdd66cbcdc7ed3956f427e8d8b185f354555cdc29a1b8a -->
+<!-- i18n-source-sha256: 1bc9979af3aec9951773385cf1587ec1fd6bc224fb657945a7ae17477af4ad2f -->
 # Connecteur ChatGPT
 
 Cette page traite de ChatGPT comme connexion client. Elle ne choisit pas le runtime. Avant de l’utiliser, démarrez le serveur avec Docker, VS Code extension, un binary ou une installation Python.
@@ -45,7 +45,7 @@ LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=<long random value>
 LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=0
 ```
 
-Les access tokens n’expirent pas par défaut, car les longues sessions de code peuvent dépasser une durée de token courte. Révoquez l’accès en faisant tourner le JWT secret ou en redéployant avec un état neuf lorsque nécessaire.
+Les jetons d’accès des connecteurs expirent après une heure par défaut et sont renouvelés par des jetons de rafraîchissement rotatifs.
 
 ## Ajouter le connecteur
 
