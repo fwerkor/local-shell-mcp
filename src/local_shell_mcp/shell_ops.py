@@ -309,18 +309,28 @@ def environment_probe_command() -> str:
     git = quote_shell_executable(settings.git_bin)
     powershell = "power" + "shell"
     if name in {powershell + ".exe", powershell, "pwsh.exe", "pwsh"}:
+        probes = [
+            "[Environment]::OSVersion.VersionString", "[Environment]::UserName",
+            "(Get-Location).Path", f"{python} --version", f"{git} --version",
+        ]
+        checked = [f"{probe}; if (-not $?) {{ $lsmProbeFailed = 1 }}" for probe in probes]
         return (
-            "[Environment]::OSVersion.VersionString; echo '---'; [Environment]::UserName; echo '---'; "
-            f"(Get-Location).Path; echo '---'; {python} --version; {git} --version"
+            "$lsmProbeFailed = 0; " + "; echo '---'; ".join(checked[:3])
+            + "; echo '---'; " + "; ".join(checked[3:]) + "; exit $lsmProbeFailed"
         )
     if name in {"cmd.exe", "cmd"}:
+        probes = ["ver", "whoami", "cd", f"{python} --version", f"{git} --version"]
+        checked = [f'({probe} || set "LSM_PROBE_FAILED=1")' for probe in probes]
         return (
-            "ver & echo ---& whoami & echo ---& cd & echo ---& "
-            f"{python} --version & {git} --version"
+            'set "LSM_PROBE_FAILED=" & ' + " & echo ---& ".join(checked[:3])
+            + " & echo ---& " + " & ".join(checked[3:])
+            + " & if defined LSM_PROBE_FAILED (exit /b 1) else (exit /b 0)"
         )
+    probes = ["uname -a", "id", "pwd", f"{python} --version", f"{git} --version"]
+    checked = [f"{probe} || lsm_probe_failed=1" for probe in probes]
     return (
-        "uname -a; echo '---'; id; echo '---'; pwd; echo '---'; "
-        f"{python} --version; {git} --version"
+        "lsm_probe_failed=0; " + "; echo '---'; ".join(checked[:3])
+        + "; echo '---'; " + "; ".join(checked[3:]) + '; exit "$lsm_probe_failed"'
     )
 
 
@@ -788,8 +798,7 @@ async def _native_start_shell(
     check_command_policy(initial)
     args = _persistent_pipe_shell_args(command)
     try:
-        proc = await asyncio.create_subprocess_exec(
-            *args,
+        kwargs = dict(
             cwd=str(resolved_cwd),
             env=subprocess_env(),
             stdin=asyncio.subprocess.PIPE,
@@ -798,6 +807,12 @@ async def _native_start_shell(
             start_new_session=(sys.platform != "win32"),
             **managed_process_kwargs(),
         )
+        if command and sys.platform == "win32" and _shell_program_name(args[0]) in {"cmd", "cmd.exe"}:
+            proc = await create_raw_windows_subprocess(
+                windows_cmd_command_line(args[0], command), **kwargs
+            )
+        else:
+            proc = await asyncio.create_subprocess_exec(*args, **kwargs)
     except FileNotFoundError as exc:
         raise process_start_not_found_error(
             exc,
