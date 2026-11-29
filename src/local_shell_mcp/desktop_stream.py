@@ -11,10 +11,11 @@ import json
 import re
 import secrets
 import time
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+import httpx
 
 from .fs_ops import release_temp_file_lease, temp_dir, workspace_root
 
@@ -26,6 +27,9 @@ FRAME_QUALITY = 46
 STREAM_IDLE_S = 120.0
 RETAINED_OBSERVATIONS = 3
 MAX_WORKER_ACTION_RESPONSE_BYTES = 512 * 1024
+MAX_WORKER_UPLOAD_BYTES = 512 * 1024
+BINARY_FRAME_CONTENT_TYPE = "application/vnd.lsm.desktop-frame.v1"
+MAX_FRAME_HEADER_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -91,22 +95,26 @@ class AdaptivePacer:
         return max(self.network_interval, min(0.9, 0.15 * self.unchanged))
 
 
+def _encode_image(image: Any, profile: FrameProfile | None, *, restart_rows: bool = False) -> bytes:
+    from PIL import Image
+    image.thumbnail((profile.width, profile.height) if profile else (FRAME_WIDTH, FRAME_HEIGHT), Image.Resampling.LANCZOS)
+    output = io.BytesIO()
+    for _ in range(5):
+        for quality in ((profile.quality, min(32, profile.quality), 22) if profile else (FRAME_QUALITY, 32, 22)):
+            output.seek(0)
+            output.truncate(0)
+            image.save(output, "JPEG", quality=quality, optimize=not restart_rows,
+                       **({"restart_marker_rows": 1} if restart_rows else {}))
+            if output.tell() <= (profile.max_bytes if profile else MAX_FRAME_BYTES):
+                return output.getvalue()
+        image.thumbnail((max(240, image.width * 3 // 4), max(160, image.height * 3 // 4)))
+    raise ValueError("Desktop frame could not fit the transfer budget")
+
+
 def compress_frame(path: Path, profile: FrameProfile | None = None, *, restart_rows: bool = False) -> bytes:
     from PIL import Image
-    with Image.open(path) as opened:
-        image = opened.convert("RGB")
-        image.thumbnail((profile.width, profile.height) if profile else (FRAME_WIDTH, FRAME_HEIGHT), Image.Resampling.LANCZOS)
-        output = io.BytesIO()
-        for _ in range(5):
-            for quality in ((profile.quality, min(32, profile.quality), 22) if profile else (FRAME_QUALITY, 32, 22)):
-                output.seek(0)
-                output.truncate(0)
-                image.save(output, "JPEG", quality=quality, optimize=not restart_rows,
-                           **({"restart_marker_rows": 1} if restart_rows else {}))
-                if output.tell() <= (profile.max_bytes if profile else MAX_FRAME_BYTES):
-                    return output.getvalue()
-            image.thumbnail((max(240, image.width * 3 // 4), max(160, image.height * 3 // 4)))
-    raise ValueError("Desktop frame could not fit the transfer budget")
+    with Image.open(path) as opened, opened.convert("RGB") as image:
+        return _encode_image(image, profile, restart_rows=restart_rows)
 
 
 @dataclass
@@ -130,6 +138,18 @@ class FrameEncoder:
         return image
 
 
+    def encode_image(self, image: Any, profile: FrameProfile) -> bytes:
+        from PIL import Image
+        with image.convert("RGB") as rgb:
+            rgb.thumbnail((profile.width, profile.height), Image.Resampling.LANCZOS)
+            digest = hashlib.blake2s(str(rgb.size).encode() + rgb.tobytes()).digest()
+            key = (digest, profile, self.restart_rows)
+            if key != self._key:
+                self._image = _encode_image(rgb, profile, restart_rows=self.restart_rows)
+                self._key = key
+            return self._image
+
+
 # JPEG restart markers delimit independently encoded MCU rows. Keep the
 # header and marker bytes in each segment so reconstruction is byte-exact.
 MAX_JPEG_SEGMENTS = 256
@@ -140,17 +160,23 @@ def _jpeg_segments(image: bytes) -> list[bytes]:
     return _RESTART_MARKER.split(image, maxsplit=MAX_JPEG_SEGMENTS)
 
 
-def jpeg_delta(previous: bytes, current: bytes) -> dict[str, Any] | None:
+def jpeg_delta(previous: bytes, current: bytes, *, binary: bool = False) -> dict[str, Any] | None:
     if not previous or len(current) > MAX_FRAME_BYTES:
         return None
     old, new = _jpeg_segments(previous), _jpeg_segments(current)
     if len(old) != len(new) or not 1 < len(new) <= MAX_JPEG_SEGMENTS:
         return None
-    changes = [[i, base64.b64encode(part).decode("ascii")]
+    changes = [[i, part if binary else base64.b64encode(part).decode("ascii")]
                for i, part in enumerate(new) if part != old[i]]
     delta = {"base": hashlib.blake2s(previous).hexdigest(),
              "digest": hashlib.blake2s(current).hexdigest(), "changes": changes}
-    if len(json.dumps(delta, separators=(",", ":"))) >= len(current) * 4 / 3 * 0.8:
+    if binary:
+        cost = sum(len(part) + 20 for _, part in changes) + 160
+        budget = len(current)
+    else:
+        cost = len(json.dumps(delta, separators=(",", ":")))
+        budget = len(current) * 4 / 3
+    if cost >= budget * 0.8:
         return None
     return delta
 
@@ -169,13 +195,13 @@ def restore_jpeg_delta(previous: bytes, delta: Any) -> bytes:
         if not isinstance(change, list) or len(change) != 2:
             raise ValueError("Invalid desktop delta segment")
         index, encoded = change
-        if type(index) is not int or not last < index < len(parts) or not isinstance(encoded, str) or len(encoded) > MAX_FRAME_BYTES * 2:
+        if type(index) is not int or not last < index < len(parts) or not isinstance(encoded, (str, bytes)) or len(encoded) > MAX_FRAME_BYTES * 2:
             raise ValueError("Invalid desktop delta segment")
         encoded_total += len(encoded)
         if encoded_total > MAX_FRAME_BYTES * 2:
             raise ValueError("Desktop delta exceeds encoded budget")
         try:
-            part = base64.b64decode(encoded, validate=True)
+            part = encoded if isinstance(encoded, bytes) else base64.b64decode(encoded, validate=True)
         except (ValueError, base64.binascii.Error) as exc:
             raise ValueError("Invalid desktop delta encoding") from exc
         total += len(part) - len(parts[index])
@@ -187,6 +213,68 @@ def restore_jpeg_delta(previous: bytes, delta: Any) -> bytes:
     if not image.startswith(b"\xff\xd8\xff") or hashlib.blake2s(image).hexdigest() != delta.get("digest"):
         raise ValueError("Invalid reconstructed desktop frame")
     return image
+
+
+def encode_worker_packet(payload: dict[str, Any]) -> tuple[str, bytes]:
+    """Use bounded metadata followed by raw image bytes; retain JSON for old peers."""
+    raw = payload.get("image")
+    delta = payload.get("image_delta")
+    if not isinstance(raw, bytes) and not (isinstance(delta, dict) and any(
+        isinstance(part, bytes) for _, part in delta["changes"]
+    )):
+        return "application/json", json.dumps(payload, separators=(",", ":")).encode()
+    header = dict(payload)
+    chunks = []
+    if isinstance(raw, bytes):
+        header["image"] = len(raw)
+        chunks.append(raw)
+    else:
+        header["image_delta"] = {**delta, "changes": [[index, len(part)] for index, part in delta["changes"]]}
+        chunks.extend(part for _, part in delta["changes"])
+    metadata = json.dumps(header, separators=(",", ":")).encode()
+    if len(metadata) > MAX_FRAME_HEADER_BYTES or sum(map(len, chunks)) > MAX_FRAME_BYTES:
+        raise ValueError("Desktop packet exceeds transfer budget")
+    return BINARY_FRAME_CONTENT_TYPE, b"".join([len(metadata).to_bytes(4, "big"), metadata, *chunks])
+
+
+def decode_worker_packet(packet: bytes) -> dict[str, Any]:
+    if len(packet) < 4 or len(packet) > MAX_WORKER_UPLOAD_BYTES:
+        raise ValueError("Invalid desktop packet size")
+    length = int.from_bytes(packet[:4], "big")
+    if not 0 < length <= MAX_FRAME_HEADER_BYTES or length + 4 > len(packet):
+        raise ValueError("Invalid desktop packet metadata")
+    header = json.loads(packet[4:4 + length])
+    if not isinstance(header, dict):
+        raise ValueError("Invalid desktop packet metadata")
+    offset = 4 + length
+    if len(packet) - offset > MAX_FRAME_BYTES:
+        raise ValueError("Desktop packet exceeds transfer budget")
+
+    def take(size: Any) -> bytes:
+        nonlocal offset
+        if type(size) is not int or size < 0 or offset + size > len(packet):
+            raise ValueError("Invalid desktop packet segment size")
+        part = packet[offset:offset + size]
+        offset += size
+        return part
+
+    if "image" in header and "image_delta" not in header:
+        header["image"] = take(header["image"])
+    elif "image_delta" in header and "image" not in header:
+        delta = header["image_delta"]
+        if not isinstance(delta, dict) or not isinstance(delta.get("changes"), list) or len(delta["changes"]) > MAX_JPEG_SEGMENTS:
+            raise ValueError("Invalid desktop packet delta")
+        changes = []
+        for change in delta["changes"]:
+            if not isinstance(change, list) or len(change) != 2:
+                raise ValueError("Invalid desktop packet delta segment")
+            changes.append([change[0], take(change[1])])
+        delta["changes"] = changes
+    else:
+        raise ValueError("Missing or ambiguous desktop packet image")
+    if offset != len(packet):
+        raise ValueError("Trailing desktop packet bytes")
+    return header
 
 
 @dataclass
@@ -259,8 +347,32 @@ async def capture_frame(
     manager: Any, window_id: str, profile: FrameProfile | None = None,
     encoder: FrameEncoder | None = None,
 ) -> tuple[dict[str, Any], bytes]:
-    data = await manager.frame(window_id)
+    stream_capture = getattr(manager, "frame_for_stream", None)
+    data = await stream_capture(window_id) if callable(stream_capture) else await manager.frame(window_id)
     started = time.monotonic()
+    captured = data.pop("screenshot_image", None)
+    if captured is not None:
+        try:
+            def encode_memory() -> bytes:
+                if profile is not None and encoder is not None:
+                    return encoder.encode_image(captured, profile)
+                with captured.convert("RGB") as rgb:
+                    return _encode_image(rgb, profile)
+            task = asyncio.create_task(asyncio.to_thread(encode_memory))
+            try:
+                image = await asyncio.shield(task)
+            except BaseException:
+                with contextlib.suppress(BaseException):
+                    await asyncio.shield(task)
+                raise
+            data["observation_ttl_s"] = max(0.0, float(data["observation_ttl_s"]) - (time.monotonic() - started))
+            return data, image
+        except BaseException:
+            with contextlib.suppress(Exception):
+                await manager.discard_frame_observation(window_id, data["observation_id"])
+            raise
+        finally:
+            captured.close()
     path = Path(str(data["screenshot_path"])).expanduser()
     if not path.is_absolute():
         path = workspace_root() / path
@@ -377,10 +489,10 @@ def worker_frame(stream_id: str, secret: str, machine: str, body: dict[str, Any]
             if isinstance(error, str):
                 metadata = {**metadata, "warning": error[:240]}
     if raw is not None:
-        if not isinstance(raw, str) or len(raw) > MAX_FRAME_BYTES * 2:
+        if not isinstance(raw, (str, bytes)) or len(raw) > MAX_FRAME_BYTES * 2:
             raise ValueError("Invalid desktop frame")
         try:
-            image = base64.b64decode(raw, validate=True)
+            image = raw if isinstance(raw, bytes) else base64.b64decode(raw, validate=True)
         except (ValueError, base64.binascii.Error) as exc:
             raise ValueError("Invalid desktop image encoding") from exc
         if len(image) > MAX_FRAME_BYTES or not image.startswith(b"\xff\xd8\xff"):
@@ -415,6 +527,7 @@ def worker_frame(stream_id: str, secret: str, machine: str, body: dict[str, Any]
         result["profile_level"] = stream.pacer.level
         result["interval_s"] = stream.pacer.network_interval
         result["jpeg_delta"] = True
+        result["binary_frame"] = True
     return result
 
 
@@ -429,17 +542,19 @@ def configure_worker_stream(server: str, headers: dict[str, str]) -> None:
     _WORKER_HEADERS = dict(headers)
 
 
-def _post_frame(url: str, payload: dict[str, Any], secret: str) -> dict[str, Any]:
-    encoded = json.dumps(payload, separators=(",", ":")).encode()
-    request = urllib.request.Request(
-        url, data=encoded, method="POST",
-        headers={"Content-Type": "application/json", "X-LSM-Desktop-Secret": secret, **_WORKER_HEADERS},
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310 - worker's enrolled controller
-        payload = response.read(MAX_WORKER_ACTION_RESPONSE_BYTES + 1)
-        if len(payload) > MAX_WORKER_ACTION_RESPONSE_BYTES:
-            raise ValueError("Desktop controller response is too large")
-        value = json.loads(payload)
+async def _post_frame(url: str, payload: dict[str, Any], secret: str, client: httpx.AsyncClient) -> dict[str, Any]:
+    content_type, encoded = encode_worker_packet(payload)
+    async with client.stream(
+        "POST", url, content=encoded,
+        headers={**_WORKER_HEADERS, "Content-Type": content_type, "X-LSM-Desktop-Secret": secret},
+    ) as response:
+        response.raise_for_status()
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            if len(body) + len(chunk) > MAX_WORKER_ACTION_RESPONSE_BYTES:
+                raise ValueError("Desktop controller response is too large")
+            body.extend(chunk)
+        value = json.loads(body)
         if not isinstance(value, dict):
             raise ValueError("Invalid desktop controller response")
         return value
@@ -453,6 +568,7 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
     previous_image = b""
     previous_bytes = b""
     delta_enabled = False
+    binary_enabled = False
     delta_policy = DeltaEncodingPolicy()
     previous_profile: FrameProfile | None = None
     previous_restart = False
@@ -465,13 +581,16 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
     controller_level = len(FRAME_PROFILES) - 1
     controller_interval = 0.0
     encoder = FrameEncoder()
+    client = httpx.AsyncClient(timeout=30, follow_redirects=False,
+                               limits=httpx.Limits(max_connections=1, max_keepalive_connections=1, keepalive_expiry=30))
 
     def feedback(result: dict[str, Any], size: int, elapsed: float) -> None:
-        nonlocal adaptive, controller_level, controller_interval, delta_enabled
+        nonlocal adaptive, controller_level, controller_interval, delta_enabled, binary_enabled
         level = result.get("profile_level")
         if type(level) is int and 0 <= level < len(FRAME_PROFILES):
             adaptive = True
             delta_enabled = result.get("jpeg_delta") is True
+            binary_enabled = result.get("binary_frame") is True
             controller_level = level
             interval = result.get("interval_s")
             controller_interval = (max(FRAME_PROFILES[level].interval, min(4.0, interval))
@@ -492,7 +611,7 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
                     payload["errors"] = pending_errors
                 if pending_acks:
                     payload["acks"] = pending_acks
-                result = await asyncio.to_thread(_post_frame, url, payload, secret)
+                result = await _post_frame(url, payload, secret, client)
                 feedback(result, 0, 0)
                 pending_errors = []
                 pending_acks = []
@@ -531,14 +650,14 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
             if changed:
                 attempted = (delta_enabled and not force_frame and encoder.restart_rows
                              and previous_restart and previous_profile == profile)
-                delta = jpeg_delta(previous_bytes, image) if attempted else None
+                delta = jpeg_delta(previous_bytes, image, binary=binary_enabled) if attempted else None
                 if delta_enabled:
                     delta_policy.changed_frame(attempted=attempted, beneficial=delta is not None)
                 if delta is not None:
                     payload["image_delta"] = delta
-                    wire_size = len(json.dumps(delta, separators=(",", ":")))
+                    wire_size = len(encode_worker_packet(payload)[1])
                 else:
-                    payload["image"] = base64.b64encode(image).decode("ascii")
+                    payload["image"] = image if binary_enabled else base64.b64encode(image).decode("ascii")
                     wire_size = len(payload["image"])
                 previous_bytes = image
                 previous_profile = profile
@@ -546,7 +665,7 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
                 previous_image = hashlib.blake2s(image).digest()
             try:
                 sent_at = time.monotonic()
-                result = await asyncio.to_thread(_post_frame, url, payload, secret)
+                result = await _post_frame(url, payload, secret, client)
                 feedback(result, wire_size, time.monotonic() - sent_at)
                 force_frame = bool(result.get("refresh"))
                 for entry in result.get("actions", []):
@@ -573,8 +692,9 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
         raise
     except Exception as exc:
         with contextlib.suppress(Exception):
-            await asyncio.to_thread(_post_frame, url, {"errors": [str(exc)[:240]]}, secret)
+            await _post_frame(url, {"errors": [str(exc)[:240]]}, secret, client)
     finally:
+        await client.aclose()
         if manager is not None:
             for observation_id in observations:
                 with contextlib.suppress(Exception):

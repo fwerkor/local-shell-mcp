@@ -116,6 +116,7 @@ class GuiSnapshot:
     locators: dict[str, Any] = field(default_factory=dict)
     screenshot_path: str | None = None
     capabilities: dict[str, Any] = field(default_factory=dict)
+    screenshot_image: Image.Image | None = None
 
 
 class GuiBackend(Protocol):
@@ -181,42 +182,42 @@ def _bounded_window_records(windows: Any) -> list[dict[str, Any]]:
     return bounded_records(windows[:GUI_MAX_WINDOWS], _bounded_window_record, GUI_MAX_WINDOWS_TOTAL_BYTES)
 
 
-def _normalize_screenshot_coordinates(path: Path, window: dict[str, Any]) -> None:
+def _normalize_capture_image(image: Image.Image, window: dict[str, Any]) -> Image.Image:
     bounds = window.get("bounds")
     if not isinstance(bounds, dict):
-        return
+        return image
     try:
         width = int(bounds["width"])
         height = int(bounds["height"])
     except (KeyError, TypeError, ValueError):
-        return
+        return image
     if width <= 0 or height <= 0:
-        return
-    if (
-        width > GUI_MAX_CAPTURE_DIMENSION
-        or height > GUI_MAX_CAPTURE_DIMENSION
-        or width * height > GUI_MAX_CAPTURE_PIXELS
-    ):
-        raise GuiUnavailableError(
-            f"GUI window dimensions exceed the safe screenshot budget: {width}x{height}"
-        )
+        return image
+    if width > GUI_MAX_CAPTURE_DIMENSION or height > GUI_MAX_CAPTURE_DIMENSION or width * height > GUI_MAX_CAPTURE_PIXELS:
+        raise GuiUnavailableError(f"GUI window dimensions exceed the safe screenshot budget: {width}x{height}")
+    image_width, image_height = image.size
+    if (image_width <= 0 or image_height <= 0 or image_width > GUI_MAX_CAPTURE_DIMENSION
+            or image_height > GUI_MAX_CAPTURE_DIMENSION or image_width * image_height > GUI_MAX_CAPTURE_PIXELS):
+        raise GuiUnavailableError("Captured GUI image exceeds the safe screenshot budget")
+    image.load()
+    return image if image.size == (width, height) else image.resize((width, height), Image.Resampling.LANCZOS)
+
+
+def _normalize_screenshot_coordinates(path: Path, window: dict[str, Any]) -> None:
     with Image.open(path) as image:
-        image_width, image_height = image.size
-        if (
-            image_width <= 0
-            or image_height <= 0
-            or image_width > GUI_MAX_CAPTURE_DIMENSION
-            or image_height > GUI_MAX_CAPTURE_DIMENSION
-            or image_width * image_height > GUI_MAX_CAPTURE_PIXELS
-        ):
-            raise GuiUnavailableError(
-                "Captured GUI image exceeds the safe screenshot budget"
-            )
-        image.load()
-        if image.size == (width, height):
-            return
-        normalized = image.resize((width, height), Image.Resampling.LANCZOS)
-        normalized.save(path, format="PNG")
+        normalized = _normalize_capture_image(image, window)
+        if normalized is not image:
+            with normalized:
+                normalized.save(path, format="PNG")
+
+
+def _read_stream_screenshot(path: Path, window: dict[str, Any]) -> Image.Image:
+    with Image.open(path) as image:
+        normalized = _normalize_capture_image(image, window)
+        if normalized is image:
+            return image.convert("RGB")
+        with normalized:
+            return normalized.convert("RGB")
 
 
 def _bounds_tuple(value: Any) -> tuple[int, int, int, int] | None:
@@ -502,42 +503,45 @@ class GuiManager:
 
 
     async def frame(self, window_id: str) -> dict[str, Any]:
-        screenshot_path = _prepare_gui_screenshot_path("gui-frame")
+        return await self._frame(window_id, in_memory=False)
+
+    async def frame_for_stream(self, window_id: str) -> dict[str, Any]:
+        """Internal frame capture; image objects never cross the GUI RPC boundary."""
+        return await self._frame(window_id, in_memory=True)
+
+    async def _frame(self, window_id: str, *, in_memory: bool) -> dict[str, Any]:
+        screenshot_path: Path | None = None
+        image: Image.Image | None = None
+        keep_image = False
         keep_file = False
         try:
             async with self._execution_lock:
-                snapshot = await _await_native_operation(
-                    self._backend.snapshot(
-                        str(window_id),
-                        screenshot_path=screenshot_path,
-                        include_elements=False,
-                        max_elements=1,
-                        max_depth=1,
+                snapshot = None
+                memory_capture = getattr(self._backend, "snapshot_memory", None)
+                if in_memory and callable(memory_capture):
+                    snapshot = await _await_native_operation(memory_capture(str(window_id)))
+                if snapshot is None:
+                    screenshot_path = _prepare_gui_screenshot_path("gui-frame")
+                    snapshot = await _await_native_operation(
+                        self._backend.snapshot(str(window_id), screenshot_path=screenshot_path,
+                                               include_elements=False, max_elements=1, max_depth=1)
                     )
-                )
                 captured_at = time.monotonic()
-                if (
-                    snapshot.screenshot_path is None
-                    or not screenshot_path.is_file()
-                    or screenshot_path.stat().st_size <= 0
-                ):
-                    raise GuiUnavailableError(
-                        "GUI backend did not produce the requested screenshot"
-                    )
-                _secure_gui_screenshot_file(screenshot_path)
-                normalize = asyncio.create_task(
-                    asyncio.to_thread(
-                        _normalize_screenshot_coordinates,
-                        screenshot_path,
-                        snapshot.window,
-                    )
-                )
-                try:
-                    await asyncio.shield(normalize)
-                except BaseException:
-                    with contextlib.suppress(BaseException):
-                        await asyncio.shield(normalize)
-                    raise
+                if in_memory and snapshot.screenshot_image is not None:
+                    image = snapshot.screenshot_image
+                    normalized = await _await_native_operation(asyncio.to_thread(_normalize_capture_image, image, snapshot.window))
+                    if normalized is not image:
+                        image.close()
+                        image = normalized
+                else:
+                    if (screenshot_path is None or snapshot.screenshot_path is None
+                            or not screenshot_path.is_file() or screenshot_path.stat().st_size <= 0):
+                        raise GuiUnavailableError("GUI backend did not produce the requested screenshot")
+                    _secure_gui_screenshot_file(screenshot_path)
+                    if in_memory:
+                        image = await _await_native_operation(asyncio.to_thread(_read_stream_screenshot, screenshot_path, snapshot.window))
+                    else:
+                        await _await_native_operation(asyncio.to_thread(_normalize_screenshot_coordinates, screenshot_path, snapshot.window))
                 bounded_window = _bounded_window_record(snapshot.window)
                 if bounded_window is None:
                     raise GuiUnavailableError("GUI backend returned unsafe window metadata")
@@ -562,18 +566,21 @@ class GuiManager:
                         locators={},
                         created_at=captured_at,
                     )
-                keep_file = True
+                keep_file = not in_memory
+                keep_image = in_memory
                 return {
                     "backend": self._backend.name,
                     "window": bounded_window,
                     "capabilities": snapshot.capabilities,
                     "observation_id": observation_id,
                     "observation_ttl_s": remaining_ttl,
-                    "screenshot_path": snapshot.screenshot_path,
+                    **({"screenshot_image": image} if in_memory else {"screenshot_path": snapshot.screenshot_path}),
                 }
         finally:
-            if not keep_file:
+            if screenshot_path is not None and not keep_file:
                 _cleanup_gui_screenshot(screenshot_path)
+            if image is not None and not keep_image:
+                image.close()
 
 
     async def act(

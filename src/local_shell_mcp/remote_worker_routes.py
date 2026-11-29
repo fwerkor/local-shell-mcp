@@ -423,13 +423,26 @@ try {
 
 
 async def desktop_stream_frame(request: Any):  # noqa: ANN201
+    import json
+
     from starlette.responses import JSONResponse
 
-    from .desktop_stream import worker_frame
+    from .desktop_stream import (
+        BINARY_FRAME_CONTENT_TYPE,
+        MAX_WORKER_UPLOAD_BYTES,
+        decode_worker_packet,
+        worker_frame,
+    )
 
     try:
         worker = remote.remote_manager()._worker_by_token(remote._bearer_token(request))
-        body = await request.json()
+        packet = bytearray()
+        async for chunk in request.stream():
+            if len(packet) + len(chunk) > MAX_WORKER_UPLOAD_BYTES:
+                raise ValueError("Desktop upload exceeds transfer budget")
+            packet.extend(chunk)
+        body = (decode_worker_packet(bytes(packet)) if request.headers.get("content-type", "").split(";", 1)[0] == BINARY_FRAME_CONTENT_TYPE
+                else json.loads(packet))
         if not isinstance(body, dict):
             raise ValueError("Invalid desktop frame")
         result = worker_frame(
