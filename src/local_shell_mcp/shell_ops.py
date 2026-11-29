@@ -960,11 +960,10 @@ async def _native_read_shell(session_id: str, lines: int = 200) -> dict:
 async def _native_stop_process(proc: asyncio.subprocess.Process) -> str:
     if proc.returncode is not None:
         return ""
+    if sys.platform == "win32":
+        return await _terminate_windows_process_tree(proc)
     try:
-        if sys.platform != "win32":
-            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-        else:
-            proc.terminate()
+        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
     except Exception:
         proc.terminate()
 
@@ -972,10 +971,7 @@ async def _native_stop_process(proc: asyncio.subprocess.Process) -> str:
         return ""
 
     try:
-        if sys.platform != "win32":
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        else:
-            proc.kill()
+        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
     except Exception:
         proc.kill()
 

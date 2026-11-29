@@ -388,7 +388,9 @@ def test_shell_process_termination_native_sessions_and_dispatch(tmp_path, monkey
 
     proc = Proc()
     monkeypatch.setattr(shell, "_wait_for_process_exit", lambda *args: asyncio.sleep(0, result=False))
-    assert "did not exit" in asyncio.run(shell._native_stop_process(proc))
+    with monkeypatch.context() as platform:
+        platform.setattr(shell, "sys", SimpleNamespace(platform="linux"))
+        assert "did not exit" in asyncio.run(shell._native_stop_process(proc))
 
     output = shell.TailBuffer(100, bytearray(b"one\ntwo\n"))
     alive = SimpleNamespace(returncode=None)
