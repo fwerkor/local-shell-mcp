@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Renombrar después de cada respuesta",
   "com_lsm_title_model": "Modelo de asignación de nombres",
   "com_lsm_title_original_model": "Modelo de la conversación",
-  "com_lsm_title_timing": "Los títulos se generan al finalizar la respuesta del modelo."
+  "com_lsm_title_timing": "Los títulos se generan al finalizar la respuesta del modelo.",
+  "com_lsm_workspace": "Espacio de trabajo de código",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Archivos",
+  "com_lsm_workspace_unsaved": "Cambios no guardados",
+  "com_lsm_workspace_disconnected": "desconectado",
+  "com_lsm_workspace_connecting": "Conectando",
+  "com_lsm_workspace_connected": "Conectado",
+  "com_lsm_workspace_open_desktop": "Escritorio",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Seleccione una ventana",
+  "com_lsm_workspace_reconnect": "Reconectar",
+  "com_lsm_workspace_toggle_explorer": "Alternar archivos",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

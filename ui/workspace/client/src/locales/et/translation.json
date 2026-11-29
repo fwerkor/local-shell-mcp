@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Nimeta ümber pärast iga vastust",
   "com_lsm_title_model": "Nimetamise mudel",
   "com_lsm_title_original_model": "Vestluse mudel",
-  "com_lsm_title_timing": "Pealkirjad luuakse pärast mudeli vastuse lõppemist."
+  "com_lsm_title_timing": "Pealkirjad luuakse pärast mudeli vastuse lõppemist.",
+  "com_lsm_workspace": "Koodi tööala",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Failid",
+  "com_lsm_workspace_unsaved": "Salvestamata muudatused",
+  "com_lsm_workspace_disconnected": "Ühendus katkestatud",
+  "com_lsm_workspace_connecting": "Ühendamine",
+  "com_lsm_workspace_connected": "Ühendatud",
+  "com_lsm_workspace_open_desktop": "Töölaud",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Valige aken",
+  "com_lsm_workspace_reconnect": "Ühendage uuesti",
+  "com_lsm_workspace_toggle_explorer": "Failide sisse- ja väljalülitamine",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Đổi tên sau mỗi câu trả lời",
   "com_lsm_title_model": "Mô hình đặt tên",
   "com_lsm_title_original_model": "Mô hình của cuộc trò chuyện",
-  "com_lsm_title_timing": "Tiêu đề được tạo sau khi mô hình hoàn tất câu trả lời."
+  "com_lsm_title_timing": "Tiêu đề được tạo sau khi mô hình hoàn tất câu trả lời.",
+  "com_lsm_workspace": "Không gian làm việc mã",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Tập tin",
+  "com_lsm_workspace_unsaved": "Những thay đổi chưa được lưu",
+  "com_lsm_workspace_disconnected": "Đã ngắt kết nối",
+  "com_lsm_workspace_connecting": "Đang kết nối",
+  "com_lsm_workspace_connected": "Đã kết nối",
+  "com_lsm_workspace_open_desktop": "Máy tính để bàn",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Chọn một cửa sổ",
+  "com_lsm_workspace_reconnect": "Kết nối lại",
+  "com_lsm_workspace_toggle_explorer": "Chuyển đổi tập tin",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

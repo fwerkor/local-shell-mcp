@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "ལན་རེའི་རྗེས་མིང་བསྐྱར་འདོགས།",
   "com_lsm_title_model": "མིང་འདོགས་པའི་དཔེ་གཞི།",
   "com_lsm_title_original_model": "གླེང་མོལ་གྱི་དཔེ་གཞི།",
-  "com_lsm_title_timing": "དཔེ་གཞིའི་ལན་ཆ་ཚང་རྫོགས་རྗེས་ཁ་བྱང་བཟོ་བ།"
+  "com_lsm_title_timing": "དཔེ་གཞིའི་ལན་ཆ་ཚང་རྫོགས་རྗེས་ཁ་བྱང་བཟོ་བ།",
+  "com_lsm_workspace": "གསང་གྲངས་ལས་ཀའི་ས་ཁོངས།",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "ཡིག་ཆ།",
+  "com_lsm_workspace_unsaved": "ཉར་ཚགས་མ་བྱས་པའི་བཟོ་བཅོས།",
+  "com_lsm_workspace_disconnected": "འབྲེལ་མཐུད་ཆད་པ།",
+  "com_lsm_workspace_connecting": "སྦྲེལ་མཐུད་བྱེད་པ།",
+  "com_lsm_workspace_connected": "མཐུད་ཡོད།",
+  "com_lsm_workspace_open_desktop": "ཡིག་ཆའི་སྟེང་།",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "སྒེའུ་ཁུང་འདེམས།",
+  "com_lsm_workspace_reconnect": "ཡང་བསྐྱར་སྦྲེལ་མཐུད་བྱེད་པ།",
+  "com_lsm_workspace_toggle_explorer": "ཡིག་ཆ་བརྗེ་སྒྱུར།",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

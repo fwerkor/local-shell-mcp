@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Nimeä uudelleen jokaisen vastauksen jälkeen",
   "com_lsm_title_model": "Nimeämismalli",
   "com_lsm_title_original_model": "Keskustelun malli",
-  "com_lsm_title_timing": "Otsikot luodaan mallin vastauksen valmistuttua."
+  "com_lsm_title_timing": "Otsikot luodaan mallin vastauksen valmistuttua.",
+  "com_lsm_workspace": "Koodin työtila",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Tiedostot",
+  "com_lsm_workspace_unsaved": "Tallentamattomat muutokset",
+  "com_lsm_workspace_disconnected": "Yhteys katkaistu",
+  "com_lsm_workspace_connecting": "Yhdistetään",
+  "com_lsm_workspace_connected": "Yhdistetty",
+  "com_lsm_workspace_open_desktop": "Työpöytä",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Valitse ikkuna",
+  "com_lsm_workspace_reconnect": "Yhdistä uudelleen",
+  "com_lsm_workspace_toggle_explorer": "Vaihda tiedostoja",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

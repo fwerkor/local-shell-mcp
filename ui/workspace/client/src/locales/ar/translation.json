@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "إعادة التسمية بعد كل رد",
   "com_lsm_title_model": "نموذج التسمية",
   "com_lsm_title_original_model": "نموذج المحادثة",
-  "com_lsm_title_timing": "تُنشأ العناوين بعد اكتمال رد النموذج."
+  "com_lsm_title_timing": "تُنشأ العناوين بعد اكتمال رد النموذج.",
+  "com_lsm_workspace": "مساحة عمل الكود",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "ملفات",
+  "com_lsm_workspace_unsaved": "التغييرات غير المحفوظة",
+  "com_lsm_workspace_disconnected": "غير متصل",
+  "com_lsm_workspace_connecting": "الاتصال",
+  "com_lsm_workspace_connected": "متصل",
+  "com_lsm_workspace_open_desktop": "سطح المكتب",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "حدد نافذة",
+  "com_lsm_workspace_reconnect": "معاودة الاتصال",
+  "com_lsm_workspace_toggle_explorer": "تبديل الملفات",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "応答ごとに名前を変更",
   "com_lsm_title_model": "命名用モデル",
   "com_lsm_title_original_model": "会話のモデル",
-  "com_lsm_title_timing": "モデルの応答が完了した後にタイトルを生成します。"
+  "com_lsm_title_timing": "モデルの応答が完了した後にタイトルを生成します。",
+  "com_lsm_workspace": "コードワークスペース",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "ファイル",
+  "com_lsm_workspace_unsaved": "未保存の変更",
+  "com_lsm_workspace_disconnected": "切断",
+  "com_lsm_workspace_connecting": "接続中",
+  "com_lsm_workspace_connected": "接続済み",
+  "com_lsm_workspace_open_desktop": "デスクトップ",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "ウィンドウを選択してください",
+  "com_lsm_workspace_reconnect": "再接続",
+  "com_lsm_workspace_toggle_explorer": "ファイルを切り替えます",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

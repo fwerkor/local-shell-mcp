@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Pārdēvēt pēc katras atbildes",
   "com_lsm_title_model": "Nosaukumu veidošanas modelis",
   "com_lsm_title_original_model": "Sarunas modelis",
-  "com_lsm_title_timing": "Nosaukumi tiek ģenerēti pēc modeļa atbildes pabeigšanas."
+  "com_lsm_title_timing": "Nosaukumi tiek ģenerēti pēc modeļa atbildes pabeigšanas.",
+  "com_lsm_workspace": "Koda darbvieta",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Faili",
+  "com_lsm_workspace_unsaved": "Nesaglabātas izmaiņas",
+  "com_lsm_workspace_disconnected": "Atvienots",
+  "com_lsm_workspace_connecting": "Savienojas",
+  "com_lsm_workspace_connected": "Savienots",
+  "com_lsm_workspace_open_desktop": "Darbvirsma",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Izvēlieties logu",
+  "com_lsm_workspace_reconnect": "Atkārtoti izveidot savienojumu",
+  "com_lsm_workspace_toggle_explorer": "Pārslēgt failus",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

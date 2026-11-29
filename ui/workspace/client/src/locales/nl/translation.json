@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Na elk antwoord hernoemen",
   "com_lsm_title_model": "Model voor naamgeving",
   "com_lsm_title_original_model": "Gespreksmodel",
-  "com_lsm_title_timing": "Titels worden gegenereerd nadat het model zijn antwoord heeft voltooid."
+  "com_lsm_title_timing": "Titels worden gegenereerd nadat het model zijn antwoord heeft voltooid.",
+  "com_lsm_workspace": "Codewerkruimte",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Bestanden",
+  "com_lsm_workspace_unsaved": "Niet-opgeslagen wijzigingen",
+  "com_lsm_workspace_disconnected": "Niet verbonden",
+  "com_lsm_workspace_connecting": "Verbinden",
+  "com_lsm_workspace_connected": "Verbonden",
+  "com_lsm_workspace_open_desktop": "Bureaublad",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Selecteer een venster",
+  "com_lsm_workspace_reconnect": "Opnieuw verbinden",
+  "com_lsm_workspace_toggle_explorer": "Bestanden wisselen",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

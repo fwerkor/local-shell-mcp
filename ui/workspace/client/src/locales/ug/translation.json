@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "ھەر بىر جاۋابتىن كېيىن نامنى ئۆزگەرتىش",
   "com_lsm_title_model": "نام قويۇش مودېلى",
   "com_lsm_title_original_model": "سۆھبەت مودېلى",
-  "com_lsm_title_timing": "ماۋزۇ مودېلنىڭ جاۋابى تاماملانغاندىن كېيىن ھاسىل قىلىنىدۇ."
+  "com_lsm_title_timing": "ماۋزۇ مودېلنىڭ جاۋابى تاماملانغاندىن كېيىن ھاسىل قىلىنىدۇ.",
+  "com_lsm_workspace": "كود خىزمەت رايونى",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "ھۆججەتلەر",
+  "com_lsm_workspace_unsaved": "ساقلانمىغان ئۆزگەرتىش",
+  "com_lsm_workspace_disconnected": "ئۈزۈلۈپ قالدى",
+  "com_lsm_workspace_connecting": "ئۇلىنىش",
+  "com_lsm_workspace_connected": "ئۇلاندى",
+  "com_lsm_workspace_open_desktop": "ئۈستەل يۈزى",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "كۆزنەكنى تاللاڭ",
+  "com_lsm_workspace_reconnect": "قايتا ئۇلاڭ",
+  "com_lsm_workspace_toggle_explorer": "ھۆججەتلەرنى ئالماشتۇرۇڭ",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

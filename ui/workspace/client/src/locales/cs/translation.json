@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Přejmenovat po každé odpovědi",
   "com_lsm_title_model": "Model pro pojmenování",
   "com_lsm_title_original_model": "Model konverzace",
-  "com_lsm_title_timing": "Názvy se generují po dokončení odpovědi modelu."
+  "com_lsm_title_timing": "Názvy se generují po dokončení odpovědi modelu.",
+  "com_lsm_workspace": "Pracovní prostor kódu",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Soubory",
+  "com_lsm_workspace_unsaved": "Neuložené změny",
+  "com_lsm_workspace_disconnected": "Odpojeno",
+  "com_lsm_workspace_connecting": "Připojování",
+  "com_lsm_workspace_connected": "Připojeno",
+  "com_lsm_workspace_open_desktop": "Desktop",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Vyberte okno",
+  "com_lsm_workspace_reconnect": "Znovu se připojte",
+  "com_lsm_workspace_toggle_explorer": "Přepínat soubory",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

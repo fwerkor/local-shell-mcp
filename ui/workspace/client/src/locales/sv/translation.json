@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Byt namn efter varje svar",
   "com_lsm_title_model": "Modell för namngivning",
   "com_lsm_title_original_model": "Konversationens modell",
-  "com_lsm_title_timing": "Titlar genereras när modellen har slutfört sitt svar."
+  "com_lsm_title_timing": "Titlar genereras när modellen har slutfört sitt svar.",
+  "com_lsm_workspace": "Kod arbetsyta",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Filer",
+  "com_lsm_workspace_unsaved": "Osparade ändringar",
+  "com_lsm_workspace_disconnected": "Frånkopplad",
+  "com_lsm_workspace_connecting": "Ansluter",
+  "com_lsm_workspace_connected": "Ansluten",
+  "com_lsm_workspace_open_desktop": "Skrivbord",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Välj ett fönster",
+  "com_lsm_workspace_reconnect": "Återanslut",
+  "com_lsm_workspace_toggle_explorer": "Växla filer",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

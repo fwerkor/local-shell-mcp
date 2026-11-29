@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Zmieniaj nazwę po każdej odpowiedzi",
   "com_lsm_title_model": "Model do nadawania nazw",
   "com_lsm_title_original_model": "Model rozmowy",
-  "com_lsm_title_timing": "Tytuły są generowane po zakończeniu odpowiedzi modelu."
+  "com_lsm_title_timing": "Tytuły są generowane po zakończeniu odpowiedzi modelu.",
+  "com_lsm_workspace": "Obszar roboczy kodu",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Pliki",
+  "com_lsm_workspace_unsaved": "Niezapisane zmiany",
+  "com_lsm_workspace_disconnected": "Rozłączono",
+  "com_lsm_workspace_connecting": "Łączenie",
+  "com_lsm_workspace_connected": "Połączono",
+  "com_lsm_workspace_open_desktop": "Pulpit",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Wybierz okno",
+  "com_lsm_workspace_reconnect": "Połącz ponownie",
+  "com_lsm_workspace_toggle_explorer": "Przełącz pliki",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

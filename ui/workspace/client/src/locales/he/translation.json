@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "שינוי שם לאחר כל תשובה",
   "com_lsm_title_model": "מודל למתן שמות",
   "com_lsm_title_original_model": "מודל השיחה",
-  "com_lsm_title_timing": "הכותרות נוצרות לאחר השלמת תשובת המודל."
+  "com_lsm_title_timing": "הכותרות נוצרות לאחר השלמת תשובת המודל.",
+  "com_lsm_workspace": "סביבת עבודה בקוד",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "קבצים",
+  "com_lsm_workspace_unsaved": "שינויים שלא נשמרו",
+  "com_lsm_workspace_disconnected": "מנותק",
+  "com_lsm_workspace_connecting": "חיבור",
+  "com_lsm_workspace_connected": "מחובר",
+  "com_lsm_workspace_open_desktop": "שולחן עבודה",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "בחר חלון",
+  "com_lsm_workspace_reconnect": "חבר מחדש",
+  "com_lsm_workspace_toggle_explorer": "החלף קבצים",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }

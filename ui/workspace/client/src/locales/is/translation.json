@@ -3101,5 +3101,20 @@
   "com_lsm_title_every": "Endurnefna eftir hvert svar",
   "com_lsm_title_model": "Líkan til nafngiftar",
   "com_lsm_title_original_model": "Líkan samtalsins",
-  "com_lsm_title_timing": "Titlar eru búnir til eftir að líkanið lýkur svari sínu."
+  "com_lsm_title_timing": "Titlar eru búnir til eftir að líkanið lýkur svari sínu.",
+  "com_lsm_workspace": "Kóða vinnusvæði",
+  "com_lsm_workspace_jobs": "Jobs",
+  "com_lsm_workspace_explorer": "Skrár",
+  "com_lsm_workspace_unsaved": "Óvistaðar breytingar",
+  "com_lsm_workspace_disconnected": "Aftengt",
+  "com_lsm_workspace_connecting": "Tengist...",
+  "com_lsm_workspace_connected": "Tengt",
+  "com_lsm_workspace_open_desktop": "Skrifborð",
+  "com_lsm_workspace_no_file": "Open a file from the explorer.",
+  "com_lsm_workspace_select_window": "Veldu glugga",
+  "com_lsm_workspace_reconnect": "Endurtengja",
+  "com_lsm_workspace_toggle_explorer": "Skiptu um skrár",
+  "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
+  "com_lsm_workspace_job_output": "Job output",
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
 }
