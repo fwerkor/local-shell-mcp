@@ -27,7 +27,6 @@ from .storage import WorkspaceRepository, _json, _now
 
 log = logging.getLogger(__name__)
 _TERMINAL = frozenset({"complete", "aborted", "error", "interrupted"})
-_EVENT_LIMIT = 30000
 _MAX_PROMPT_BYTES = 128 * 1024
 
 
@@ -893,9 +892,6 @@ class GenerationStore:
                 "WHERE r.id=? AND c.owner=? AND r.status='running'", (run_id, owner),
             ).fetchone():
                 raise KeyError("Generation not active or unauthorized")
-            count = db.execute("SELECT count(*) FROM generation_events WHERE run_id=?", (run_id,)).fetchone()[0]
-            if count >= _EVENT_LIMIT:
-                raise ValueError("Generation event retention limit reached")
             cursor = db.execute("INSERT INTO generation_events(run_id,data) VALUES(?,?)", (run_id, encoded))
             self._record_completed_arguments(db, run_id, event, full_arguments)
             return int(cursor.lastrowid)
@@ -943,11 +939,6 @@ class GenerationStore:
                 if earlier != replayed:
                     raise ValueError("Cannot change a persisted tool completion")
                 return int(prior["seq"])
-            count = db.execute(
-                "SELECT count(*) FROM generation_events WHERE run_id=?", (run_id,),
-            ).fetchone()[0]
-            if count + 1 + len(file_ids) > _EVENT_LIMIT:
-                raise ValueError("Generation event retention limit reached")
             cursor = db.execute("INSERT INTO generation_events(run_id,data) VALUES(?,?)",
                                 (run_id, encoded))
             self._record_completed_arguments(db, run_id, event, full_arguments)
@@ -1262,10 +1253,6 @@ class GenerationStore:
             ).fetchone()
             if row is None:
                 raise KeyError('Generation not active or unauthorized')
-            count = db.execute('SELECT count(*) FROM generation_events WHERE run_id=?',
-                               (run_id,)).fetchone()[0]
-            if count >= _EVENT_LIMIT:
-                raise ValueError('Generation event retention limit reached')
             state = json.loads(row['state'])
             state['contextUsage'] = snapshot
             db.execute('UPDATE runs SET state=?,updated_at=? WHERE id=?',
