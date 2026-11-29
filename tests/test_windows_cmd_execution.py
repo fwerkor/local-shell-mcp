@@ -115,12 +115,16 @@ async def test_cmd_bare_executable_preserves_environment_and_output_limit(cmd_wo
     monkeypatch.setenv("LOCAL_SHELL_MCP_EXAMPLE_SECRET", "should-not-leak")
     monkeypatch.setenv("VISIBLE_TO_SHELL", "visible")
     get_settings.cache_clear()
-    result = await shell_ops.run_shell(
-        'if defined LOCAL_SHELL_MCP_EXAMPLE_SECRET (exit /b 1) & echo %VISIBLE_TO_SHELL%',
-        timeout_s=30,
-    )
+    # Inspect each variable independently: CMD can treat the remainder of
+    # a compound IF command as conditional, even after an ampersand.
+    result = await shell_ops.run_shell('echo %VISIBLE_TO_SHELL%', timeout_s=30)
     assert result.ok
     assert result.stdout.strip() == "visible"
+
+    result = await shell_ops.run_shell('set LOCAL_SHELL_MCP_EXAMPLE_SECRET', timeout_s=30)
+    assert not result.timed_out
+    assert result.exit_code == 1
+    assert not result.stdout.strip()
 
     result = await shell_ops.run_shell(
         'for /L %i in (1,1,500) do @echo 0123456789',
