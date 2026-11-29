@@ -1178,12 +1178,18 @@ async def api_file_download(request: Request) -> Response:
             resolved = await asyncio.to_thread(resolve_path, path, must_exist=True)
             if not resolved.is_file() or resolved.stat().st_size != size:
                 raise ValueError("Download source has changed")
-            return FileResponse(resolved, filename=name, media_type="application/octet-stream")
+            return FileResponse(
+                resolved, filename=name, media_type="application/octet-stream",
+                headers={"Cache-Control": "private, no-store"},
+            )
         file_range = _file_download_range(request.headers.get("range"), size)
         start, end = file_range if file_range else (0, size - 1)
         from urllib.parse import quote
         disposition = f"attachment; filename*=UTF-8''{quote(name, safe='')}"
-        headers = {"Content-Disposition": disposition, "Accept-Ranges": "bytes"}
+        headers = {
+            "Content-Disposition": disposition, "Accept-Ranges": "bytes",
+            "Cache-Control": "private, no-store",
+        }
         if file_range:
             headers["Content-Range"] = f"bytes {start}-{end}/{size}"
         headers["Content-Length"] = str(max(0, end - start + 1))

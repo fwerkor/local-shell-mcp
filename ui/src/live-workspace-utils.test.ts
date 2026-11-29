@@ -569,3 +569,12 @@ describe("live workspace utilities", () => {
     })).toBeNull()
   })
 })
+
+// The confirmation is asynchronous; never send a stale delete after navigation.
+test("file deletion rechecks the selected entry before dispatch", async () => {
+  const source = await Bun.file(new URL("./live-workspace.ts", import.meta.url)).text()
+  const body = source.slice(source.indexOf("async function deleteSelectedFile()"), source.indexOf("async function beginFileEdit()"))
+  const guard = body.indexOf('if (activeTab !== "files" || fileMachine !== requestMachine || selectedFile !== requestPath) return')
+  expect(guard).toBeGreaterThan(body.indexOf("await promptValue("))
+  expect(guard).toBeLessThan(body.indexOf('await api("/api/ui/files/delete"'))
+})
