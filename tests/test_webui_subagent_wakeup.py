@@ -5,6 +5,7 @@ import asyncio
 import json
 
 import pytest
+from conftest import poll_until_deadline
 from wakeup_helpers import completed, make_task, wait_admission
 from wakeup_helpers import environment as environment
 
@@ -86,7 +87,7 @@ async def test_cancelled_task_does_not_wake_parent(environment):
     host, task_id, gate = await make_task(environment, slow=True)
     assert json.loads(await host.check({"background_task_id": task_id, "action": "cancel"}))["status"] in {
         "cancelled", "cancellation_requested"}
-    for _ in range(120):
+    for _ in poll_until_deadline():
         if host._get(task_id)["status"] == "cancelled":
             break
         await asyncio.sleep(.025)

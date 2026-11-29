@@ -6,6 +6,7 @@ import json
 import time
 
 import pytest
+from conftest import poll_until_deadline
 
 from local_shell_mcp.sqlite_store import SQLiteDatabase
 from local_shell_mcp.webui.agents import AgentRepository
@@ -536,7 +537,7 @@ async def test_owner_lease_stolen_after_model_cannot_finish_generation(host_envi
     handle = json.loads(await host.start(invocation))
     task_id = handle["background_task_id"]
     await asyncio.wait_for(stolen.wait(), 5)
-    for _ in range(100):
+    for _ in poll_until_deadline():
         if task_id not in module._TASKS:
             break
         await asyncio.sleep(.01)

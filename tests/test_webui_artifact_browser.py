@@ -6,6 +6,7 @@ import re
 import socket
 
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.main import _with_oauth_routes
@@ -40,7 +41,7 @@ async def test_original_react_artifact_edit_and_reload(tmp_path, monkeypatch):
     server = uvicorn.Server(uvicorn.Config(_with_oauth_routes(Starlette()), host="127.0.0.1", port=port, log_level="error", access_log=False))
     task = asyncio.create_task(server.serve())
     try:
-        for _ in range(100):
+        for _ in poll_until_deadline():
             if server.started:
                 break
             await asyncio.sleep(.05)

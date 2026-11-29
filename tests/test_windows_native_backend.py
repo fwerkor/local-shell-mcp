@@ -1,6 +1,7 @@
 import asyncio
 
 import pytest
+from conftest import poll_until_deadline
 
 import local_shell_mcp.shell_ops as ops
 from local_shell_mcp.settings import get_settings
@@ -22,7 +23,7 @@ async def test_native_persistent_shell_backend_roundtrip(tmp_path, monkeypatch):
         )
         await ops.send_shell(session["session_id"], command)
         data = {"output": ""}
-        for _ in range(100):
+        for _ in poll_until_deadline():
             data = await ops.read_shell(session["session_id"], lines=20)
             if "native-executed" in data["output"]:
                 break

@@ -4,8 +4,22 @@ import base64
 import os
 import shlex
 import sys
+from collections.abc import Iterator
+from time import monotonic
 
 import pytest
+
+
+def poll_until_deadline(timeout_s: float = 15.0) -> Iterator[None]:
+    """Bound readiness polling by elapsed monotonic time, not scheduler turns.
+
+    Each caller checks an observable condition, sleeps/yields between attempts,
+    and asserts the condition after the loop. The deadline is a test failure
+    guard only; it is not a substitute for a protocol timeout under test.
+    """
+    deadline = monotonic() + timeout_s
+    while monotonic() < deadline:
+        yield None
 
 
 @pytest.fixture(autouse=True)

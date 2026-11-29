@@ -220,12 +220,19 @@ async def test_controller_timeout_is_visible_to_running_worker(tmp_path, monkeyp
     manager.tokens[worker.token] = worker.name
 
     call = asyncio.create_task(
-        manager.call("worker-a", "list_files", {"path": "."}, timeout_s=0.01)
+        manager.call("worker-a", "list_files", {"path": "."}, timeout_s=30)
     )
     polled = await manager.poll(worker.token)
     job_id = polled["job"]["id"]
-    with pytest.raises(TimeoutError, match="remote job timed out"):
-        await call
+    assert job_id in manager.claimed_jobs
+    # Expire the call only after the worker has claimed it, independently of
+    # filesystem/audit latency and the event loop's scheduling speed.
+    loop = asyncio.get_running_loop()
+    original_time = loop.time
+    with monkeypatch.context() as clock:
+        clock.setattr(loop, "time", lambda: original_time() + 31)
+        with pytest.raises(TimeoutError, match="remote job timed out"):
+            await call
 
     heartbeat = await manager.heartbeat(worker.token, {"job_id": job_id})
     assert heartbeat["accepted"] is False

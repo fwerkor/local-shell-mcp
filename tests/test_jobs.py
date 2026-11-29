@@ -589,14 +589,15 @@ async def test_managed_jobs_track_tail_stop_and_retry(tmp_path, monkeypatch):
     assert job["kind"] == "managed"
     assert job["status"] == "running"
 
-    for _ in range(50):
-        await asyncio.sleep(0.01)
-        tail = await tail_job(job["job_id"])
-        if (
-            "started 7" in tail["output"]
-            and tail["job"]["progress"] == {"phase": "waiting", "value": 7}
-        ):
-            break
+    async with asyncio.timeout(15):
+        while True:
+            tail = await tail_job(job["job_id"])
+            if (
+                "started 7" in tail["output"]
+                and tail["job"]["progress"] == {"phase": "waiting", "value": 7}
+            ):
+                break
+            await asyncio.sleep(0.02)
     assert tail["job"]["progress"] == {"phase": "waiting", "value": 7}
 
     stopped = await stop_job(job["job_id"])
@@ -607,11 +608,12 @@ async def test_managed_jobs_track_tail_stop_and_retry(tmp_path, monkeypatch):
     assert retried["status"] == "running"
     assert retried["attempts"] == 2
     release.set()
-    for _ in range(50):
-        await asyncio.sleep(0.01)
-        current = (await list_jobs())["jobs"][0]
-        if current["status"] != "running":
-            break
+    async with asyncio.timeout(15):
+        while True:
+            current = (await list_jobs())["jobs"][0]
+            if current["status"] != "running":
+                break
+            await asyncio.sleep(0.02)
     assert current["status"] == "succeeded"
     assert (await get_job(job["job_id"]))["job"]["result"] == {"value": 7}
 
@@ -662,11 +664,12 @@ async def test_managed_job_failure_and_launch_cleanup(tmp_path, monkeypatch):
 
     register_managed_job_handler("failing-managed", failing_handler)
     failed = await start_managed_job("failing-managed", {})
-    for _ in range(50):
-        await asyncio.sleep(0.01)
-        current = (await list_jobs())["jobs"][0]
-        if current["status"] == "failed":
-            break
+    async with asyncio.timeout(15):
+        while True:
+            current = (await list_jobs())["jobs"][0]
+            if current["status"] == "failed":
+                break
+            await asyncio.sleep(0.02)
     assert current["status"] == "failed"
     assert current["exit_code"] == 1
     assert (await get_job(failed["job_id"]))["job"]["error"] == "RuntimeError: managed failure"

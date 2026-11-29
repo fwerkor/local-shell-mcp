@@ -7,6 +7,7 @@ import json
 
 import httpx
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.settings import get_settings
@@ -52,7 +53,7 @@ async def test_ask_user_halts_and_resumes_same_sqlite_generation(tmp_path, monke
             })
             assert response.status_code == 202, response.text
             cid = response.json()["conversationId"]
-            for _ in range(100):
+            for _ in poll_until_deadline():
                 status = (await client.get(f"/api/agents/chat/status/{cid}")).json()
                 if status.get("status") == "requires_action":
                     break
@@ -80,7 +81,7 @@ async def test_ask_user_halts_and_resumes_same_sqlite_generation(tmp_path, monke
                 "conversationId": cid, "actionId": pending["actionId"], "answer": "README.md",
             })
             assert result.status_code == 200, result.text
-            for _ in range(100):
+            for _ in poll_until_deadline():
                 status = (await client.get(f"/api/agents/chat/status/{cid}")).json()
                 if status.get("status") in {"complete", "error"}:
                     break

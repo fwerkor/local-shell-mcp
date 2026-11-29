@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.webui import generation_routes, routes
@@ -106,7 +107,7 @@ async def test_generation_aborts_cancels_live_task_and_enforces_epoch(configured
         aborted = await client.post("/api/agents/chat/abort", headers=alice,
                                     json={"conversationId": cid, "generationCreatedAt": job["generationCreatedAt"]})
         assert aborted.status_code == 200
-        for _ in range(50):
+        for _ in poll_until_deadline():
             if (await client.get(f"/api/agents/chat/status/{cid}", headers=alice)).json()["status"] == "aborted":
                 break
             await asyncio.sleep(0.01)
@@ -135,7 +136,7 @@ async def test_generation_model_failure_is_durable_and_redacted(configured_gener
         response = await client.post("/api/agents/chat", json={"text": "Will fail"}, headers=alice)
         assert response.status_code == 202
         cid = response.json()["conversationId"]
-        for _ in range(60):
+        for _ in poll_until_deadline():
             status = (await client.get(f"/api/agents/chat/status/{cid}", headers=alice)).json()
             if status.get("status") == "error":
                 break
@@ -186,7 +187,7 @@ async def test_ordinary_http_reattach_rewinds_abandoned_provider_text(
                                     json={'conversationId': job.conversation_id},
                                     headers={'x-owner': 'alice'})
         assert resumed.status_code == 200, resumed.text
-        for _ in range(100):
+        for _ in poll_until_deadline():
             await asyncio.sleep(0.02)
             if store.get('alice', job.run_id).status != 'running':
                 break

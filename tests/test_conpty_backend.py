@@ -2,6 +2,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from conftest import poll_until_deadline
 
 import local_shell_mcp.conpty_ops as conpty_ops
 import local_shell_mcp.shell_ops as ops
@@ -92,7 +93,7 @@ async def test_windows_prefers_conpty_and_supports_session_ops(tmp_path, monkeyp
     resized = await ops.resize_shell(session["session_id"], 132, 38)
     await ops.send_shell(session["session_id"], "echo ok")
     data = {"output": ""}
-    for _ in range(20):
+    for _ in poll_until_deadline():
         data = await ops.read_shell(session["session_id"], lines=10)
         if "wrote:echo ok" in data["output"]:
             break

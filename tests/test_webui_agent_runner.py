@@ -5,6 +5,7 @@ import json
 
 import httpx
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.settings import get_settings
@@ -599,7 +600,7 @@ async def test_oauth_action_prompt_callback_resumes_same_agent_tool_call(runtime
         execution = asyncio.create_task(runner.run(store.history("local", generation.conversation_id)))
         try:
             prompt = None
-            for _ in range(80):
+            for _ in poll_until_deadline():
                 await asyncio.sleep(.05)
                 for _, item in store.events("local", generation.run_id):
                     if item.get("event") == "on_run_step_delta" and item.get("data", {}).get("delta", {}).get("auth"):

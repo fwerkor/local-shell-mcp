@@ -548,16 +548,19 @@ async def _wait_for_remote_poll_item(
     shutdown_waiter: asyncio.Future[None] = loop.create_future()
     queue_get = asyncio.create_task(queue.get())
     _REMOTE_POLL_SHUTDOWN_WAITERS.add(shutdown_waiter)
+    delivered = False
     try:
-        done, _ = await asyncio.wait(
+        await asyncio.wait(
             {queue_get, shutdown_waiter},
             timeout=timeout_s,
             return_when=asyncio.FIRST_COMPLETED,
         )
-        if shutdown_waiter in done:
+        if shutdown_waiter.done():
             raise RemoteControllerShuttingDown("controller is shutting down")
-        if queue_get in done:
-            return queue_get.result()
+        if queue_get.done():
+            item = queue_get.result()
+            delivered = True
+            return item
         raise TimeoutError
     finally:
         _REMOTE_POLL_SHUTDOWN_WAITERS.discard(shutdown_waiter)
@@ -567,6 +570,17 @@ async def _wait_for_remote_poll_item(
             queue_get.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await queue_get
+        # The get task may have consumed a job just before the poll was
+        # cancelled or interrupted by shutdown. Return ownership to the
+        # unbounded worker queue instead of silently losing the job.
+        if (
+            not delivered
+            and queue_get.done()
+            and not queue_get.cancelled()
+            and queue_get.exception() is None
+        ):
+            queue.put_nowait(queue_get.result())
+            queue.task_done()
 
 
 @dataclass

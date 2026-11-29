@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 # Pre-import modules that bind get_settings at import time before any test
@@ -232,7 +233,7 @@ async def test_new_conversation_inherits_project_machine_policy_on_first_turn(tm
             })
             assert first.status_code == 202, first.text
             cid = first.json()["conversationId"]
-            for _ in range(50):
+            for _ in poll_until_deadline():
                 if (await client.get(f"/api/agents/chat/status/{cid}")).json().get("status") == "complete":
                     break
                 await asyncio.sleep(0.02)
@@ -250,7 +251,7 @@ async def test_new_conversation_inherits_project_machine_policy_on_first_turn(tm
             })
             assert restricted.status_code == 202, restricted.text
             restricted_id = restricted.json()["conversationId"]
-            for _ in range(50):
+            for _ in poll_until_deadline():
                 if (await client.get(f"/api/agents/chat/status/{restricted_id}")).json().get("status") == "complete":
                     break
                 await asyncio.sleep(0.02)
@@ -302,7 +303,7 @@ async def test_agent_write_capability_is_only_advertised_for_write_policy(tmp_pa
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             result = await client.post("/api/agents/chat", json={"conversationId": cid, "text": "Write allowed"})
             assert result.status_code == 202
-            for _ in range(50):
+            for _ in poll_until_deadline():
                 if (await client.get(f"/api/agents/chat/status/{cid}")).json().get("status") == "complete":
                     break
                 await asyncio.sleep(0.02)

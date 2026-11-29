@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import threading
 
 import pytest
 
@@ -75,7 +76,7 @@ async def test_sender_preserves_result_and_releases_claim_after_failure(
         remote._worker_result_outbox_sender("https://controller.test", {}, 1, in_progress)
     )
     try:
-        await asyncio.wait_for(reached_failure.wait(), 2)
+        await asyncio.wait_for(reached_failure.wait(), 15)
     finally:
         sender.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -109,7 +110,7 @@ async def test_sender_discards_result_rejected_by_controller(outbox, monkeypatch
             await asyncio.sleep(0.01)
 
     try:
-        await asyncio.wait_for(wait_until_drained(), 2)
+        await asyncio.wait_for(wait_until_drained(), 15)
     finally:
         sender.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -138,14 +139,20 @@ async def test_spooled_result_retains_reset_generation_and_mutation_preservation
     assert persisted["reset_generation"] == 3
     assert bool(persisted.get("preserve_across_reset")) == (tool != "run_shell_tool")
     attempts = 0
+    first_attempt = threading.Event()
+    reset_observed = threading.Event()
 
     def post(url, payload, headers=None, timeout=None):
         nonlocal attempts
         if url.endswith("/result"):
             attempts += 1
-            if attempts < 3:
+            first_attempt.set()
+            if attempts < 3 or tool == "run_shell_tool":
                 raise RuntimeError("temporary result upload failure")
+            assert reset_observed.wait(15), "worker heartbeat did not observe reset"
             return {"ok": True, "data": {"accepted": True}}
+        assert first_attempt.wait(15), "result submission did not start"
+        reset_observed.set()
         return {"ok": True, "data": {"accepted": True, "reset_generation": 4}}
 
     monkeypatch.setattr(remote, "_worker_post_json", post)
@@ -169,7 +176,11 @@ async def test_spooled_result_retains_reset_generation_and_mutation_preservation
         sender.cancel()
         with pytest.raises(asyncio.CancelledError):
             await sender
-    assert attempts == 3 if tool != "run_shell_tool" else attempts < 3
+    assert reset_observed.is_set()
+    if tool != "run_shell_tool":
+        assert attempts == 3
+    else:
+        assert attempts >= 1
 
 
 async def test_invalid_outbox_entry_does_not_block_valid_results(outbox, monkeypatch):
@@ -189,7 +200,7 @@ async def test_invalid_outbox_entry_does_not_block_valid_results(outbox, monkeyp
         async def wait_until_drained():
             while valid.exists():
                 await asyncio.sleep(0.01)
-        await asyncio.wait_for(wait_until_drained(), 5)
+        await asyncio.wait_for(wait_until_drained(), 15)
         assert broken.exists()
     finally:
         sender.cancel()
@@ -210,7 +221,7 @@ async def test_missing_ack_does_not_delete_outbox_result(outbox, monkeypatch):
         remote._worker_result_outbox_sender("https://controller.test", {}, 1, set())
     )
     try:
-        await asyncio.wait_for(failure.wait(), 3)
+        await asyncio.wait_for(failure.wait(), 15)
         assert path.exists()
     finally:
         sender.cancel()

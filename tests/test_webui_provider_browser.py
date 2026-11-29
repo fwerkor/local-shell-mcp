@@ -7,6 +7,7 @@ import re
 import socket
 
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
@@ -55,7 +56,7 @@ async def test_first_launch_composer_can_type_and_model_settings_are_discoverabl
     server = uvicorn.Server(uvicorn.Config(_with_oauth_routes(Starlette()), host="127.0.0.1", port=port, log_level="error", access_log=False))
     task = asyncio.create_task(server.serve())
     try:
-        for _ in range(100):
+        for _ in poll_until_deadline():
             if server.started:
                 break
             await asyncio.sleep(.05)

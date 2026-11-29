@@ -7,6 +7,7 @@ import json
 
 import httpx
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp import tools as core_tools
@@ -87,7 +88,7 @@ async def test_mcp_discovery_and_tool_call_requires_human_approval(tmp_path, mon
             }}})
             submitted = await client.post("/api/agents/chat", json={"text": "Find and use echo", "conversationId": cid})
             assert submitted.status_code == 202, submitted.text
-            for _ in range(120):
+            for _ in poll_until_deadline():
                 status = (await client.get(f"/api/agents/chat/status/{cid}")).json()
                 if status.get("status") in {"requires_action", "complete", "error"}:
                     break
@@ -113,7 +114,7 @@ async def test_mcp_discovery_and_tool_call_requires_human_approval(tmp_path, mon
                 ],
             })
             assert chosen.status_code == 200, chosen.text
-            for _ in range(120):
+            for _ in poll_until_deadline():
                 status = (await client.get(f"/api/agents/chat/status/{cid}")).json()
                 if status.get("status") in {"complete", "error"}:
                     break

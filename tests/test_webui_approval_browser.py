@@ -7,6 +7,7 @@ import re
 import socket
 
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.main import _with_oauth_routes
@@ -61,7 +62,7 @@ async def test_original_react_approval_panel_survives_reload_and_rejects_without
     server_task = asyncio.create_task(server.serve())
     browser = None
     try:
-        for _ in range(100):
+        for _ in poll_until_deadline():
             if server.started:
                 break
             if server_task.done():

@@ -5,6 +5,7 @@ import asyncio
 import json
 
 import pytest
+from conftest import poll_until_deadline
 
 from local_shell_mcp.settings import get_settings
 from local_shell_mcp.sqlite_store import SQLiteDatabase
@@ -69,7 +70,7 @@ async def test_detached_child_denies_file_write_requiring_parent_approval(tmp_pa
     handle = json.loads(next(item["content"] for item in parent_result if item.get("role") == "tool"))
     host = SQLiteSubagentTaskHost(database, "local", generation.conversation_id,
                                   stream_tools=model, stream_text=model)
-    for _ in range(100):
+    for _ in poll_until_deadline():
         child_task = host._get(handle["background_task_id"])
         if child_task and child_task["status"] != "running":
             break

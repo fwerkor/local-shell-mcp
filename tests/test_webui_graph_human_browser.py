@@ -7,6 +7,7 @@ import re
 import socket
 
 import pytest
+from conftest import poll_until_deadline
 from starlette.applications import Starlette
 
 from local_shell_mcp.main import _with_oauth_routes
@@ -75,7 +76,7 @@ async def test_original_react_direct_graph_child_human_resume_after_reload(tmp_p
     task = asyncio.create_task(server.serve())
     browser = None
     try:
-        for _ in range(100):
+        for _ in poll_until_deadline():
             if server.started:
                 break
             if task.done():
