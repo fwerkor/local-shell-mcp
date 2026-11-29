@@ -474,12 +474,12 @@ async def _await_authorized(invocation, check_authorization):
     task = asyncio.create_task(invocation)
     try:
         while True:
-            done, _ = await asyncio.wait({task}, timeout=_AUTHORIZATION_RECHECK_SECONDS)
+            await asyncio.wait({task}, timeout=_AUTHORIZATION_RECHECK_SECONDS)
             try:
                 check_authorization()
             except KeyError as error:
                 raise PermissionError("Agent authorization is no longer available") from error
-            if task in done:
+            if task.done():
                 return task.result()
     except BaseException:
         if not task.done():

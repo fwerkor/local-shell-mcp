@@ -518,8 +518,8 @@ def _public_tool_timeout_s(tool_name: str, arguments: dict[str, Any]) -> float |
 async def _await_tool_watchdog(awaitable: Awaitable[Any], tool_name: str, timeout_s: float) -> Any:
     task = asyncio.create_task(awaitable)
     try:
-        done, _ = await asyncio.wait({task}, timeout=max(0.1, timeout_s))
-        if task in done:
+        await asyncio.wait({task}, timeout=max(0.1, timeout_s))
+        if task.done():
             return task.result()
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -2041,8 +2041,8 @@ async def _stream_remote_file_to_upload_ticket(
         )
         try:
             while not task.done():
-                done, _ = await asyncio.wait({task}, timeout=1.0)
-                if task in done:
+                await asyncio.wait({task}, timeout=1.0)
+                if task.done():
                     break
                 try:
                     status = get_upload_ticket_status(ticket["token"])
