@@ -1367,3 +1367,92 @@ def test_adaptive_minimum_profile_still_throttles_on_slow_links():
         pacer.sample(10_000, 0.02)
     assert pacer.level == len(stream_module.FRAME_PROFILES) - 1
     assert pacer.network_interval == pacer.profile.interval
+
+
+def test_frame_encoder_reuses_only_identical_source_and_profile(tmp_path, monkeypatch):
+    path = tmp_path / 'frame.png'
+    Image.new('RGB', (640, 480), 'green').save(path)
+    calls = []
+    compress = stream_module.compress_frame
+
+    def counted(source, profile):
+        calls.append(profile)
+        return compress(source, profile)
+
+    monkeypatch.setattr(stream_module, 'compress_frame', counted)
+    encoder = stream_module.FrameEncoder()
+    low, high = stream_module.FRAME_PROFILES[0], stream_module.FRAME_PROFILES[3]
+    first = encoder.encode(path, low)
+    assert encoder.encode(path, low) is first
+    assert len(calls) == 1
+    encoder.encode(path, high)
+    assert len(calls) == 2
+    Image.new('RGB', (640, 480), 'blue').save(path)
+    assert encoder.encode(path, high) != first
+    assert len(calls) == 3
+    another = stream_module.FrameEncoder()
+    another.encode(path, high)
+    assert len(calls) == 4
+
+
+def test_adaptive_pacer_handles_abrupt_bandwidth_drop_and_recovery():
+    pacer = stream_module.AdaptivePacer()
+    # The service time includes a fixed latency and image transfer time.
+    def transmit(bytes_per_second, latency):
+        size = pacer.profile.max_bytes
+        pacer.sample(size, latency + size / bytes_per_second)
+
+    for _ in range(20):
+        transmit(5_000_000, 0.005)
+    assert pacer.level == 4
+    for _ in range(4):
+        transmit(20_000, 0.15)
+    assert pacer.level == 0
+    for _ in range(10):
+        transmit(4_000, 0.15)
+    assert pacer.level == 0
+    assert pacer.network_interval > 3
+    for _ in range(40):
+        transmit(5_000_000, 0.005)
+    assert pacer.level == 4
+    assert pacer.network_interval == pacer.profile.interval
+
+
+@pytest.mark.asyncio
+async def test_adaptive_encoder_follows_bottleneck_feedback(monkeypatch):
+    manager = FakeManager(Path('/tmp'))
+    monkeypatch.setattr(gui, 'get_gui_manager', lambda: manager)
+    stream_module.configure_worker_stream('https://controller', {'Authorization': 'Bearer worker'})
+    profiles = []
+    encoders = []
+    posts = []
+
+    async def capture(_manager, _window, profile=None, encoder=None):
+        profiles.append(profile)
+        encoders.append(encoder)
+        return {
+            'window': {'bounds': {'x': 0, 'y': 0, 'width': 10, 'height': 10}},
+            'observation_id': f'obs-{len(profiles)}', 'observation_ttl_s': 20,
+            'capabilities': {'coordinate_input': True},
+        }, b'\xff\xd8\xff' + bytes([len(profiles)])
+
+    def post(_url, payload, _secret):
+        posts.append(payload)
+        level = 0 if len(posts) == 1 else 4
+        return {'actions': [], 'refresh': False, 'profile_level': level,
+                'interval_s': stream_module.FRAME_PROFILES[level].interval}
+
+    monkeypatch.setattr(stream_module, 'capture_frame', capture)
+    monkeypatch.setattr(stream_module, '_post_frame', post)
+    task = asyncio.create_task(stream_module._worker_stream_loop('stream', 'secret', 'win'))
+    try:
+        async with asyncio.timeout(6):
+            while len(profiles) < 3:
+                await asyncio.sleep(0.01)
+        assert profiles[:3] == [None, stream_module.FRAME_PROFILES[0], stream_module.FRAME_PROFILES[2]]
+        assert encoders[0] is None
+        assert isinstance(encoders[1], stream_module.FrameEncoder)
+        assert encoders[1] is encoders[2]
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

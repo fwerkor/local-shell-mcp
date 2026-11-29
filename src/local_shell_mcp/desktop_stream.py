@@ -107,7 +107,29 @@ def compress_frame(path: Path, profile: FrameProfile | None = None) -> bytes:
     raise ValueError("Desktop frame could not fit the transfer budget")
 
 
-async def capture_frame(manager: Any, window_id: str, profile: FrameProfile | None = None) -> tuple[dict[str, Any], bytes]:
+@dataclass
+class FrameEncoder:
+    """Cache one encoded frame per viewer, with no cross-session sharing."""
+
+    _key: tuple[bytes, FrameProfile] | None = None
+    _image: bytes = b""
+
+    def encode(self, path: Path, profile: FrameProfile) -> bytes:
+        with path.open("rb") as source:
+            digest = hashlib.file_digest(source, "blake2s").digest()
+        key = (digest, profile)
+        if key == self._key:
+            return self._image
+        image = compress_frame(path, profile)
+        self._key = key
+        self._image = image
+        return image
+
+
+async def capture_frame(
+    manager: Any, window_id: str, profile: FrameProfile | None = None,
+    encoder: FrameEncoder | None = None,
+) -> tuple[dict[str, Any], bytes]:
     data = await manager.frame(window_id)
     started = time.monotonic()
     path = Path(str(data["screenshot_path"])).expanduser()
@@ -118,7 +140,12 @@ async def capture_frame(manager: Any, window_id: str, profile: FrameProfile | No
         await manager.discard_frame_observation(window_id, data["observation_id"])
         raise ValueError("Desktop frame is not an internal GUI screenshot")
     try:
-        image = await asyncio.to_thread(compress_frame, path, profile) if profile else await asyncio.to_thread(compress_frame, path)
+        if profile is not None and encoder is not None:
+            image = await asyncio.to_thread(encoder.encode, path, profile)
+        elif profile is not None:
+            image = await asyncio.to_thread(compress_frame, path, profile)
+        else:
+            image = await asyncio.to_thread(compress_frame, path)
         data["observation_ttl_s"] = max(
             0.0, float(data["observation_ttl_s"]) - (time.monotonic() - started)
         )
@@ -291,6 +318,7 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
     pacer = AdaptivePacer()
     controller_level = len(FRAME_PROFILES) - 1
     controller_interval = 0.0
+    encoder = FrameEncoder()
 
     def feedback(result: dict[str, Any], size: int, elapsed: float) -> None:
         nonlocal adaptive, controller_level, controller_interval
@@ -341,7 +369,7 @@ async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> No
             if len(observations) >= (ADAPTIVE_OBSERVATIONS if adaptive else RETAINED_OBSERVATIONS):
                 await manager.discard_frame_observation(window_id, observations.pop(0))
             profile = FRAME_PROFILES[min(pacer.level, controller_level)] if adaptive else None
-            data, image = await capture_frame(manager, window_id, profile) if profile else await capture_frame(manager, window_id)
+            data, image = await capture_frame(manager, window_id, profile, encoder) if profile else await capture_frame(manager, window_id)
             observation = data["observation_id"]
             changed = force_frame or hashlib.blake2s(image).digest() != previous_image
             payload: dict[str, Any] = {"frame": frame_metadata(data)}

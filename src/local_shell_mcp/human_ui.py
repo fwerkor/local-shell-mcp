@@ -3442,13 +3442,14 @@ async def ui_desktop_websocket(websocket: WebSocket) -> None:
         return
 
     from .desktop_stream import (
-        FRAME_INTERVAL_S,
-        FRAME_ACK_TIMEOUT_S,
         ADAPTIVE_OBSERVATIONS,
+        FRAME_ACK_TIMEOUT_S,
+        FRAME_INTERVAL_S,
         RETAINED_OBSERVATIONS,
         STREAM_IDLE_S,
         STREAMS,
         DesktopStream,
+        FrameEncoder,
         capture_frame,
         frame_metadata,
     )
@@ -3505,9 +3506,9 @@ async def ui_desktop_websocket(websocket: WebSocket) -> None:
                 # Do not queue another image behind an undecoded browser frame.
                 await asyncio.wait_for(frame_ack.wait(), timeout=FRAME_ACK_TIMEOUT_S)
                 stream.pacer.sample(len(image), time.monotonic() - started)
-            except TimeoutError:
+            except TimeoutError as exc:
                 stream.pacer.congested()
-                raise RuntimeError("Desktop frame acknowledgement timed out")
+                raise RuntimeError("Desktop frame acknowledgement timed out") from exc
             finally:
                 pending_frame = None
 
@@ -3560,6 +3561,7 @@ async def ui_desktop_websocket(websocket: WebSocket) -> None:
             stream.refresh_event = refresh_event
             recent: list[str] = []
             last_digest: bytes | None = None
+            encoder = FrameEncoder()
             try:
                 while True:
                     if focus_sensitive:
@@ -3572,7 +3574,7 @@ async def ui_desktop_websocket(websocket: WebSocket) -> None:
                     started = time.monotonic()
                     if len(recent) >= (ADAPTIVE_OBSERVATIONS if stream.adaptive else RETAINED_OBSERVATIONS):
                         await manager.discard_frame_observation(window_id, recent.pop(0))
-                    data, image = await capture_frame(manager, window_id, stream.pacer.profile) if stream.adaptive else await capture_frame(manager, window_id)
+                    data, image = await capture_frame(manager, window_id, stream.pacer.profile, encoder) if stream.adaptive else await capture_frame(manager, window_id)
                     observation_id = data["observation_id"]
                     recent.append(observation_id)
                     digest = hashlib.blake2s(image).digest()
