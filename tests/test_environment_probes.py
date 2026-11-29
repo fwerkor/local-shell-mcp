@@ -1,0 +1,112 @@
+"""Exercise environment diagnostics through real local and worker shells."""
+
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from local_shell_mcp.remote import execute_worker_tool
+from local_shell_mcp.settings import get_settings
+from local_shell_mcp.tools import build_mcp
+
+
+def _shell_path(shell: str, git: str) -> str:
+    if shell in {"powershell", "cmd"} and os.name != "nt":
+        pytest.skip("Windows shell")
+    if shell == "bash" and os.name == "nt":
+        # Prefer Git for Windows rather than the Windows Subsystem for Linux shim.
+        for parent in Path(git).parents:
+            candidate = parent / "bin" / "bash.exe"
+            if candidate.is_file():
+                return str(candidate)
+        pytest.skip("Git Bash is not installed")
+    executable = shell + ".exe" if os.name == "nt" else shell
+    path = shutil.which(executable)
+    if path is None:
+        pytest.skip(f"{executable} is not installed")
+    return path
+
+
+@pytest.mark.parametrize("entrypoint", ["controller", "worker"])
+@pytest.mark.parametrize("shell", ["powershell", "cmd", "bash", "pwsh"])
+@pytest.mark.parametrize("with_spaces", [False, True], ids=["installed-paths", "spaced-paths"])
+async def test_environment_probe_outputs(tmp_path, monkeypatch, shell, entrypoint, with_spaces):
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("Git is not installed")
+    shell_path = _shell_path(shell, git)
+    workspace = tmp_path / "workspace with spaces"
+    workspace.mkdir()
+    monkeypatch.delenv("LOCAL_SHELL_MCP_CONFIG", raising=False)
+    if os.name == "nt" and not os.environ.get("PATHEXT"):
+        # Some test launchers omit the standard Windows executable extensions.
+        # Restore them to isolate probe syntax from the parent environment.
+        monkeypatch.setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(workspace))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND", "file")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_AUTH_MODE", "none")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_SHELL_EXECUTABLE", shell_path)
+    python = sys.executable
+    if with_spaces:
+        # Use real executable paths via a directory with spaces, without copying binaries.
+        try:
+            python = str(workspace / os.path.relpath(python, workspace))
+            git = str(workspace / os.path.relpath(git, workspace))
+        except ValueError:
+            pytest.skip("Executable is on another Windows drive")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_PYTHON_BIN", python)
+    monkeypatch.setenv("LOCAL_SHELL_MCP_GIT_BIN", git)
+    get_settings.cache_clear()
+    try:
+        if entrypoint == "controller":
+            _, result = await build_mcp().call_tool("environment_get", {"verbose": True})
+            assert result["ok"], result
+            data = result["data"]
+        else:
+            data = await execute_worker_tool("environment_info", {})
+        probe = data["probe"]
+        assert probe["exit_code"] == 0, (probe["stdout"], probe["stderr"])
+        assert not probe["stderr"].strip(), probe["stderr"]
+        assert not probe["timed_out"], probe
+        raw_lines = [line for line in probe["stdout"].splitlines() if line.strip()]
+        assert len(raw_lines) == 8, raw_lines
+        assert raw_lines[1:6:2] == ["---"] * 3, probe
+        lines = [line.strip() for line in raw_lines]
+        os_info, identity, cwd, python_version, git_version = (*lines[:6:2], *lines[6:])
+        if shell == "cmd":
+            # Git for Windows may supply whoami on PATH (username only),
+            # whereas native Windows whoami returns domain\\username.
+            expected_identity = subprocess.check_output(
+                f'"{shell_path}" /S /C "whoami"', executable=shell_path,
+                cwd=workspace, timeout=10,
+            ).decode(errors="replace").strip()
+            assert "windows" in os_info.lower(), probe
+            assert identity.casefold() == expected_identity.casefold(), probe
+        elif shell in {"powershell", "pwsh"}:
+            expected_identity = subprocess.check_output(
+                [shell_path, "-NoProfile", "-NonInteractive", "-Command", "[Environment]::UserName"],
+                cwd=workspace, timeout=10,
+            ).decode(errors="replace").strip()
+            assert os_info and identity == expected_identity, probe
+            if os.name == "nt":
+                assert "windows" in os_info.lower(), probe
+        else:
+            assert "uid=" in identity and os_info, probe
+        expected_cwd = str(workspace.resolve()).replace("\\", "/")
+        if os.name == "nt" and shell == "bash":
+            expected_cwd = subprocess.check_output(
+                [shell_path, "-lc", "pwd"], cwd=workspace, text=True,
+            ).strip()
+        if os.name == "nt":
+            assert cwd.replace("\\", "/").casefold() == expected_cwd.casefold(), probe
+        else:
+            assert cwd == expected_cwd, probe
+        assert python_version == f"Python {platform.python_version()}", probe
+        assert git_version.startswith("git version "), probe
+    finally:
+        get_settings.cache_clear()
