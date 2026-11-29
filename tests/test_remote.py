@@ -381,41 +381,49 @@ async def test_shutdown_interrupt_wakes_waiting_remote_poll(tmp_path, monkeypatc
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("interrupt", ["cancel", "shutdown"])
-async def test_interrupted_poll_returns_dequeued_job_to_worker_queue(interrupt):
-    dequeued = asyncio.Event()
-
-    class ObservedQueue(asyncio.Queue):
-        async def get(self):
-            item = await super().get()
-            dequeued.set()
-            return item
-
-    queue = ObservedQueue()
+async def test_interrupted_poll_returns_dequeued_job_to_worker_queue(interrupt, monkeypatch):
+    queue = asyncio.Queue()
     job = {"id": "job-in-flight", "tool": "list_files", "args": {}}
     queue.put_nowait(job)
     remote._prepare_remote_polls_for_server_start()
-    poll = asyncio.create_task(remote._wait_for_remote_poll_item(queue, 30))
-    try:
-        await asyncio.wait_for(dequeued.wait(), timeout=15)
-        assert queue.empty()
-        assert not poll.done()
-        if interrupt == "cancel":
-            poll.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await poll
-        else:
-            remote._interrupt_remote_polls_for_shutdown()
-            with pytest.raises(remote.RemoteControllerShuttingDown):
-                await poll
-        assert not remote._REMOTE_POLL_SHUTDOWN_WAITERS
-        remote._prepare_remote_polls_for_server_start()
-        assert await remote._wait_for_remote_poll_item(queue, 1) == job
-        assert queue.empty()
-    finally:
-        remote._prepare_remote_polls_for_server_start()
-        if not poll.done():
-            poll.cancel()
-            await asyncio.gather(poll, return_exceptions=True)
+    wait_returned, resume = asyncio.Event(), asyncio.Event()
+    real_wait = asyncio.wait
+
+    async def gated_wait(*args, **kwargs):
+        # Freeze the poll after its get task has completed but before it can
+        # consume the wait result. An event from Queue.get alone does not
+        # guarantee this ordering on all asyncio implementations.
+        result = await real_wait(*args, **kwargs)
+        wait_returned.set()
+        await resume.wait()
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(asyncio, "wait", gated_wait)
+        poll = asyncio.create_task(remote._wait_for_remote_poll_item(queue, 30))
+        try:
+            await asyncio.wait_for(wait_returned.wait(), timeout=30)
+            assert queue.empty()
+            assert not poll.done()
+            if interrupt == "cancel":
+                poll.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await poll
+            else:
+                remote._interrupt_remote_polls_for_shutdown()
+                resume.set()
+                with pytest.raises(remote.RemoteControllerShuttingDown):
+                    await poll
+            assert not remote._REMOTE_POLL_SHUTDOWN_WAITERS
+        finally:
+            remote._prepare_remote_polls_for_server_start()
+            if not poll.done():
+                poll.cancel()
+                await asyncio.gather(poll, return_exceptions=True)
+
+    assert queue.qsize() == 1
+    assert await remote._wait_for_remote_poll_item(queue, 30) == job
+    assert queue.empty()
 
 
 @pytest.mark.asyncio
