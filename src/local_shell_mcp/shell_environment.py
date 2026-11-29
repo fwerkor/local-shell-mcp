@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ntpath
 import os
 import sys
 from pathlib import Path
@@ -68,6 +69,15 @@ def filtered_subprocess_env(
         for key, value in os.environ.items()
         if key not in blocked and not key.startswith(prefixes)
     }
+    # Some Windows virtualenv launchers (including uv-managed CPython) set
+    # PYTHONHOME to the controller's base runtime. Another Python executable
+    # would then load that runtime's stdlib instead of its own.
+    if sys.platform == "win32" and sys.prefix != sys.base_prefix:
+        home = env.get("PYTHONHOME")
+        if home and ntpath.normcase(ntpath.normpath(home)) == ntpath.normcase(
+            ntpath.normpath(sys.base_prefix)
+        ):
+            env.pop("PYTHONHOME", None)
     if is_frozen_app():
         for name in FROZEN_LOADER_ENV_VARS:
             _restore_or_remove_loader_var(env, name)

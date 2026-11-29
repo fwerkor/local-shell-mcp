@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c1cfa361dfdb7f4978bfa08063ae9f64997a8f4b79f719a3b2f88755c10e5681 -->
+<!-- i18n-source-sha256: 561219e9d213e49e424150e437bc51b3d0a4a222ca95cc10a5504f77c2842242 -->
 # Configuração
 
 O repository fornece um único arquivo inicial copiável: [`.env.example`](https://github.com/fwerkor/local-shell-mcp/blob/main/.env.example). Docker Compose lê automaticamente o `.env` resultante, e outros runtimes podem usar as mesmas variáveis de ambiente `LOCAL_SHELL_MCP_`. YAML continua sendo input avançado opcional para deployments binary ou source; crie um arquivo explicitamente e selecione com `LOCAL_SHELL_MCP_CONFIG` ou `--config`. Variáveis de ambiente sobrescrevem valores YAML, então evite definir o mesmo setting em ambos, salvo quando o override for intencional. YAML keys usam os field names abaixo.
@@ -136,6 +136,8 @@ Para testes somente localhost, `auth_bypass_localhost` é habilitado por default
 | `rg_bin` | `LOCAL_SHELL_MCP_RG_BIN` | `'rg'` |  |
 | `git_bin` | `LOCAL_SHELL_MCP_GIT_BIN` | `'git'` |  |
 | `python_bin` | `LOCAL_SHELL_MCP_PYTHON_BIN` | `'python3'` |  |
+
+No Windows, um Controller executado em um ambiente virtual Python não repassa aos subprocessos gerenciados um `PYTHONHOME` herdado que corresponda ao seu interpretador base. Os demais valores continuam sujeitos aos filtros de ambiente configurados.
 
 ### Autenticação e OAuth
 

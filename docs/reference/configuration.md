@@ -136,6 +136,9 @@ For local-only testing, `auth_bypass_localhost` is enabled by default. Do not ex
 | `git_bin` | `LOCAL_SHELL_MCP_GIT_BIN` | `'git'` |  |
 | `python_bin` | `LOCAL_SHELL_MCP_PYTHON_BIN` | `'python3'` |  |
 
+On Windows, a Controller running inside a Python virtual environment does not pass an inherited
+`PYTHONHOME` matching its base interpreter into managed subprocesses. Other values still follow the configured environment filters.
+
 ### Authentication and OAuth
 
 | YAML key | Environment variable | Default | Notes |
