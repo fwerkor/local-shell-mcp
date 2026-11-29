@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c1cfa361dfdb7f4978bfa08063ae9f64997a8f4b79f719a3b2f88755c10e5681 -->
+<!-- i18n-source-sha256: 561219e9d213e49e424150e437bc51b3d0a4a222ca95cc10a5504f77c2842242 -->
 # Yapılandırma
 
 Repository tek bir kopyalanabilir başlangıç dosyası sağlar: [`.env.example`](https://github.com/fwerkor/local-shell-mcp/blob/main/.env.example). Docker Compose oluşan `.env` dosyasını otomatik okur; diğer runtimes da aynı `LOCAL_SHELL_MCP_` environment variables değerlerini kullanabilir. YAML binary/source deployments için optional advanced input olarak kalır; dosyayı explicit oluşturup `LOCAL_SHELL_MCP_CONFIG` veya `--config` ile seçin. Environment variables YAML values değerlerini override eder; override bilinçli değilse aynı setting’i iki yerde tanımlamayın. YAML keys aşağıdaki field names değerlerini kullanır.
@@ -136,6 +136,8 @@ Local-only testing için `auth_bypass_localhost` default etkin. Public network �
 | `rg_bin` | `LOCAL_SHELL_MCP_RG_BIN` | `'rg'` |  |
 | `git_bin` | `LOCAL_SHELL_MCP_GIT_BIN` | `'git'` |  |
 | `python_bin` | `LOCAL_SHELL_MCP_PYTHON_BIN` | `'python3'` |  |
+
+Windows'ta Python sanal ortamında çalışan Controller, kendi temel yorumlayıcısıyla eşleşen, miras alınmış `PYTHONHOME` değerini yönetilen alt süreçlere aktarmaz. Diğer değerler yapılandırılmış ortam filtrelerine tabi olmaya devam eder.
 
 ### Authentication ve OAuth
 

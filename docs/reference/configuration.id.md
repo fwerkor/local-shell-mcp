@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c1cfa361dfdb7f4978bfa08063ae9f64997a8f4b79f719a3b2f88755c10e5681 -->
+<!-- i18n-source-sha256: 561219e9d213e49e424150e437bc51b3d0a4a222ca95cc10a5504f77c2842242 -->
 # Konfigurasi
 
 Repository menyediakan satu starter file yang dapat disalin: [`.env.example`](https://github.com/fwerkor/local-shell-mcp/blob/main/.env.example). Docker Compose membaca `.env` hasilnya secara otomatis, dan runtime lain dapat memakai environment variables `LOCAL_SHELL_MCP_` yang sama. YAML tetap menjadi optional advanced input untuk deployment binary atau source; buat file secara eksplisit dan pilih dengan `LOCAL_SHELL_MCP_CONFIG` atau `--config`. Environment variables override YAML values, jadi hindari mendefinisikan setting yang sama di keduanya kecuali override memang disengaja. YAML keys menggunakan field names di bawah.
@@ -136,6 +136,8 @@ Untuk local-only testing, `auth_bypass_localhost` aktif secara default. Jangan e
 | `rg_bin` | `LOCAL_SHELL_MCP_RG_BIN` | `'rg'` |  |
 | `git_bin` | `LOCAL_SHELL_MCP_GIT_BIN` | `'git'` |  |
 | `python_bin` | `LOCAL_SHELL_MCP_PYTHON_BIN` | `'python3'` |  |
+
+Di Windows, Controller yang berjalan di dalam lingkungan virtual Python tidak meneruskan `PYTHONHOME` yang diwarisi ke subproses terkelola jika nilainya cocok dengan interpreter dasarnya. Nilai lain tetap mengikuti filter lingkungan yang dikonfigurasi.
 
 ### Authentication dan OAuth
 
