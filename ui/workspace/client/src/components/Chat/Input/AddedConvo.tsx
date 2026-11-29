@@ -1,3 +1,4 @@
+import { resolveModelDisplayLabel } from '~/utils/modelSender';
 import { useMemo } from 'react';
 import { isAgentsEndpoint } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
@@ -18,7 +19,7 @@ export default function AddedConvo({
   const { data: endpointsConfig } = useGetEndpointsQuery();
   const localize = useLocalize();
   const title = useMemo(() => {
-    // Priority: agent name > modelDisplayLabel > modelLabel > model
+    // Priority: agent name > modelLabel > modelDisplayLabel > model
     if (isAgentsEndpoint(addedConvo?.endpoint)) {
       const agent = addedConvo?.agent_id ? agentsMap?.[addedConvo.agent_id] : undefined;
       /** Never fall into the model-label chain for agents — it would reveal the
@@ -28,7 +29,10 @@ export default function AddedConvo({
 
     const endpointConfig = endpointsConfig?.[addedConvo?.endpoint ?? ''];
     const displayLabel =
-      endpointConfig?.modelDisplayLabel || addedConvo?.modelLabel || addedConvo?.model || 'AI';
+      addedConvo?.modelLabel ||
+      resolveModelDisplayLabel(endpointConfig?.modelDisplayLabel, addedConvo?.model) ||
+      addedConvo?.model ||
+      'AI';
 
     return `+ ${displayLabel}`;
   }, [addedConvo, agentsMap, endpointsConfig, localize]);

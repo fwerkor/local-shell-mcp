@@ -1,3 +1,4 @@
+import { getMessageSenderLabel } from '~/utils/modelSender';
 import { memo, useMemo } from 'react';
 import { useRecoilValue } from 'recoil';
 import type { TMessage } from 'librechat-data-provider';
@@ -89,15 +90,8 @@ function SearchMessage({ message }: Pick<TMessageProps, 'message'>) {
         ? (user?.name ?? '') || (user?.username ?? '')
         : localize('com_user_message');
     }
-    return message?.sender ?? '';
-  }, [
-    message?.isCreatedByUser,
-    message?.sender,
-    UsernameDisplay,
-    user?.name,
-    user?.username,
-    localize,
-  ]);
+    return getMessageSenderLabel(message) ?? '';
+  }, [message, UsernameDisplay, user?.name, user?.username, localize]);
 
   const authorHeader = useMemo(
     () =>

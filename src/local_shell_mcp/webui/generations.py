@@ -220,6 +220,8 @@ class GenerationStore:
             "memoryScope": "agent" if (agent or {}).get("memory_scope") == "agent" else "shared",
             "provider": selected_provider(payload, agent),
             "model": str((agent or {}).get("model") or payload.get("model") or ""),
+            **({"modelLabel": payload["modelLabel"]} if isinstance(payload.get("modelLabel"), str)
+               and payload["modelLabel"].strip() and not agent else {}),
             # Scheduled chats can pause for an explicit Ask User or tool approval
             # just like normal chats. External triggers and child deliveries cannot.
             "askUserEnabled": (
@@ -1128,7 +1130,7 @@ class GenerationStore:
             },
             "responseMessageId": generation.response_message_id,
             "conversationId": generation.conversation_id,
-            "sender": "Assistant",
+            "sender": "Assistant" if generation.agent_id else (state.get("modelLabel") or state.get("model") or "Assistant"),
             "model": state.get("model") or "",
             **({"pendingAction": self.client_pending_action(pending)} if pending else {}),
             **({"pendingOAuthPrompts": oauth_prompts} if oauth_prompts else {}),
@@ -1948,7 +1950,8 @@ class GenerationStore:
             verified = response_attachments(db, owner, [generation.response_message_id])[
                 generation.response_message_id]
             attachments = visible_response_attachments(verified, attachments)
-            response_metadata = {"sender": "Assistant", "isCreatedByUser": False,
+            response_metadata = {"sender": "Assistant" if generation.agent_id else (run_state.get("modelLabel") or run_state.get("model") or "Assistant"),
+                                 "isCreatedByUser": False,
                                  "unfinished": status != "complete",
                                  "model": run_state.get("model", ""),
                                  "endpoint": run_state.get("provider", ""),

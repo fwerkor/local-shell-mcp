@@ -14,6 +14,7 @@ import { useAuthContext } from '~/hooks/AuthContext';
 import { useGetAddedConvo } from '~/hooks/Chat';
 import { useLocalize } from '~/hooks';
 import store from '~/store';
+import { getMessageSenderLabel } from '~/utils/modelSender';
 
 export type TMessageActions = Pick<
   TMessageProps,
@@ -124,9 +125,9 @@ export default function useMessageActions(props: TMessageActions) {
     } else if (assistant) {
       return assistant.name ?? 'Assistant';
     } else {
-      return message?.sender;
+      return getMessageSenderLabel(message, conversation?.endpoint);
     }
-  }, [message, agent, assistant, UsernameDisplay, user, localize]);
+  }, [message, agent, assistant, UsernameDisplay, user, localize, conversation?.endpoint]);
 
   return {
     ask,

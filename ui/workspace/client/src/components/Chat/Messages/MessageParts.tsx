@@ -1,3 +1,4 @@
+import { getMessageSenderLabel } from '~/utils/modelSender';
 import React, { useMemo } from 'react';
 import { useAtomValue } from 'jotai';
 import { useRecoilValue } from 'recoil';
@@ -69,10 +70,12 @@ function MessageParts(props: TMessageProps) {
       result = assistant.name ?? localize('com_ui_assistant');
     } else if (agent) {
       result = agent.name ?? localize('com_ui_agent');
+    } else {
+      result = getMessageSenderLabel(message, conversation?.endpoint) ?? '';
     }
 
     return result;
-  }, [assistant, agent, isCreatedByUser, localize]);
+  }, [assistant, agent, isCreatedByUser, localize, message, conversation?.endpoint]);
 
   const iconData: TMessageIcon = useMemo(
     () => ({

@@ -3,6 +3,7 @@ import { getResponseSender, getEphemeralSender, isAgentsEndpoint } from 'librech
 import type { TEndpointOption, TEndpointsConfig } from 'librechat-data-provider';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import { getModelSpec } from '~/utils';
+import { resolveModelDisplayLabel } from '~/utils/modelSender';
 
 /**
  * Mirrors the server's sender resolution (`modelLabel` → spec label → endpoint
@@ -26,7 +27,7 @@ export default function useGetSender() {
       const sender = getEphemeralSender({
         modelLabel: endpointOption.modelLabel,
         specLabel: modelSpec?.label,
-        modelDisplayLabel,
+        modelDisplayLabel: resolveModelDisplayLabel(modelDisplayLabel, endpointOption.model),
       });
       return sender || getResponseSender({ ...endpointOption, modelDisplayLabel });
     },
