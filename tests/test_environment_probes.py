@@ -6,11 +6,15 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
+from local_shell_mcp import remote, tools
+from local_shell_mcp.models import CommandResult
 from local_shell_mcp.remote import execute_worker_tool
 from local_shell_mcp.settings import get_settings
+from local_shell_mcp.shell_ops import ENVIRONMENT_PROBE_TIMEOUT_S
 from local_shell_mcp.tools import build_mcp
 
 
@@ -83,14 +87,14 @@ async def test_environment_probe_outputs(tmp_path, monkeypatch, shell, entrypoin
             # whereas native Windows whoami returns domain\\username.
             expected_identity = subprocess.check_output(
                 f'"{shell_path}" /S /C "whoami"', executable=shell_path,
-                cwd=workspace, timeout=10,
+                cwd=workspace, timeout=ENVIRONMENT_PROBE_TIMEOUT_S,
             ).decode(errors="replace").strip()
             assert "windows" in os_info.lower(), probe
             assert identity.casefold() == expected_identity.casefold(), probe
         elif shell in {"powershell", "pwsh"}:
             expected_identity = subprocess.check_output(
                 [shell_path, "-NoProfile", "-NonInteractive", "-Command", "[Environment]::UserName"],
-                cwd=workspace, timeout=10,
+                cwd=workspace, timeout=ENVIRONMENT_PROBE_TIMEOUT_S,
             ).decode(errors="replace").strip()
             assert os_info and identity == expected_identity, probe
             if os.name == "nt":
@@ -100,7 +104,7 @@ async def test_environment_probe_outputs(tmp_path, monkeypatch, shell, entrypoin
         expected_cwd = str(workspace.resolve()).replace("\\", "/")
         if os.name == "nt" and shell == "bash":
             expected_cwd = subprocess.check_output(
-                [shell_path, "-lc", "pwd"], cwd=workspace, text=True,
+                [shell_path, "-lc", "pwd"], cwd=workspace, text=True, timeout=ENVIRONMENT_PROBE_TIMEOUT_S,
             ).strip()
         if os.name == "nt":
             assert cwd.replace("\\", "/").casefold() == expected_cwd.casefold(), probe
@@ -168,3 +172,24 @@ async def test_environment_probe_retains_partial_output_and_reports_failure(
             assert probe["stderr"].strip(), probe
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("entrypoint", ["controller", "worker"])
+async def test_environment_probe_uses_bounded_cold_start_budget(
+    isolated_controller_settings, monkeypatch, entrypoint
+):
+    probe = CommandResult(
+        ok=True, exit_code=0, duration_ms=11000, cwd=".", command="probe", stdout="ready"
+    )
+    run = AsyncMock(return_value=probe)
+    if entrypoint == "controller":
+        monkeypatch.setattr(tools, "run_shell", run)
+        _, result = await build_mcp().call_tool("environment_get", {"verbose": True})
+        assert result["ok"], result
+        data = result["data"]
+    else:
+        monkeypatch.setattr(remote, "run_shell", run)
+        data = await execute_worker_tool("environment_info", {})
+    assert data["probe"]["ok"]
+    run.assert_awaited_once()
+    assert run.await_args.kwargs["timeout_s"] == ENVIRONMENT_PROBE_TIMEOUT_S == 30
