@@ -2545,6 +2545,7 @@
   "com_ui_tool_name_image_edit": "이미지 편집",
   "com_ui_tool_name_read_file": "파일 읽기",
   "com_ui_tool_name_image_gen": "이미지 생성",
+  "com_ui_tool_name_find_memory": "기억 불러오기",
   "com_ui_tool_name_set_memory": "메모리 절약",
   "com_ui_tool_name_sleep": "대기",
   "com_ui_tool_name_web_search": "웹 검색",

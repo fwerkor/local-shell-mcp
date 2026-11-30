@@ -91,6 +91,19 @@ describe('WebUI locales', () => {
     },
   );
 
+  it.each([
+    ['en', 'Recall'],
+    ['zh-Hans', '回忆'],
+    ['zh-Hant', '回憶'],
+  ])('distinguishes memory recall from search in %s', async (locale, recall) => {
+    await changeLanguageSafely(locale);
+    expect(i18n.t('com_ui_tool_name_find_memory')).toBe(recall);
+    expect(i18n.t('com_ui_tool_name_find_memory')).not.toBe(i18n.t('com_ui_search'));
+    expect(i18n.t('com_ui_tool_name_find_memory')).not.toBe(
+      i18n.t('com_ui_tool_name_web_search'),
+    );
+  });
+
   it('sets RTL direction when loading Arabic', async () => {
     await changeLanguageSafely('ar');
     expect(document.documentElement.dir).toBe('rtl');
