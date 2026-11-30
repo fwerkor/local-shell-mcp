@@ -21,15 +21,12 @@ def current_run(tmp_path):
     return db, store, job
 
 
-def test_generation_event_rejection_and_retention(current_run, monkeypatch):
+def test_generation_event_validation(current_run):
     _, store, job = current_run
     with pytest.raises(ValueError, match="256 KiB"):
         store.append("alice", job.run_id, {"data": "A" * (257 * 1024)})
     with pytest.raises(KeyError):
         store.append("bob", job.run_id, {"event": "unauthorized"})
-    monkeypatch.setattr(generations, "_EVENT_LIMIT", 1)
-    with pytest.raises(ValueError, match="retention limit"):
-        store.append("alice", job.run_id, {"event": "overflow"})
     assert store.events("bob", job.run_id) == []
     with pytest.raises(KeyError, match="Conversation not found"):
         store.history("bob", job.conversation_id)
@@ -39,6 +36,42 @@ def test_generation_event_rejection_and_retention(current_run, monkeypatch):
     with pytest.raises(KeyError, match="not active"):
         store.append("alice", job.run_id, {"event": "after_abort"})
     assert not store.pause_for_question("alice", job.run_id, {}, [], "")
+
+
+def test_long_generation_can_continue_and_finish_past_old_event_limit(current_run):
+    db, store, job = current_run
+    run_id = job.run_id
+    thought = {"event": "on_reasoning_delta", "data": {
+        "id": "thought-step", "delta": {"content": {"type": "think", "think": "x"}}}}
+    # Seed a long stream in one transaction to avoid 30,000 fsyncs in CI.
+    # Exercise each production writer at and beyond the former limit.
+    with db.connect() as conn:
+        conn.executemany("INSERT INTO generation_events(run_id,data) VALUES(?,?)",
+                         ((run_id, json.dumps(thought)) for _ in range(29998)))
+    last_before_limit = store.append("alice", run_id, thought)
+    with db.connect() as conn:
+        assert conn.execute("SELECT count(*) FROM generation_events WHERE run_id=?",
+                            (run_id,)).fetchone()[0] == 30000
+    next_thought = store.append("alice", run_id, thought)
+    usage = {"usedTokens": 100, "maxTokens": 1000}
+    usage_seq = store.record_context_usage("alice", run_id, usage)
+    completion = {"event": "on_run_step_completed", "data": {"result": {
+        "id": "tool-step", "tool_call": {"id": "call-1", "name": "example", "output": "done"}}}}
+    tool_seq = store.append_tool_completion("alice", run_id, completion, "call-1", [])
+    assert store.append_tool_completion("alice", run_id, completion, "call-1", []) == tool_seq
+    answer = {"event": "on_message_delta", "data": {"id": "answer-step", "delta": {
+        "content": {"type": "text", "text": "Done", "phase": "final_answer"}}}}
+    answer_seq = store.append("alice", run_id, answer)
+    assert store.events("alice", run_id, last_before_limit) == [
+        (next_thought, thought), (usage_seq, {"event": "on_context_usage", "data": usage}),
+        (tool_seq, completion), (answer_seq, answer)]
+    snapshot, watermark = store.resume_snapshot("alice", run_id)
+    assert watermark == answer_seq
+    assert snapshot["aggregatedContent"][0] == {"type": "think", "think": "x" * 30000}
+    assert store.finish("alice", run_id, status="complete", text="Done")
+    terminal = store.events("alice", run_id, answer_seq)
+    assert len(terminal) == 1 and terminal[0][1]["final"] is True
+    assert store.latest("alice", job.conversation_id).status == "complete"
 
 
 def test_invalid_ask_user_pause_and_recovery(current_run):

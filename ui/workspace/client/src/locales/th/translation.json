@@ -2545,6 +2545,7 @@
   "com_ui_tool_name_image_edit": "แก้ไขรูปภาพ",
   "com_ui_tool_name_read_file": "อ่านไฟล์",
   "com_ui_tool_name_image_gen": "การสร้างภาพ",
+  "com_ui_tool_name_find_memory": "เรียกคืนความทรงจำ",
   "com_ui_tool_name_set_memory": "บันทึกหน่วยความจำ",
   "com_ui_tool_name_sleep": "รอ",
   "com_ui_tool_name_web_search": "ค้นหาเว็บ",
