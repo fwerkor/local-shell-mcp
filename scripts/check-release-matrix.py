@@ -53,6 +53,19 @@ def main() -> int:
         return 1
 
     validate_job = jobs.get("validate-release", {})
+    dispatch_inputs = workflow.get("on", workflow.get(True, {}))["workflow_dispatch"]["inputs"]
+    if set(dispatch_inputs) != {"prerelease", "release_notes"} or "github.event.inputs.tag" in release_text:
+        print("Release dispatch must derive its tag from the checked-out project version.")
+        return 1
+    if workflow.get("concurrency", {}).get("group") != "release" or workflow["concurrency"].get("cancel-in-progress") is not False:
+        print("Release runs must be globally serialized without cancellation.")
+        return 1
+    if validate_job.get("outputs", {}).get("tag") != "${{ steps.version.outputs.tag }}":
+        print("The release tag must be an output of release validation.")
+        return 1
+    if "scripts/check-release-version.py" not in step_script(validate_job, "Resolve and validate unpublished release version"):
+        print("Release validation must reject duplicates before building artifacts.")
+        return 1
     release_source_script = step_script(validate_job, "Validate release source")
     if "refs/heads/${DEFAULT_BRANCH}" not in release_source_script:
         print("Release workflow must reject dispatches outside the default branch.")

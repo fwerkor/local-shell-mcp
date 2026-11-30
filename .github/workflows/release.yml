@@ -3,10 +3,6 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag, for example v0.2.0"
-        required: true
-        type: string
       prerelease:
         description: "Mark the GitHub release as a prerelease"
         required: true
@@ -23,7 +19,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: release-${{ github.event.inputs.tag }}
+  group: release
   cancel-in-progress: false
   queue: max
 
@@ -41,6 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
       dockerhub_tags: ${{ steps.docker-tags.outputs.dockerhub_tags }}
       ghcr_tags: ${{ steps.docker-tags.outputs.ghcr_tags }}
     steps:
@@ -64,48 +61,16 @@ jobs:
             exit 1
           fi
 
-      - name: Validate tag and read project version
+      - name: Resolve and validate unpublished release version
         id: version
         env:
-          RELEASE_TAG: ${{ github.event.inputs.tag }}
-        run: |
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import os
-          import re
-          import tomllib
-
-          tag = os.environ["RELEASE_TAG"]
-          if not re.fullmatch(r"v?[0-9]+[.][0-9]+[.][0-9]+([-+][0-9A-Za-z.-]+)?", tag):
-              raise SystemExit(f"Release tag must look like v0.2.0 or 0.2.0, got {tag!r}")
-
-          with open("pyproject.toml", "rb") as f:
-              version = tomllib.load(f)["project"]["version"]
-
-          init_namespace = {}
-          with open("src/local_shell_mcp/__init__.py", encoding="utf-8") as f:
-              exec(f.read(), init_namespace)
-          package_version = init_namespace["__version__"]
-
-          if package_version != version:
-              raise SystemExit(
-                  f"src/local_shell_mcp/__init__.py declares {package_version!r}, "
-                  f"but pyproject.toml declares {version!r}"
-              )
-
-          release_version = tag[1:] if tag.startswith("v") else tag
-          if release_version != version:
-              raise SystemExit(
-                  f"Release tag {tag!r} resolves to version {release_version!r}, "
-                  f"but pyproject.toml declares {version!r}"
-              )
-
-          print(f"version={version}")
-          PY
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/check-release-version.py
 
       - name: Prepare Docker release tags
         id: docker-tags
         env:
-          RELEASE_TAG: ${{ github.event.inputs.tag }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
           PRERELEASE: ${{ github.event.inputs.prerelease }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
@@ -394,7 +359,7 @@ jobs:
       - name: Sync extension version from release tag
         working-directory: vscode-extension
         env:
-          RELEASE_TAG: ${{ github.event.inputs.tag }}
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
         run: |
           VERSION="${RELEASE_TAG#v}"
           npm version "${VERSION}" --no-git-tag-version --allow-same-version
@@ -636,7 +601,7 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          tag_name: ${{ github.event.inputs.tag }}
+          tag_name: ${{ needs.validate-release.outputs.tag }}
           target_commitish: ${{ github.sha }}
           prerelease: ${{ github.event.inputs.prerelease }}
           generate_release_notes: ${{ inputs.release_notes == '' }}
@@ -718,7 +683,7 @@ jobs:
       - name: Prepare npm launcher version
         working-directory: npm
         env:
-          RELEASE_TAG: ${{ github.event.inputs.tag }}
+          RELEASE_TAG: ${{ needs.validate-release.outputs.tag }}
           RELEASE_VERSION: ${{ needs.validate-release.outputs.version }}
         run: |
           npm version "$RELEASE_VERSION" --no-git-tag-version --allow-same-version
