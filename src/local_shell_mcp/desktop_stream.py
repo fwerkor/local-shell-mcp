@@ -13,9 +13,10 @@ import secrets
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import httpx
+if TYPE_CHECKING:
+    import httpx
 
 from .fs_ops import release_temp_file_lease, temp_dir, workspace_root
 
@@ -561,6 +562,8 @@ async def _post_frame(url: str, payload: dict[str, Any], secret: str, client: ht
 
 
 async def _worker_stream_loop(stream_id: str, secret: str, window_id: str) -> None:
+    import httpx
+
     from .gui import get_gui_manager
 
     manager = None
