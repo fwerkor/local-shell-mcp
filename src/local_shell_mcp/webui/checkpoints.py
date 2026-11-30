@@ -13,6 +13,9 @@ import asyncio
 import copy
 import json
 import logging
+import shutil
+import sqlite3
+import tempfile
 import threading
 import time
 from collections.abc import Iterator, Mapping, Sequence
@@ -153,11 +156,117 @@ def maintain_checkpoints(database, *, now: float | None = None, stop: threading.
     return removed
 
 
+# VACUUM needs a temporary copy of live pages and a rollback journal. Leave
+# additional space for page-map overhead, metadata, and unrelated writers.
+_VACUUM_RESERVE_BYTES = 64 * 1024 * 1024
+_PRUNE_RESERVE_BYTES = 2 * MAX_PENDING_WAL_BYTES
+
+
+def _vacuum_space_required(db: sqlite3.Connection) -> int:
+    page_size = db.execute("PRAGMA page_size").fetchone()[0]
+    page_count = db.execute("PRAGMA page_count").fetchone()[0]
+    free_pages = db.execute("PRAGMA freelist_count").fetchone()[0]
+    return 3 * (page_count - free_pages) * page_size + _VACUUM_RESERVE_BYTES
+
+
+def _check_database(db: sqlite3.Connection) -> None:
+    if [tuple(row) for row in db.execute("PRAGMA quick_check")] != [("ok",)]:
+        raise sqlite3.DatabaseError("SQLite quick_check failed")
+    if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
+        raise sqlite3.DatabaseError("SQLite foreign_key_check failed")
+
+
+def migrate_legacy_checkpoint_database(database) -> bool:
+    """Reclaim physical space once, before the Controller accepts requests.
+
+    Do not replace the database inode: even an atomic rename can split writers
+    across old and new files. SQLite's rollback journal and exclusive lock
+    make in-place VACUUM recoverable after process interruption. The mode in
+    the database header is the migration marker, so failures can retry on the
+    next start without an external sentinel.
+    """
+    try:
+        with database.connect() as db:
+            if db.execute("PRAGMA auto_vacuum").fetchone()[0] != 0:
+                return False
+
+        # Prune first so VACUUM's temporary storage depends on live data,
+        # rather than the historical high-water mark. Avoid growing a pinned
+        # WAL and leave the existing file intact on low-space systems.
+        removed = 0
+        while shutil.disk_usage(database.path.parent).free >= _PRUNE_RESERVE_BYTES:
+            count = maintain_checkpoints(database, max_batches=MAINTENANCE_BATCHES)
+            removed += count
+            if count == 0:
+                break
+        if removed:
+            log.info("Pruned %s legacy checkpoints before SQLite migration", removed)
+
+        # A dedicated connection uses a short busy timeout. Another process
+        # may own this database; defer instead of waiting indefinitely for it.
+        db = sqlite3.connect(database.path, timeout=0.25, isolation_level=None)
+        restore_wal = False
+        try:
+            if db.execute("PRAGMA auto_vacuum").fetchone()[0] != 0:
+                return False
+            required = _vacuum_space_required(db)
+            if min(shutil.disk_usage(database.path.parent).free,
+                   shutil.disk_usage(tempfile.gettempdir()).free) < required:
+                log.warning("Deferring legacy SQLite compaction: insufficient disk space "
+                            "(need approximately %s bytes); will retry on next startup", required)
+                return False
+            # Changing NONE to INCREMENTAL requires rollback-journal mode.
+            # TRUNCATE must succeed before the mode change. A pinned reader
+            # or another open WAL connection makes this attempt fail safely.
+            if db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]:
+                log.warning("Deferring legacy SQLite compaction: WAL is busy")
+                return False
+            original_mode = db.execute("PRAGMA journal_mode").fetchone()[0]
+            if db.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+                log.warning("Deferring legacy SQLite compaction: cannot acquire rollback journal")
+                return False
+            restore_wal = original_mode == "wal"
+            db.execute("PRAGMA locking_mode=EXCLUSIVE")
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("BEGIN EXCLUSIVE")
+            db.execute("COMMIT")
+            # Recheck after acquiring SQLite's exclusive lock. A peer may
+            # have completed the migration or written more data meanwhile.
+            if db.execute("PRAGMA auto_vacuum").fetchone()[0] != 0:
+                return False
+            required = _vacuum_space_required(db)
+            if min(shutil.disk_usage(database.path.parent).free,
+                   shutil.disk_usage(tempfile.gettempdir()).free) < required:
+                log.warning("Deferring legacy SQLite compaction: insufficient disk space")
+                return False
+            _check_database(db)
+            before = database.path.stat().st_size
+            db.execute("PRAGMA auto_vacuum=INCREMENTAL")
+            db.execute("VACUUM")
+            _check_database(db)
+            if db.execute("PRAGMA auto_vacuum").fetchone()[0] != 2:
+                raise sqlite3.DatabaseError("SQLite incremental vacuum migration failed")
+            log.info("Legacy SQLite compaction complete: %s -> %s bytes",
+                     before, database.path.stat().st_size)
+            return True
+        finally:
+            db.close()
+            if restore_wal:
+                # Release the exclusive rollback-journal lock before restoring
+                # WAL. SQLiteDatabase also restores WAL on every cold start.
+                with database.connect() as connection:
+                    connection.execute("PRAGMA journal_mode=WAL").fetchone()
+    except (OSError, sqlite3.Error):
+        log.warning("Legacy SQLite compaction deferred; will retry on next startup",
+                    exc_info=True)
+        return False
+
+
 def reclaim_free_pages(database, *, pages: int = 1024) -> None:
     """Incremental vacuum is safe for new or explicitly rebuilt databases.
 
-    Legacy databases with auto_vacuum=NONE must be compacted offline once.
-    Never run a full VACUUM against a live Controller.
+    Legacy databases are migrated before serving requests. Never run a full
+    VACUUM against a live Controller.
     """
     with database.connect() as db:
         if (db.execute("PRAGMA auto_vacuum").fetchone()[0] == 2
