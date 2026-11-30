@@ -2545,6 +2545,7 @@
   "com_ui_tool_name_image_edit": "Uređivanje slika",
   "com_ui_tool_name_read_file": "Pročitajte datoteku",
   "com_ui_tool_name_image_gen": "Generiranje slika",
+  "com_ui_tool_name_find_memory": "Prisjećanje",
   "com_ui_tool_name_set_memory": "Sačuvaj memoriju",
   "com_ui_tool_name_web_search": "Web pretraga",
   "com_ui_tool_response_placeholder": "Unesite zamjenski rezultat da se vratite agentu",
