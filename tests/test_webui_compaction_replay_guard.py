@@ -36,8 +36,9 @@ async def test_identical_history_size_can_compact_again_after_checkpoint(tmp_pat
     store = GenerationStore(db)
     run, _ = store.begin('local', {'text': 'Reduce context'})
     WorkspaceRepository(db).save_setting('local', 'endpoints', {
-        'summarization': {'enabled': True, 'retainRecent': {'turns': 0}},
-        'agents': {'maxContextTokens': 120},
+        'summarization': {'enabled': True, 'retainRecent': {'turns': 0},
+                          'trigger': {'type': 'token_ratio', 'value': 0.05}},
+        'agents': {'maxContextTokens': 4000},
     })
     profile = ProviderConfig('openai', 'mock', 'https://example.invalid/v1/chat/completions', '')
     calls = []
@@ -58,7 +59,7 @@ async def test_identical_history_size_can_compact_again_after_checkpoint(tmp_pat
     initial = [{'role': 'user', 'content': 'First query ' * 150},
                {'role': 'assistant', 'content': 'Tool in progress'},
                {'role': 'tool', 'tool_call_id': 'call-1', 'content': 'First result ' * 150}]
-    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 120}), initial)
+    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 4000}), initial)
     await runner._before_model(state)
     assert len(calls) == 1
     assert runner._last_compaction_attempt_size is None
