@@ -38,6 +38,7 @@ function MessageBookmarkButton({
       description={label}
       render={
         <Button
+          data-context-action
           variant="ghost"
           size="icon"
           aria-label={label}

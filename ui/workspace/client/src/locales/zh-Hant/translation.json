@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "切換檔案樹",
   "com_lsm_workspace_toggle_panel": "切換底部面板",
   "com_lsm_workspace_job_output": "任務輸出",
-  "com_lsm_workspace_conflict": "機器上的檔案已變更，請重新開啟再儲存。"
+  "com_lsm_workspace_conflict": "機器上的檔案已變更，請重新開啟再儲存。",
+  "com_lsm_context_open_link": "在新分頁開啟連結",
+  "com_lsm_context_copy_image": "複製圖片網址",
+  "com_lsm_context_open_image": "在新分頁開啟圖片",
+  "com_lsm_context_copy_page": "複製頁面連結",
+  "com_lsm_context_copy_selection": "複製選取文字"
 }

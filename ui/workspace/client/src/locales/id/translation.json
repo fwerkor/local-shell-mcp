@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "Alihkan file",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
-  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving.",
+  "com_lsm_context_open_link": "Buka tautan di tab baru",
+  "com_lsm_context_copy_image": "Salin alamat gambar",
+  "com_lsm_context_open_image": "Buka gambar di tab baru",
+  "com_lsm_context_copy_page": "Salin tautan halaman",
+  "com_lsm_context_copy_selection": "Salin teks yang dipilih"
 }

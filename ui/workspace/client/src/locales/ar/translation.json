@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "تبديل الملفات",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
-  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving.",
+  "com_lsm_context_open_link": "فتح الرابط في علامة تبويب جديدة",
+  "com_lsm_context_copy_image": "نسخ عنوان الصورة",
+  "com_lsm_context_open_image": "فتح الصورة في علامة تبويب جديدة",
+  "com_lsm_context_copy_page": "نسخ رابط الصفحة",
+  "com_lsm_context_copy_selection": "نسخ النص المحدد"
 }

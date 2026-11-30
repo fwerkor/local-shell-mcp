@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "Commuta els fitxers",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
-  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving.",
+  "com_lsm_context_open_link": "Obre l’enllaç en una pestanya nova",
+  "com_lsm_context_copy_image": "Copia l’adreça de la imatge",
+  "com_lsm_context_open_image": "Obre la imatge en una pestanya nova",
+  "com_lsm_context_copy_page": "Copia l’enllaç de la pàgina",
+  "com_lsm_context_copy_selection": "Copia el text seleccionat"
 }
