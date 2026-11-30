@@ -525,14 +525,17 @@ async def run_shell(
     async def spawn_and_wait() -> None:
         nonlocal proc
         proc, cancelled = await _await_process_start(_spawn_process(command, str(resolved_cwd)))
+        # A child may have produced output before its handle was registered.
+        # Start draining both pipes even if registration outlasted the deadline.
+        if proc is not None:
+            reader_tasks.extend(
+                [
+                    asyncio.create_task(_read_stream_tail(proc.stdout, stdout_tail)),
+                    asyncio.create_task(_read_stream_tail(proc.stderr, stderr_tail)),
+                ]
+            )
         if cancelled:
             raise asyncio.CancelledError
-        reader_tasks.extend(
-            [
-                asyncio.create_task(_read_stream_tail(proc.stdout, stdout_tail)),
-                asyncio.create_task(_read_stream_tail(proc.stderr, stderr_tail)),
-            ]
-        )
         await proc.wait()
 
     semaphore = _command_semaphore()
@@ -639,14 +642,17 @@ async def _run_exec(
             start_new_session=(sys.platform != "win32"),
             **managed_process_kwargs(),
         ))
+        # A child may have produced output before its handle was registered.
+        # Start draining both pipes even if registration outlasted the deadline.
+        if proc is not None:
+            reader_tasks.extend(
+                [
+                    asyncio.create_task(_read_stream_tail(proc.stdout, stdout_tail)),
+                    asyncio.create_task(_read_stream_tail(proc.stderr, stderr_tail)),
+                ]
+            )
         if cancelled:
             raise asyncio.CancelledError
-        reader_tasks.extend(
-            [
-                asyncio.create_task(_read_stream_tail(proc.stdout, stdout_tail)),
-                asyncio.create_task(_read_stream_tail(proc.stderr, stderr_tail)),
-            ]
-        )
         await proc.wait()
 
     semaphore = None if bypass_limit else _command_semaphore()

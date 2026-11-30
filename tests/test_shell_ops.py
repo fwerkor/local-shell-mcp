@@ -51,14 +51,16 @@ async def test_run_shell_tool_returns_output_after_command_timeout(tmp_path, mon
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
     get_settings.cache_clear()
 
+    # Leave room for interpreter startup on contended hosted runners. The
+    # registration-boundary regression below separately checks the race.
     response = await build_mcp().call_tool(
         "run_shell",
         {
             "command": python_shell_command(
                 'import sys, time; print("partial-out", flush=True); '
-                'print("partial-err", file=sys.stderr, flush=True); time.sleep(10)'
+                'print("partial-err", file=sys.stderr, flush=True); time.sleep(60)'
             ),
-            "timeout_s": 3,
+            "timeout_s": 15,
         },
     )
     payload = json.loads(response[0][0].text)
@@ -67,6 +69,54 @@ async def test_run_shell_tool_returns_output_after_command_timeout(tmp_path, mon
     assert result["timed_out"] is True
     assert "partial-out" in result["stdout"]
     assert "partial-err" in result["stderr"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["shell", "exec"])
+async def test_timeout_drains_output_from_late_registered_process(tmp_path, monkeypatch, mode):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / "state"))
+    get_settings.cache_clear()
+
+    stdout, stderr = asyncio.StreamReader(), asyncio.StreamReader()
+    stdout.feed_data(b"partial-out")
+    stderr.feed_data(b"partial-err")
+    process = SimpleNamespace(stdout=stdout, stderr=stderr, stdin=None, returncode=None)
+
+    async def spawn(*args, **kwargs):
+        return process
+
+    async def late_registration(awaitable):
+        # Model a child that has emitted bytes while the registration handshake
+        # is pending. Return its owned handle only when the deadline cancels us.
+        proc = await awaitable
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            return proc, True
+
+    async def terminate(proc):
+        assert proc is process
+        proc.returncode = -15
+        stdout.feed_eof()
+        stderr.feed_eof()
+        return ""
+
+    monkeypatch.setattr(shell_ops_module, "_spawn_process", spawn)
+    monkeypatch.setattr(shell_ops_module.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(shell_ops_module, "_await_process_start", late_registration)
+    monkeypatch.setattr(shell_ops_module, "_terminate_process_group", terminate)
+    try:
+        if mode == "shell":
+            result = await run_shell("echo unused", timeout_s=1)
+        else:
+            result = await shell_ops_module._run_exec(["unused"], timeout_s=1)
+        assert result.timed_out is True
+        assert result.exit_code == -15
+        assert result.stdout == "partial-out"
+        assert result.stderr == "partial-err"
+    finally:
+        get_settings.cache_clear()
 
 
 @pytest.mark.asyncio
