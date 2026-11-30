@@ -50,7 +50,7 @@ Denetim günlükleri özellikle şunlar için yararlıdır:
 
 Etkin `audit.jsonl`, varsayılan olarak `LOCAL_SHELL_MCP_MAX_AUDIT_LOG_BYTES` ile 20 MB ile sınırlandırılır. Retention bakımı sırasında eski kayıtlar silinmek yerine kendi kendine yeterli Zstandard arşivleri olan `audit-archive/*.jsonl.zst` dosyalarına taşınır; dışarı alınmış büyük audit payloads da hot store’dan temizlenmeden önce arşive eklenir.
 
-Sıkıştırılmış arşivler için ayrı `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES` sınırı vardır ve varsayılanı 512 MB’dir. Sınır aşılırsa en eski arşivler önce silinir. `0` değeri uzun süreli sıkıştırılmış saklamayı kapatır. Web UI, Activity/Audit sorguları ve `audit_tail` yalnızca etkin hot log’u okur. Sıkıştırılmış arşivler saklama veya dışa aktarma için cold storage olarak kullanılır ve normal UI sorgularında otomatik olarak açılmaz.
+Sıkıştırılmış arşivler için ayrı `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES` sınırı vardır ve varsayılanı 1 GB’dir. Sınır aşılırsa en eski arşivler önce silinir. `0` değeri uzun süreli sıkıştırılmış saklamayı kapatır. Web UI, Activity/Audit sorguları ve `audit_tail` yalnızca etkin hot log’u okur. Sıkıştırılmış arşivler saklama veya dışa aktarma için cold storage olarak kullanılır ve normal UI sorgularında otomatik olarak açılmaz.
 
 ## Sınırlamalar
 

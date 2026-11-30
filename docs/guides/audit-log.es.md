@@ -50,7 +50,7 @@ Los registros de auditoría son especialmente útiles para:
 
 El `audit.jsonl` activo está limitado de forma predeterminada a 20 MB por `LOCAL_SHELL_MCP_MAX_AUDIT_LOG_BYTES`. Durante el mantenimiento de retención, los registros antiguos se trasladan a archivos Zstandard autocontenidos en `audit-archive/*.jsonl.zst` en lugar de descartarse; los audit payloads grandes externalizados también se incorporan al archivo antes de podarse del almacenamiento activo.
 
-Los archivos comprimidos tienen un límite independiente definido por `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, 512 MB de forma predeterminada. Al superarlo se eliminan primero los archivos más antiguos. Establézcalo en `0` para desactivar la retención comprimida a largo plazo. La Web UI, las consultas de Activity/Audit y `audit_tail` leen únicamente el hot log activo. Los archivos comprimidos son almacenamiento frío para retención o exportación y las consultas normales de la UI no los descomprimen automáticamente.
+Los archivos comprimidos tienen un límite independiente definido por `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, 1 GB de forma predeterminada. Al superarlo se eliminan primero los archivos más antiguos. Establézcalo en `0` para desactivar la retención comprimida a largo plazo. La Web UI, las consultas de Activity/Audit y `audit_tail` leen únicamente el hot log activo. Los archivos comprimidos son almacenamiento frío para retención o exportación y las consultas normales de la UI no los descomprimen automáticamente.
 
 ## Limitaciones
 

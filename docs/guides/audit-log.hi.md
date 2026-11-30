@@ -50,7 +50,7 @@ Audit logs विशेष रूप से इन कार्यों मे�
 
 सक्रिय `audit.jsonl` को डिफ़ॉल्ट रूप से `LOCAL_SHELL_MCP_MAX_AUDIT_LOG_BYTES` द्वारा 20 MB तक सीमित रखा जाता है। retention maintenance के दौरान पुराने records हटाए नहीं जाते, बल्कि self-contained Zstandard archives `audit-archive/*.jsonl.zst` में भेजे जाते हैं; external बड़े audit payloads भी hot store से prune होने से पहले archive में शामिल किए जाते हैं।
 
-Compressed archives के लिए अलग `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES` सीमा है, जिसका डिफ़ॉल्ट 512 MB है। सीमा पार होने पर सबसे पुराने archives पहले हटते हैं। `0` सेट करने पर long-term compressed retention बंद हो जाता है। Web UI, Activity/Audit queries और `audit_tail` केवल सक्रिय hot log पढ़ते हैं। Compressed archives retention या export के लिए cold storage हैं और सामान्य UI queries उन्हें अपने-आप decompress नहीं करतीं।
+Compressed archives के लिए अलग `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES` सीमा है, जिसका डिफ़ॉल्ट 1 GB है। सीमा पार होने पर सबसे पुराने archives पहले हटते हैं। `0` सेट करने पर long-term compressed retention बंद हो जाता है। Web UI, Activity/Audit queries और `audit_tail` केवल सक्रिय hot log पढ़ते हैं। Compressed archives retention या export के लिए cold storage हैं और सामान्य UI queries उन्हें अपने-आप decompress नहीं करतीं।
 
 ## सीमाएँ
 

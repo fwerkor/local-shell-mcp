@@ -50,7 +50,7 @@ Log audit sangat berguna untuk:
 
 `audit.jsonl` aktif secara default dibatasi 20 MB oleh `LOCAL_SHELL_MCP_MAX_AUDIT_LOG_BYTES`. Saat pemeliharaan retensi berjalan, record lama dipindahkan ke arsip Zstandard mandiri `audit-archive/*.jsonl.zst` alih-alih dibuang; audit payload besar yang dieksternalkan juga dimasukkan ke arsip sebelum dibersihkan dari hot store.
 
-Arsip terkompresi memiliki batas terpisah `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, default 512 MB. Jika batas terlampaui, arsip tertua dihapus lebih dahulu. Setel ke `0` untuk menonaktifkan retensi terkompresi jangka panjang. Web UI, kueri Activity/Audit, dan `audit_tail` hanya membaca hot log aktif. Arsip terkompresi adalah cold storage untuk retensi atau ekspor dan tidak didekompresi otomatis oleh kueri UI biasa.
+Arsip terkompresi memiliki batas terpisah `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, default 1 GB. Jika batas terlampaui, arsip tertua dihapus lebih dahulu. Setel ke `0` untuk menonaktifkan retensi terkompresi jangka panjang. Web UI, kueri Activity/Audit, dan `audit_tail` hanya membaca hot log aktif. Arsip terkompresi adalah cold storage untuk retensi atau ekspor dan tidak didekompresi otomatis oleh kueri UI biasa.
 
 ## Keterbatasan
 

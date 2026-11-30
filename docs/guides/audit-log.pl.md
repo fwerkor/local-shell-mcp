@@ -50,7 +50,7 @@ Dzienniki audytu są szczególnie przydatne do:
 
 Aktywny `audit.jsonl` jest domyślnie ograniczony do 20 MB przez `LOCAL_SHELL_MCP_MAX_AUDIT_LOG_BYTES`. Podczas obsługi retention starsze rekordy są przenoszone do samodzielnych archiwów Zstandard `audit-archive/*.jsonl.zst` zamiast usuwane; duże zewnętrzne audit payloads są również dołączane do archiwum przed usunięciem z hot store.
 
-Skompresowane archiwa mają osobny limit `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, domyślnie 512 MB. Po jego przekroczeniu najstarsze archiwa są usuwane jako pierwsze. Wartość `0` wyłącza długoterminową kompresowaną retencję. Web UI, zapytania Activity/Audit i `audit_tail` czytają wyłącznie aktywny hot log. Skompresowane archiwa są cold storage do retencji lub eksportu i nie są automatycznie dekompresowane przez zwykłe zapytania UI.
+Skompresowane archiwa mają osobny limit `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, domyślnie 1 GB. Po jego przekroczeniu najstarsze archiwa są usuwane jako pierwsze. Wartość `0` wyłącza długoterminową kompresowaną retencję. Web UI, zapytania Activity/Audit i `audit_tail` czytają wyłącznie aktywny hot log. Skompresowane archiwa są cold storage do retencji lub eksportu i nie są automatycznie dekompresowane przez zwykłe zapytania UI.
 
 ## Ograniczenia
 

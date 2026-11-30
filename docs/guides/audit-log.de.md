@@ -50,7 +50,7 @@ Audit-Logs sind besonders nützlich zum:
 
 Die aktive `audit.jsonl` ist standardmäßig durch `LOCAL_SHELL_MCP_MAX_AUDIT_LOG_BYTES` auf 20 MB begrenzt. Bei der Retention-Wartung werden ältere Einträge nicht verworfen, sondern in eigenständige Zstandard-Archive unter `audit-archive/*.jsonl.zst` verschoben. Ausgelagerte große audit payloads werden vor dem Bereinigen des Hot-Speichers ebenfalls in das Archiv aufgenommen.
 
-Für komprimierte Archive gilt mit `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES` ein separates Limit von standardmäßig 512 MB. Bei Überschreitung werden die ältesten Archive zuerst gelöscht. Mit `0` lässt sich die langfristige komprimierte Aufbewahrung deaktivieren. Web UI, Activity/Audit-Abfragen und `audit_tail` lesen ausschließlich das aktive Hot-Log. Komprimierte Archive dienen als Cold Storage für Aufbewahrung oder Export und werden bei normalen UI-Abfragen nicht automatisch dekomprimiert.
+Für komprimierte Archive gilt mit `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES` ein separates Limit von standardmäßig 1 GB. Bei Überschreitung werden die ältesten Archive zuerst gelöscht. Mit `0` lässt sich die langfristige komprimierte Aufbewahrung deaktivieren. Web UI, Activity/Audit-Abfragen und `audit_tail` lesen ausschließlich das aktive Hot-Log. Komprimierte Archive dienen als Cold Storage für Aufbewahrung oder Export und werden bei normalen UI-Abfragen nicht automatisch dekomprimiert.
 
 ## Einschränkungen
 
