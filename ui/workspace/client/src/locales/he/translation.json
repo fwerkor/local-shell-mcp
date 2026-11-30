@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "החלף קבצים",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
-  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving.",
+  "com_lsm_context_open_link": "פתיחת קישור בכרטיסייה חדשה",
+  "com_lsm_context_copy_image": "העתקת כתובת התמונה",
+  "com_lsm_context_open_image": "פתיחת תמונה בכרטיסייה חדשה",
+  "com_lsm_context_copy_page": "העתקת קישור לדף",
+  "com_lsm_context_copy_selection": "העתקת הטקסט שנבחר"
 }

@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "Basculer les fichiers",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
-  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving.",
+  "com_lsm_context_open_link": "Ouvrir le lien dans un nouvel onglet",
+  "com_lsm_context_copy_image": "Copier l’adresse de l’image",
+  "com_lsm_context_open_image": "Ouvrir l’image dans un nouvel onglet",
+  "com_lsm_context_copy_page": "Copier le lien de la page",
+  "com_lsm_context_copy_selection": "Copier le texte sélectionné"
 }
