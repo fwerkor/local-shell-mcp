@@ -198,9 +198,11 @@ export default function useTextarea({
           ? getEntityName({ name: entityName, isAgent, localize })
           : getSender(conversation as TEndpointOption);
 
-      return `${localize('com_endpoint_message_new', {
-        0: sender ? sender : localize('com_endpoint_ai'),
-      })}`;
+      const recipient =
+        !isAgent && !isAssistant && sender === 'Model'
+          ? conversation?.model || localize('com_ui_model')
+          : sender || localize('com_endpoint_ai');
+      return localize('com_endpoint_message_new', { 0: recipient });
     };
 
     const placeholderText = getPlaceholderText();

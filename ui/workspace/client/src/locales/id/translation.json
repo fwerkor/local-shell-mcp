@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Token Output Maks",
   "com_endpoint_message": "Pesan",
   "com_endpoint_message_new": "Pesan {{0}}",
+  "com_endpoint_message_number": "Pesan {{0}}",
   "com_endpoint_message_not_appendable": "Edit pesan Anda atau Regenerasi.",
   "com_endpoint_my_preset": "Preset Saya",
   "com_endpoint_no_presets": "Belum ada preset, gunakan tombol pengaturan untuk membuat satu",

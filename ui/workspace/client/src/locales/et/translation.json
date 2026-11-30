@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Maksimaalsed väljundmärgid",
   "com_endpoint_message": "Sõnum",
   "com_endpoint_message_new": "Sõnum {{0}}",
+  "com_endpoint_message_number": "Sõnum {{0}}",
   "com_endpoint_message_not_appendable": "Muuda oma sõnumit või genereeri uuesti.",
   "com_endpoint_my_preset": "Minu eelseadistus",
   "com_endpoint_no_presets": "Eelseadistusi pole veel, kasutage ühe loomiseks seadete nuppu",

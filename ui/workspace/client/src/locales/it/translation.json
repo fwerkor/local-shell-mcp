@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Token di output massimi",
   "com_endpoint_message": "Messaggio",
   "com_endpoint_message_new": "Messaggio {{0}}",
+  "com_endpoint_message_number": "Messaggio {{0}}",
   "com_endpoint_message_not_appendable": "Modifica il tuo messaggio o Rigenera.",
   "com_endpoint_my_preset": "La mia preimpostazione",
   "com_endpoint_no_presets": "Ancora nessuna preimpostazione, usa il pulsante impostazioni per crearne una",

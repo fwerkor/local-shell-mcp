@@ -262,6 +262,26 @@ async def test_terminal_resume_replays_final_after_snapshot_watermark(active_gen
     assert any('"final":true' in packet for packet in packets)
 
 
+@pytest.mark.parametrize("agent_id, model_label, expected", [
+    (None, None, "deepseek-v4.1-flash"),
+    (None, "My model", "My model"),
+    ("agent_named", "Private model", "Assistant"),
+])
+def test_generation_sender_uses_model_only_for_direct_chats(active_generation, agent_id, model_label, expected):
+    _, store, _ = active_generation
+    payload = {"text": "Hello", "model": "deepseek-v4.1-flash"}
+    if agent_id:
+        payload["agent_id"] = agent_id
+    if model_label:
+        payload["modelLabel"] = model_label
+    generation, _ = store.begin("local", payload)
+    snapshot, _ = store.resume_snapshot("local", generation.run_id)
+    assert snapshot["sender"] == expected
+    assert store.finish("local", generation.run_id, status="complete", text="Done")
+    final = store.events("local", generation.run_id)[-1][1]["responseMessage"]
+    assert final["sender"] == expected
+
+
 def test_terminal_content_preserves_completed_tool_before_later_steer_and_text(active_generation):
     _, store, _ = active_generation
     generation, _ = store.begin('local', {'text': 'First execute, then change direction'})

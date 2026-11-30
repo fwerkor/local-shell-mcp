@@ -1,3 +1,4 @@
+import { resolveModelDisplayLabel } from './modelSender';
 import {
   QueryKeys,
   Constants,
@@ -613,7 +614,7 @@ const getMessageNumber = (message: TMessage): number | null => {
 export const getMessageAriaLabel = (message: TMessage, localize: LocalizeFunction): string => {
   const number = getMessageNumber(message);
   return number != null
-    ? localize('com_endpoint_message_new', { 0: number })
+    ? localize('com_endpoint_message_number', { 0: number })
     : localize('com_endpoint_message');
 };
 
@@ -789,7 +790,10 @@ export const createDualMessageContent = (
       modelLabel: primaryConvo.modelLabel,
       specLabel: primarySpec?.label,
       modelDisplayLabel: primaryEndpoint
-        ? endpointsConfig?.[primaryEndpoint]?.modelDisplayLabel
+        ? resolveModelDisplayLabel(
+            endpointsConfig?.[primaryEndpoint]?.modelDisplayLabel,
+            primaryModel,
+          )
         : undefined,
     });
     primaryAgentId = encodeEphemeralAgentId({
@@ -829,7 +833,7 @@ export const createDualMessageContent = (
       modelLabel: addedConvo.modelLabel,
       specLabel: addedSpec?.label,
       modelDisplayLabel: addedEndpoint
-        ? endpointsConfig?.[addedEndpoint]?.modelDisplayLabel
+        ? resolveModelDisplayLabel(endpointsConfig?.[addedEndpoint]?.modelDisplayLabel, addedModel)
         : undefined,
     });
     addedAgentId = encodeEphemeralAgentId({

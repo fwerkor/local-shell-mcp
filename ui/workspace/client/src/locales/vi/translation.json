@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Số mã thông báo tối đa",
   "com_endpoint_message": "Tin nhắn",
   "com_endpoint_message_new": "Tin nhắn {{0}}",
+  "com_endpoint_message_number": "Tin nhắn {{0}}",
   "com_endpoint_message_not_appendable": "Chỉnh sửa tin nhắn của bạn hoặc Tạo lại.",
   "com_endpoint_my_preset": "Đặt sẵn của tôi",
   "com_endpoint_no_presets": "Chưa có đặt sẵn",

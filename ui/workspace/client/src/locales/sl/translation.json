@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Največji izhodni žetoni",
   "com_endpoint_message": "Sporočilo",
   "com_endpoint_message_new": "Sporočilo {{0}}",
+  "com_endpoint_message_number": "Sporočilo {{0}}",
   "com_endpoint_message_not_appendable": "Uredite svoje sporočilo ali znova ustvarite.",
   "com_endpoint_my_preset": "Moja prednastavitev",
   "com_endpoint_no_presets": "Ni še prednastavitev",

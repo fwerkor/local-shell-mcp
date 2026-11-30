@@ -375,6 +375,7 @@
   "com_endpoint_max_output_tokens": "Максимальное количество выводимых токенов",
   "com_endpoint_message": "Сообщение",
   "com_endpoint_message_new": "Сообщение {{0}}",
+  "com_endpoint_message_number": "Сообщение {{0}}",
   "com_endpoint_message_not_appendable": "Отредактируйте свое сообщение или перегенерируйте.",
   "com_endpoint_my_preset": "Мой Пресет",
   "com_endpoint_no_presets": "Пока нет пресетов, используйте кнопку настроек чтобы создать его",

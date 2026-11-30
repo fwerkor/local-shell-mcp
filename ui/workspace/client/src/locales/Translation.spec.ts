@@ -62,6 +62,35 @@ describe('WebUI locales', () => {
     },
   );
 
+  it.each([
+    [
+      'zh-Hans',
+      '这么晚还没睡？',
+      '用户，这么晚还没睡？',
+      '是还没睡，还是已经起床了？',
+      '向 模型 发送消息',
+      '消息 1',
+    ],
+    [
+      'zh-Hant',
+      '這麼晚還沒睡？',
+      '用户，這麼晚還沒睡？',
+      '是還沒睡，還是已經起床了？',
+      '傳送訊息給 模型',
+      '訊息 1',
+    ],
+  ])(
+    'uses contextual Chinese greetings and message labels in %s',
+    async (locale, late, named, dawn, composer, numbered) => {
+      await changeLanguageSafely(locale);
+      expect(i18n.t('com_ui_greeting_up_late')).toBe(late);
+      expect(i18n.t('com_ui_greeting_up_late_named', { name: '用户' })).toBe(named);
+      expect(i18n.t('com_ui_greeting_up_already')).toBe(dawn);
+      expect(i18n.t('com_endpoint_message_new', { 0: '模型' })).toBe(composer);
+      expect(i18n.t('com_endpoint_message_number', { 0: 1 })).toBe(numbered);
+    },
+  );
+
   it('sets RTL direction when loading Arabic', async () => {
     await changeLanguageSafely('ar');
     expect(document.documentElement.dir).toBe('rtl');
