@@ -16,9 +16,9 @@ from .checkpoints import SQLiteCheckpointSaver
 
 
 class OwnedGraphCheckpointer(BaseCheckpointSaver):
-    def __init__(self, database: Any, owner: str, *, actor_lease=None):
+    def __init__(self, database: Any, owner: str, *, actor_lease=None, history_limit=None):
         super().__init__()
-        self.storage = SQLiteCheckpointSaver(database, owner, actor_lease=actor_lease)
+        self.storage = SQLiteCheckpointSaver(database, owner, actor_lease=actor_lease, history_limit=history_limit)
 
     def _encode(self, value: Any) -> dict:
         kind, data = self.serde.dumps_typed(value)
