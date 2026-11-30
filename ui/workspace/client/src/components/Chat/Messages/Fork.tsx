@@ -346,6 +346,7 @@ function Fork({
             }}
             type="button"
             aria-label={localize('com_ui_fork_open_menu')}
+            data-context-action
           >
             <GitFork size="19" aria-hidden="true" />
           </Button>

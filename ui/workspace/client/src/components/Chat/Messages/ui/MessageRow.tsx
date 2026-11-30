@@ -64,6 +64,7 @@ export default function MessageRow({
     <div
       id={id}
       role="group"
+      data-context-scope
       aria-label={ariaLabel}
       className={cn(
         'message-render group mx-auto flex min-w-0 flex-1 font-theme-ui transition-[max-width] duration-theme-normal motion-reduce:transition-none',

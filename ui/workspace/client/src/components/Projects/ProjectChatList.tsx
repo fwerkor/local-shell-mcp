@@ -90,6 +90,11 @@ const ConversationRow = memo(
 
     return (
       <article
+        onContextMenu={(event) => {
+          if (!conversationId) return;
+          event.preventDefault();
+          setIsMenuOpen(true);
+        }}
         className={cn(
           'group/project-chat mb-2 flex items-center rounded-2xl border border-border-light bg-surface-secondary',
           'transition-colors hover:bg-surface-hover',
