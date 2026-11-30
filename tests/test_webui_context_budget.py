@@ -277,7 +277,7 @@ async def test_cancelled_summary_does_not_persist_checkpoint(ctx):
 
 
 @pytest.mark.asyncio
-async def test_manual_compaction_uses_same_run_state_and_no_dummy_user_message(ctx):
+async def test_manual_compaction_uses_same_run_state_and_no_dummy_user_message(ctx, isolated_controller_settings):
     db, store, _, profile = ctx
     prev = _conversation(store, count=3, size=10)
     existing = store.history('a', prev.conversation_id)

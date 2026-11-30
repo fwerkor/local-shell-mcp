@@ -127,11 +127,11 @@ async def test_non_dict_summarization_configuration_uses_safe_defaults(runner_st
     db, store, job, profile, runner = runner_state
     settings = WorkspaceRepository(db)
     settings.save_setting('local', 'endpoints', {
-        'summarization': True, 'agents': {'maxContextTokens': 300}})
-    history = [{'role': 'user', 'content': 'message ' * 300},
-               {'role': 'assistant', 'content': 'reply ' * 300},
+        'summarization': True, 'agents': {'maxContextTokens': 4000}})
+    history = [{'role': 'user', 'content': 'message ' * 3000},
+               {'role': 'assistant', 'content': 'reply ' * 3000},
                {'role': 'user', 'content': 'continue'}]
-    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 300}), history)
+    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 4000}), history)
     await runner._before_model(state)
     assert any(item.get('role') == 'system' and '<summary>' in str(item.get('content'))
                for item in state.messages)
