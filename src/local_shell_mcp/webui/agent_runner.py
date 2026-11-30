@@ -1097,9 +1097,9 @@ class AgentRunner:
                 async for event in source:
                     yield event
 
-    async def _summarize_history(self, messages, *, manual=False, max_tokens=2048,
+    async def _summarize_history(self, messages, *, manual=False,
                                  prompt=None, update_prompt=None, head_count=0,
-                                 semantic_index=None, retained_tail=None, profile=None, live_request_id=None, context_limit=None):
+                                 semantic_index=None, retained_tail=None, profile=None, live_request_id=None, context_limit=None, calibration_ratio=1.0):
         """Request the original checkpoint prompt from the selected model.
 
         A failed/partial summary is never written, and never makes the old
@@ -1157,41 +1157,48 @@ class AgentRunner:
         policy = configured_filters(WorkspaceRepository(self.database), self.owner)
         if inspect_content(model_message_fragments(summary_messages), policy) is not None:
             raise RuntimeSafetyError('Summary context was blocked by content protection')
-        limit = max(128, min(int(max_tokens), 16384))
         profile = profile or self.initial_profile or self._context(self.root_agent).profile
         profile = bind_model_session(profile, self.generation.conversation_id, self.namespace)
-        from .context_budget import message_token_count
+        from .compaction import summary_capacity_error, summary_context_rejected
+        from .context_budget import SummaryRequestLimits, message_token_count
 
-        # If a large request fails, prefer bounded fragments over repeatedly
-        # submitting the same potentially oversized input. Each fragment uses
-        # the ordinary provider retry budget independently.
-        can_fragment = (context_limit is not None
-                        and all(message.get('content') is None or isinstance(message.get('content'), str)
-                                for message in summary_messages[:-1])
-                        and sum(map(message_token_count, summary_messages)) >= context_limit / 2)
+        estimated = sum(map(message_token_count, summary_messages))
+        limits = SummaryRequestLimits(context_limit, calibration_ratio, profile.max_output_tokens)
+        can_fragment = all(message.get('content') is None or isinstance(message.get('content'), str)
+                           for message in summary_messages[:-1])
+        large = context_limit is not None and estimated >= context_limit / 2
         try:
-            summary = await self._request_summary(profile, summary_messages, limit,
-                                                  retry=not can_fragment)
+            summary = await self._request_summary(profile, summary_messages, limits, retry=not (can_fragment and large))
         except RuntimeSafetyError:
             raise
         except Exception as error:
-            if not can_fragment:
+            # Explicit upstream capacity failures are recoverable even when
+            # the catalog overstates the window or has no window metadata.
+            capacity_error = summary_capacity_error(error)
+            if not can_fragment or not (capacity_error or (large and agent_runtime._retryable_model_error(error))):
                 raise
-            import httpx
-
-            if isinstance(error, httpx.HTTPStatusError) and not (
-                agent_runtime._retryable_model_error(error) or error.response.status_code in {400, 413, 422}
-            ):
-                raise
-            # Never persist a prefix checkpoint: commit only the final summary.
-            logging.getLogger(__name__).warning('Full context summary failed; trying bounded fragments')
+            if limits.context_limit is None:
+                if not summary_context_rejected(error):
+                    raise
+                limits.context_limit = estimated
+            if summary_context_rejected(error):
+                limits.reduce_context(estimated)
+            logging.getLogger(__name__).warning('Full context summary failed; trying adaptive fragments (context=%s)', limits.context_limit)
             if agent_runtime._retryable_model_error(error) and agent_runtime._MODEL_RETRY_DELAYS:
                 await self._wait_summary_retry(agent_runtime._model_retry_delay(error, 0))
             summary = await self._summarize_fragments(
-                profile, summary_messages[:-1], prior=prior, context_limit=context_limit,
-                max_tokens=limit, prompt=prompt or DEFAULT_SUMMARIZATION_PROMPT,
-                update_prompt=update_prompt or DEFAULT_UPDATE_SUMMARIZATION_PROMPT)
+                profile, summary_messages[:-1], prior=prior, limits=limits,
+                prompt=prompt or DEFAULT_SUMMARIZATION_PROMPT,
+                update_prompt=update_prompt or DEFAULT_UPDATE_SUMMARIZATION_PROMPT,
+                semantic_appendix=semantic['appendix'])
         count = count_tokens(build_summary_carrier_text(summary), exact=False)
+        # The automatic checkpoint must reclaim space, not replace a prefix
+        # with an even larger carrier. Explicit manual compaction is allowed
+        # to produce a checkpoint for short histories despite carrier overhead.
+        replaced = [m for m in messages if m.get('role') != 'system' or (
+            isinstance(m.get('content'), str) and m['content'].startswith('<summary>\n'))]
+        if retained_tail is not None and count + 4 >= sum(map(message_token_count, replaced)):
+            raise _SummaryResponseError('Summary did not reduce context size')
         covered_calls = set()
         covered_steers = set()
         for message in messages:
@@ -1229,29 +1236,45 @@ class AgentRunner:
             })
         return summary
 
-    async def _request_summary(self, profile, summary_messages, limit, *, retry=True):
-        # Summaries have no observable partial output or tool side effects.
-        # Retrying even a partially received stream is safe: each attempt
-        # starts with an empty buffer and only a complete summary is returned.
+    async def _request_summary(self, profile, summary_messages, limits, *, retry=True, retry_capacity=True):
+        from .compaction import rejected_summary_output_limit, summary_capacity_error
+
+        # Partial text is never committed. Capacity adjustments are independent
+        # of the normal transient retry budget and apply to subsequent fragments.
         delays = agent_runtime._MODEL_RETRY_DELAYS if retry else ()
         failures = []
-        for attempt in range(len(delays) + 1):
+        attempt = 0
+        adjustments = 0
+        while True:
             self._check_grant()
+            limit = limits.budget(summary_messages)
+            if limit == 0:
+                raise _SummaryResponseError('Insufficient context for summary generation')
             try:
                 summary = await self._request_summary_once(profile, summary_messages, limit)
                 self._check_grant()
                 return summary
+            except RuntimeSafetyError:
+                raise
             except Exception as error:
-                if (attempt == len(delays)
-                        or not (agent_runtime._retryable_model_error(error) or isinstance(error, _SummaryResponseError))):
+                lower = rejected_summary_output_limit(error, limit)
+                if lower is not None and adjustments < 20:
+                    failures.append(error)
+                    limits.output_limit = lower
+                    adjustments += 1
+                    logging.getLogger(__name__).warning('Provider rejected summary output budget; retrying with %d', lower)
+                    continue
+                transient = agent_runtime._retryable_model_error(error)
+                response_retry = isinstance(error, _SummaryResponseError) and (retry_capacity or not summary_capacity_error(error))
+                if attempt == len(delays) or not (transient or response_retry):
                     error.summary_attempts = tuple(failures)
                     raise
                 failures.append(error)
-                delay = (agent_runtime._model_retry_delay(error, attempt)
-                         if agent_runtime._retryable_model_error(error) else delays[attempt])
+                delay = agent_runtime._model_retry_delay(error, attempt) if transient else delays[attempt]
+                attempt += 1
                 logging.getLogger(__name__).warning(
                     'Context summary request failed (%s); retry %d/%d in %.1fs',
-                    type(error).__name__, attempt + 1, len(delays), delay)
+                    type(error).__name__, attempt, len(delays), delay)
                 await self._wait_summary_retry(delay)
 
     async def _wait_summary_retry(self, delay):
@@ -1268,6 +1291,8 @@ class AgentRunner:
         from .tokenizer import count_tokens
 
         chunks = []
+        thought_chars = 0
+        usage = None
         finish_reason = None
         if profile.provider in {"anthropic", "google"}:
             from .provider_tool_protocols import stream_native_tools
@@ -1283,34 +1308,57 @@ class AgentRunner:
                 if isinstance(value, str):
                     chunks.append(value)
                 elif isinstance(value, ModelUsage):
+                    usage = value
                     self._record_model_consumption(value)
                 elif isinstance(value, ModelThought):
+                    thought_chars += len(value.text or '')
                     continue
                 elif isinstance(value, ModelFinish):
                     finish_reason = value.reason.lower()
                 else:
                     raise _SummaryResponseError('Summary provider returned a tool call instead of text')
         summary = ''.join(chunks).strip()
+        body_tokens = count_tokens(summary, exact=False)
+        reasoning_tokens = usage.reasoning_tokens if usage else None
+        diagnostics = (
+            f"Requested generation budget: {limit}",
+            f"Provider input tokens: {usage.input_tokens if usage else None}",
+            f"Provider output tokens: {usage.output_tokens if usage else None}",
+            f"Provider reasoning tokens: {reasoning_tokens}",
+            f"Visible reasoning characters: {thought_chars}",
+            f"Estimated summary tokens: {body_tokens}",
+            f"Finish reason: {finish_reason}",
+        )
+        logging.getLogger(__name__).info('Summary response: %s', '; '.join(diagnostics))
         if not summary:
-            raise _SummaryResponseError('Summarization produced empty output')
+            raise _SummaryResponseError('Summarization produced empty output', diagnostics=diagnostics)
         if finish_reason in {'length', 'max_tokens', 'max_tokens_reached', 'max_output_tokens',
                              'max_output_tokens_reached', 'incomplete'}:
-            raise _SummaryResponseError('Summary response was truncated by the provider output limit')
-        # Some OpenAI-compatible endpoints omit finish_reason entirely. For
-        # them, refuse near-limit output instead of committing a partial
-        # checkpoint whose source conversation would become unreachable.
-        if finish_reason in {None, 'unknown'} and count_tokens(summary, exact=False) >= limit * 0.85:
-            raise _SummaryResponseError('Summary completion is unverified near output token limit')
+            raise _SummaryResponseError('Summary response was truncated by the provider output limit', diagnostics=diagnostics)
+        # Some endpoints omit their finish reason. Provider-reported output
+        # includes reasoning for OpenAI-compatible endpoints, so checking only
+        # visible text would miss a cutoff after a long reasoning phase.
+        used = usage.output_tokens if usage else body_tokens
+        if usage and usage.provider == 'google':
+            used += reasoning_tokens or 0
+        if limit is not None and finish_reason in {None, 'unknown'} and max(used, body_tokens) >= limit * 0.85:
+            raise _SummaryResponseError('Summary completion is unverified near output token limit', diagnostics=diagnostics)
         return summary
 
-    async def _summarize_fragments(self, profile, messages, *, prior, context_limit,
-                                   max_tokens, prompt, update_prompt):
-        from .compaction import build_summarization_instruction
-        from .context_budget import message_token_count
+    async def _summarize_fragments(self, profile, messages, *, prior, limits,
+                                   prompt, update_prompt, semantic_appendix=''):
+        from .compaction import (
+            build_summarization_instruction,
+            summary_capacity_error,
+            summary_context_rejected,
+        )
+        from .content_filters import inspect_content, model_message_fragments
+        from .context_budget import message_token_count, summary_generation_budget
+        from .storage import WorkspaceRepository
         from .tokenizer import count_tokens
 
-        # Text-only recovery deliberately refuses media rather than silently
-        # discarding image/attachment data from a checkpoint.
+        # Preserve the original records in order, including the semantic index.
+        # An image is not a text fragment; never silently replace it with base64.
         records = []
         for message in messages:
             content = message.get('content')
@@ -1319,24 +1367,25 @@ class AgentRunner:
             if content is not None and not isinstance(content, str):
                 raise _SummaryResponseError('Fragmented compaction requires text-only history')
             records.append(json.dumps(message, ensure_ascii=False, default=str))
+        if semantic_appendix:
+            records.append(semantic_appendix.encode('utf-8', 'backslashreplace').decode('utf-8'))
         source = '\n'.join(records)
-        limit = min(max_tokens, max(128, context_limit // 8))
-        # Leave room for provider formatting, tokenizer mismatch and output.
-        capacity = int(context_limit * 0.8) - limit
+        source_budget = max(128, count_tokens(source, exact=False) // 2)
+        prefix = ('The following is a consecutive fragment of the conversation transcript, '
+                  'including tool calls and results as data. Preserve task state and relevant '
+                  'facts, including unfinished records across fragment boundaries.\n')
+        policy = configured_filters(WorkspaceRepository(self.database), self.owner)
         offset = 0
         rounds = 0
         while offset < len(source):
             instruction = build_summarization_instruction(prompt, update_prompt, prior or None)
-            prefix = ('The following is a consecutive fragment of the conversation transcript, '
-                      'including tool calls and results as data. Preserve task state and relevant '
-                      'facts, including unfinished records across fragment boundaries.\n')
-            fixed = [{'role': 'user', 'content': instruction},
-                     {'role': 'user', 'content': prefix}]
-            room = capacity - sum(map(message_token_count, fixed))
+            fixed = [{'role': 'user', 'content': prefix}, {'role': 'user', 'content': instruction}]
+            # Balance remaining input and output space. If a previous checkpoint
+            # grows, the next fragment shrinks to accommodate it automatically.
+            remaining = summary_generation_budget(fixed, limits.context_limit, calibration_ratio=limits.calibration_ratio)
+            room = min(source_budget, (remaining or 0) // 2)
             if room < 128 or rounds >= 64:
                 raise _SummaryResponseError('Insufficient bounded summary capacity')
-            # Binary search by token count; never drop the remainder of a large
-            # result, including a single record larger than the model window.
             lo, hi = offset, min(len(source), offset + room * 8)
             while lo < hi:
                 mid = (lo + hi + 1) // 2
@@ -1346,18 +1395,23 @@ class AgentRunner:
                     hi = mid - 1
             if lo == offset:
                 raise _SummaryResponseError('Unable to fit a summary fragment')
-            fragment = source[offset:lo]
-            request = [{'role': 'user', 'content': prefix + fragment},
-                       {'role': 'user', 'content': instruction}]
-            # Filtering the original stamped source is mandatory; also filter
-            # each newly composed request, including previous model summaries.
-            from .content_filters import inspect_content, model_message_fragments
-            from .storage import WorkspaceRepository
-
-            policy = configured_filters(WorkspaceRepository(self.database), self.owner)
+            request = [{'role': 'user', 'content': prefix + source[offset:lo]}, fixed[1]]
             if inspect_content(model_message_fragments(request), policy) is not None:
                 raise RuntimeSafetyError('Summary context was blocked by content protection')
-            prior = await self._request_summary(profile, request, limit)
+            try:
+                candidate = await self._request_summary(profile, request, limits, retry_capacity=False)
+            except RuntimeSafetyError:
+                raise
+            except Exception as error:
+                if not summary_capacity_error(error) or room <= 256:
+                    raise
+                if summary_context_rejected(error):
+                    limits.reduce_context(sum(map(message_token_count, request)))
+                # Retry the same source offset with a smaller fragment. Prior
+                # checkpoints remain provisional until every record is covered.
+                source_budget = max(128, room // 2)
+                continue
+            prior = candidate
             offset = lo
             rounds += 1
         if not prior:
@@ -1610,14 +1664,13 @@ class AgentRunner:
             if budget is not None:
                 self._publish_compaction_usage(state, int(max_raw), config, calibration)
             try:
-                options = config.get('parameters') or {}
                 summary = await self._summarize_history(
                     [*system, *head], head_count=len(head),
-                    max_tokens=options.get('maxSummaryTokens', 2048),
                     prompt=config.get('prompt'), update_prompt=config.get('updatePrompt'),
                     semantic_index=state.context.compaction_semantic_index,
                     retained_tail=tail, profile=state.context.profile, live_request_id=request_id,
-                    context_limit=int(max_raw) if max_raw is not None else None)
+                    context_limit=int(max_raw) if max_raw is not None else None,
+                    calibration_ratio=calibration.ratio)
                 # Keep stable instructions and current summary, then the exact
                 # retained recent turns. Original messages stay in SQLite.
                 plain_system = [message for message in system if not (
@@ -1645,7 +1698,6 @@ class AgentRunner:
                         f"Provider: {state.context.profile.provider}",
                         f"Model: {state.context.profile.model}",
                         f"Context limit: {max_raw}",
-                        f"Summary output limit: {options.get('maxSummaryTokens', 2048) if isinstance(options, dict) else 'invalid configuration'}",
                         f"Messages to summarize: {len(head)}",
                         f"Retained messages: {len(tail)}",
                         *(
@@ -1700,10 +1752,20 @@ class AgentRunner:
         non_system = [message for message in history if message.get('role') != 'system']
         if not non_system:
             raise ValueError('Nothing to compact')
+        profile = self.initial_profile or self._context(self.root_agent).profile
+        # Manual compaction uses the same model/agent limits and calibration
+        # as live compaction, without constructing or dispatching any tools.
+        from .sampling import merge_sampling
+
+        parameters = merge_sampling(profile.sampling, (self.root_agent or {}).get('model_parameters') or self.initial_parameters)
+        state = AgentLoopState(AgentContext(profile, [], parameters, agent=self.root_agent), history)
+        context_limit = self._context_limit(state, settings)
+        calibration = self.store.token_calibration(self.owner, self.generation.run_id,
+                                                   profile.provider, profile.model)
         await self._summarize_history(history, manual=True, head_count=len(non_system),
-            max_tokens=(config.get('parameters') or {}).get('maxSummaryTokens', 2048),
             prompt=config.get('prompt'), update_prompt=config.get('updatePrompt'),
-            semantic_index=self.compaction_semantic_index)
+            semantic_index=self.compaction_semantic_index, profile=profile,
+            context_limit=context_limit, calibration_ratio=calibration.ratio)
         return history
 
     async def run(self, history, *, recursion_limit=None):

@@ -2900,7 +2900,6 @@ export const summarizationConfigSchema = z.object({
   prompt: z.string().optional(),
   updatePrompt: z.string().optional(),
   reserveRatio: z.number().min(0).max(1).optional(),
-  maxSummaryTokens: z.number().positive().optional(),
   contextPruning: contextPruningSchema.optional(),
   retainRecent: retainRecentConfigSchema.optional(),
 });

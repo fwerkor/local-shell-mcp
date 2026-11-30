@@ -47,6 +47,40 @@ def message_token_count(message: dict) -> int:
     return count_tokens(text, exact=False) + 4
 
 
+def summary_generation_budget(messages: list[dict], context_limit: int | None, *,
+                              calibration_ratio: float = 1.0, output_limit: int | None = None) -> int | None:
+    """All remaining context is available for reasoning and summary output.
+
+    Unknown context limits leave the provider in control of its output default.
+    A small wire-format/tokenizer margin is distinct from the output budget.
+    Zero means that this input must be split before asking the model.
+    """
+    if context_limit is None:
+        return output_limit
+    estimated = math.ceil(sum(map(message_token_count, messages)) * max(1.0, clamp_calibration_ratio(calibration_ratio)))
+    margin = max(16, math.ceil(context_limit * 0.02))
+    remaining = max(0, context_limit - estimated - margin)
+    return min(remaining, output_limit) if output_limit is not None else remaining
+
+
+@dataclass
+class SummaryRequestLimits:
+    """Provider capacity learned during one atomic compaction attempt."""
+    context_limit: int | None
+    calibration_ratio: float = 1.0
+    output_limit: int | None = None
+
+    def budget(self, messages: list[dict]) -> int | None:
+        return summary_generation_budget(messages, self.context_limit,
+            calibration_ratio=self.calibration_ratio, output_limit=self.output_limit)
+
+    def reduce_context(self, estimated_input: int) -> None:
+        # A catalog's total window can exceed the route's real capacity.
+        # Reduce the *total* request budget, not just the input fragment.
+        previous = self.context_limit if self.context_limit is not None else estimated_input
+        self.context_limit = max(1, previous // 2)
+
+
 def calculate_budget(messages: list[dict], tools: list[dict], max_context_tokens: int,
                      *, reserve_ratio: float = DEFAULT_RESERVE_RATIO,
                      calibration_ratio: float = 1.0) -> ContextBudget:

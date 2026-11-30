@@ -137,7 +137,8 @@ async def test_source_semantic_index_appendix_enters_real_compaction_prompt(tmp_
     store = GenerationStore(database)
     job, _ = store.begin('local', {'text': 'Remember the results.'})
     WorkspaceRepository(database).save_setting('local', 'endpoints', {
-        'summarization': {'enabled': True, 'retainRecent': {'turns': 1}}})
+        'summarization': {'enabled': True, 'retainRecent': {'turns': 1},
+                          'trigger': {'type': 'token_ratio', 'value': 0.1}}})
     profile = ProviderConfig('openai', 'mock', 'http://127.0.0.1:11434/v1/chat/completions', '')
     captured = []
 
@@ -168,7 +169,7 @@ async def test_source_semantic_index_appendix_enters_real_compaction_prompt(tmp_
         {'role': 'assistant', 'content': 'Tool done'},
         {'role': 'user', 'content': 'Continue processing.'},
     ]
-    state = AgentLoopState(AgentContext(profile, [], parameters={'max_context_tokens': 100},
+    state = AgentLoopState(AgentContext(profile, [], parameters={'max_context_tokens': 3000},
         compaction_semantic_index=runner.compaction_semantic_index), initial)
     await runner._before_model(state)
     assert captured

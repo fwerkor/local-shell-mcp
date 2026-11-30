@@ -36,8 +36,6 @@ def _apply(case):
             return cp.resolve_failed_turn_content(arg['body'], arg['error'])
         if op == 'buildSummarizationInstruction':
             return cp.build_summarization_instruction(*arg)
-        if op == 'separateSummarizationParameters':
-            return cp.separate_summarization_parameters(arg)
         if op == 'buildSummaryCarrierText':
             return cp.build_summary_carrier_text(arg)
         raise AssertionError(op)
@@ -49,5 +47,7 @@ def _apply(case):
 def test_upstream_fixed_oracle(index):
     cases = json.loads((FIX / 'compaction_cases.json').read_text(encoding='utf-8'))
     reference = json.loads((FIX / 'compaction_vectors.json').read_text(encoding='utf-8'))
+    if cases[index]['op'] == 'separateSummarizationParameters':
+        pytest.skip('LSM no longer supports an independent summary length parameter')
     actual = _apply(cases[index])
     assert actual == reference[index], f'case {index}: {cases[index]}'

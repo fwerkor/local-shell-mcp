@@ -602,7 +602,8 @@ async def test_model_discovery_uses_saved_key_only_at_original_endpoint(setup_pr
         result = await client.post(path, headers=_ADMIN, json=probe)
         assert result.status_code == 200, result.text
         assert result.json() == {'models': ['flash', 'pro', 'unknown', 'output-only', 'too-big', 'opaque-multi', 'explicit-chat'],
-                                 'model_contexts': {'flash': 1048576, 'pro': 128000}}
+                                 'model_contexts': {'flash': 1048576, 'pro': 128000},
+                                 'model_output_limits': {'flash': 393216, 'output-only': 8192}}
         assert result.headers['cache-control'] == 'no-store'
         assert 'secret' not in result.text
         assert outbound[0].headers['authorization'] == 'Bearer secret'

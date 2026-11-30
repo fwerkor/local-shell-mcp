@@ -115,7 +115,22 @@ def _context_limit(kind: str, item: dict) -> int | None:
     return None
 
 
-def _parse_page(kind: str, data: dict, models: dict[str, int | None]) -> dict:
+def _output_limit(item: dict) -> int | None:
+    """Only explicit output ceilings; never confuse them with context size."""
+    fields = ('max_output_tokens', 'max_completion_tokens', 'outputTokenLimit',
+              'maxOutputTokens', 'output_token_limit', 'maxOutputLength')
+    for source, keys in [(item, fields), *((item.get(key), ('output', *fields))
+                                          for key in ('limit', 'limits', 'top_provider'))]:
+        if isinstance(source, dict):
+            for key in keys:
+                value = source.get(key)
+                if type(value) is int and 0 < value <= 2_000_000:
+                    return value
+    return None
+
+
+def _parse_page(kind: str, data: dict, models: dict[str, int | None],
+                outputs: dict[str, int] | None = None) -> dict:
     items = data.get('models' if kind == 'google' else 'data')
     if not isinstance(items, list):
         raise ValueError('Invalid provider model list')
@@ -139,6 +154,9 @@ def _parse_page(kind: str, data: dict, models: dict[str, int | None]) -> dict:
         limit = _context_limit(kind, item)
         if model not in models or limit is not None:
             models[model] = limit
+        output = _output_limit(item)
+        if outputs is not None and output is not None:
+            outputs[model] = output
         if len(models) > _MAX_MODELS:
             raise ValueError('Provider lists more than 128 models; enter the desired models manually')
     if kind == 'google' and data.get('nextPageToken'):
@@ -166,6 +184,7 @@ async def _fetch_models(kind: str, base: str, token: str, *, allow_empty: bool =
     if kind == 'anthropic':
         headers['anthropic-version'] = '2023-06-01'
     models: dict[str, int | None] = {}
+    outputs: dict[str, int] = {}
     params: dict = {}
     seen: set[tuple] = set()
     # Do not follow redirects, expose upstream errors, or send saved keys to an
@@ -187,7 +206,7 @@ async def _fetch_models(kind: str, base: str, token: str, *, allow_empty: bool =
                     raise ValueError("Invalid account model list")
                 data = {"data": [{**item, "id": item.get("slug")} for item in data["models"]
                                  if isinstance(item, dict) and item.get("visibility") == "list"]}
-            params = _parse_page(kind, data, models)
+            params = _parse_page(kind, data, models, outputs)
             if not params:
                 break
             cursor = tuple(params.items())
@@ -200,8 +219,9 @@ async def _fetch_models(kind: str, base: str, token: str, *, allow_empty: bool =
         raise ValueError('Provider returned no supported models; enter model identifiers manually')
     from .model_metadata import fill_missing_contexts
 
-    await fill_missing_contexts(kind, base, models)
-    return {'models': list(models), 'model_contexts': {m: n for m, n in models.items() if n is not None}}
+    await fill_missing_contexts(kind, base, models, outputs=outputs)
+    return {'models': list(models), 'model_contexts': {m: n for m, n in models.items() if n is not None},
+            **({'model_output_limits': outputs} if outputs else {})}
 
 
 async def discover_models(request):
@@ -246,6 +266,7 @@ def _apply_catalog(value: dict, catalog: dict, overrides: dict) -> None:
     value.update(
         models=models,
         discovered_model_contexts=reported,
+        model_output_limits={m: n for m, n in catalog.get('model_output_limits', {}).items() if m in models},
         model_context_overrides=overrides,
         model_contexts={**reported, **overrides},
         model_sync_at=time.time(),
@@ -292,7 +313,8 @@ def apply_auto_save(value: dict, previous: dict, catalog: dict | None) -> None:
         # An old/manual list is a valid fallback, not discovered metadata.
         reported = {}
         overrides = {**(previous.get('model_contexts') or {}), **overrides}
-    _apply_catalog(value, {'models': previous['models'], 'model_contexts': reported}, overrides)
+    _apply_catalog(value, {'models': previous['models'], 'model_contexts': reported,
+                           'model_output_limits': previous.get('model_output_limits', {})}, overrides)
     value['model_sync_at'] = previous.get('model_sync_at')
     value['model_sync_error'] = _SYNC_ERROR
 

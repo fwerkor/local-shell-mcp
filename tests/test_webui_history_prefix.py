@@ -83,7 +83,7 @@ async def test_automatic_summary_replaces_history_only_at_checkpoint(history_sta
     db, store, job, profile = history_state
     WorkspaceRepository(db).save_setting('alice', 'endpoints', {
         'summarization': {'enabled': True, 'retainRecent': {'turns': 1}},
-        'agents': {'maxContextTokens': 512}})
+        'agents': {'maxContextTokens': 4000}})
 
     async def summary(*args, **kwargs):
         yield '## Checkpoint\nRetain the topic.'
@@ -94,7 +94,7 @@ async def test_automatic_summary_replaces_history_only_at_checkpoint(history_sta
     runner = AgentRunner('alice', job, db, store, scopes=set(), grant_expires=None,
         stream_tools=summary, stream_text=summary, on_text=emit, profile=profile)
     originals = _history()
-    state = AgentLoopState(AgentContext(profile, [], parameters={'max_context_tokens': 512}),
+    state = AgentLoopState(AgentContext(profile, [], parameters={'max_context_tokens': 4000}),
                            copy.deepcopy(originals))
     await runner._before_model(state)
     assert any(message.get('role') == 'system' and '<summary>' in str(message.get('content'))

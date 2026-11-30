@@ -37,6 +37,7 @@ class ProviderConfig:
     virtual_stream_wrapper: Callable[..., AsyncIterator] | None = field(default=None, repr=False, compare=False)
     virtual_failures: dict[tuple[str, str], tuple[float, Exception]] = field(default_factory=dict, repr=False, compare=False)
     session_id: str | None = None
+    max_output_tokens: int | None = None
 
 
 def bind_model_session(config: ProviderConfig, conversation_id: str, namespace: str = "") -> ProviderConfig:
@@ -137,10 +138,14 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
     if kind == "virtual":
         from .virtual_channels import physical_members
         name = model or value["models"][0]
-        if name not in value["models"] or not list(physical_members(value, name)):
+        members = list(physical_members(value, name))
+        if name not in value["models"] or not members:
             raise ValueError("No available models in this virtual channel")
+        output_limits = [(stored.get("model_output_limits") or {}).get(member["model"])
+                         for member, stored in members]
+        output_limits = [n for n in output_limits if type(n) is int and n > 0]
         return ProviderConfig(kind, name, "", "", sampling=(value.get("model_sampling") or {}).get(name, {}),
-                              virtual_channel=value["name"])
+                              virtual_channel=value["name"], max_output_tokens=min(output_limits, default=None))
     token, base = value.get("api_key", ""), value["base_url"]
     if not model and not value["models"]:
         raise ValueError("No available models in this channel")
@@ -164,7 +169,8 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
     return ProviderConfig(kind, name, url, token,
                           sampling=(value.get('model_sampling') or {}).get(name, {}),
                           account_channel=value.get('name') if value.get('oauth_id') else None,
-                          account_id=value.get('oauth_id'), auth_method=value.get('auth_method'))
+                          account_id=value.get('oauth_id'), auth_method=value.get('auth_method'),
+                          max_output_tokens=(value.get('model_output_limits') or {}).get(name))
 
 
 async def _data_frames(response) -> AsyncIterator[str]:
@@ -286,6 +292,7 @@ class ModelUsage:
     cache_write: int | None = None
     channel: str | None = None
     model: str | None = None
+    reasoning_tokens: int | None = None
 
 
 def _usage_count(value: object) -> int | None:
@@ -295,12 +302,16 @@ def _usage_count(value: object) -> int | None:
 def _usage_frame(provider: str, event: dict, previous: ModelUsage | None = None) -> ModelUsage | None:
     cached_read = None
     cached_write = None
+    reasoning_tokens = None
     if provider == 'openai':
         usage = event.get('usage')
         if not isinstance(usage, dict):
             return previous
         raw_input = usage.get('prompt_tokens', usage.get('input_tokens'))
         raw_output = usage.get('completion_tokens', usage.get('output_tokens'))
+        output_details = usage.get('completion_tokens_details', usage.get('output_tokens_details'))
+        if isinstance(output_details, dict):
+            reasoning_tokens = _usage_count(output_details.get('reasoning_tokens'))
         details = usage.get('prompt_tokens_details', usage.get('input_tokens_details'))
         if isinstance(details, dict):
             cached_read = _usage_count(details.get('cached_tokens'))
@@ -340,12 +351,13 @@ def _usage_frame(provider: str, event: dict, previous: ModelUsage | None = None)
             return previous
         raw_input = usage.get('promptTokenCount')
         raw_output = usage.get('candidatesTokenCount')
+        reasoning_tokens = _usage_count(usage.get('thoughtsTokenCount'))
         cached_read = _usage_count(usage.get('cachedContentTokenCount'))
     if _usage_count(raw_input) is None or _usage_count(raw_output) is None:
         return previous
     if (cached_read or 0) + (cached_write or 0) > raw_input:
         cached_read = cached_write = None
-    return ModelUsage(provider, raw_input, raw_output, cached_read, cached_write)
+    return ModelUsage(provider, raw_input, raw_output, cached_read, cached_write, reasoning_tokens=reasoning_tokens)
 
 
 def _openai_reasoning_fragments(delta: dict) -> list[str]:

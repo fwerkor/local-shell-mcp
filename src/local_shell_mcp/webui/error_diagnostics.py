@@ -104,6 +104,8 @@ def _exception_details(exc: BaseException, credentials: tuple[str, ...]) -> list
     if isinstance(exc, ProviderStreamError):
         reason = redact_provider_value(reason, credentials)
     lines = [f"Exception: {type(exc).__name__}", f"Reason: {reason}"]
+    if isinstance(exc, SummaryResponseError):
+        lines.extend(exc.diagnostics)
     if isinstance(exc, ProviderStreamError):
         lines.extend(f"Provider {key}: {redact_provider_value(value, credentials)}"
                      for key, value in exc.fields.items())
