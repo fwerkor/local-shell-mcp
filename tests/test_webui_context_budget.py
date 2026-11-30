@@ -27,7 +27,7 @@ def ctx(tmp_path):
     store = GenerationStore(database)
     repo = WorkspaceRepository(database)
     repo.save_setting('a', 'endpoints', {'summarization': {'enabled': True,
-        'retainRecent': {'turns': 2}, 'parameters': {'maxSummaryTokens': 200}}})
+        'retainRecent': {'turns': 2}}})
     profile = ProviderConfig('openai', 'test', 'https://test.invalid/chat/completions', '')
     return database, store, repo, profile
 
@@ -177,7 +177,7 @@ async def _empty_text(*args, **kwargs):
 @pytest.mark.asyncio
 async def test_runtime_auto_compacts_with_real_model_callback_and_resume(ctx):
     db, store, _, profile = ctx
-    g = _conversation(store, count=5, size=80)
+    g = _conversation(store, count=5, size=800)
     next_run, _ = store.begin('a', {'text': 'last question', 'conversationId': g.conversation_id,
                                    'parentMessageId': g.response_message_id})
     called = []
@@ -191,7 +191,7 @@ async def test_runtime_auto_compacts_with_real_model_callback_and_resume(ctx):
     runner = AgentRunner('a', next_run, db, store, scopes=set(), grant_expires=None,
                          stream_tools=_empty_text, stream_text=summarize, on_text=emit, profile=profile)
     original = store.history('a', g.conversation_id, message_id=next_run.user_message_id)
-    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 300}), original)
+    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 4000}), original)
     await runner._before_model(state)
     assert called
     usage = [value['data'] for _, value in store.events('a', next_run.run_id)
@@ -237,7 +237,7 @@ async def test_summary_failure_stops_generation_and_preserves_history(ctx, monke
     with pytest.raises(CompactionFailed, match='model generation stopped'):
         await run_agent_loop(state, stream_tools=main_model, stream_text=main_model,
                              dispatch=None, before_model=runner._before_model, on_text=_emit_noop)
-    assert len(attempts) == 9  # initial request plus eight retries
+    assert len(attempts) == 10  # initial request, eight retries, then fragment recovery
     assert model_calls == []
     assert original == state.messages
     assert not called_summary(store, pending.run_id)
@@ -258,7 +258,7 @@ def called_summary(store, run_id):
 @pytest.mark.asyncio
 async def test_cancelled_summary_does_not_persist_checkpoint(ctx):
     db, store, _, profile = ctx
-    prev = _conversation(store, count=5, size=80)
+    prev = _conversation(store, count=5, size=800)
     g, _ = store.begin('a', {'text': 'new prompt', 'conversationId': prev.conversation_id,
                              'parentMessageId': prev.response_message_id})
 
@@ -269,7 +269,7 @@ async def test_cancelled_summary_does_not_persist_checkpoint(ctx):
     runner = AgentRunner('a', g, db, store, scopes=set(), grant_expires=None,
                          stream_tools=_empty_text, stream_text=cancel, on_text=_emit_noop, profile=profile)
     original = store.history('a', g.conversation_id, message_id=g.user_message_id)
-    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 320}), list(original))
+    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 4000}), list(original))
     with pytest.raises(asyncio.CancelledError):
         await runner._before_model(state)
     assert state.messages == original
@@ -470,7 +470,7 @@ async def test_default_threshold_compacts_one_long_running_turn(ctx):
                          stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop,
                          profile=profile)
     original = [{'role': 'user', 'content': 'Keep monitoring'},
-                *_tool_exchange('old', 700), *_tool_exchange('recent', 10)]
+                *_tool_exchange('old', 7000), *_tool_exchange('recent', 10)]
     budget = calculate_budget([*runner._conversation_context(), *original], [], 1000)
     input_tokens = budget.message_tokens + budget.instruction_tokens + budget.tool_schema_tokens
     below = int(input_tokens / 0.84)
@@ -643,8 +643,7 @@ async def test_auto_compaction_can_recover_after_more_than_three_failures(ctx, m
     db, store, repo, profile = ctx
     run, _ = store.begin('a', {'text': 'Keep reading'})
     repo.save_setting('a', 'endpoints', {'summarization': {
-        'trigger': {'type': 'token_ratio', 'value': 0.05},
-        'parameters': {'maxSummaryTokens': 200}}})
+        'trigger': {'type': 'token_ratio', 'value': 0.05}}})
     attempts = []
 
     async def summarize(_profile, messages, **kwargs):
@@ -799,3 +798,100 @@ async def test_failed_summary_reports_earlier_attempts(ctx, monkeypatch):
     assert 'Earlier summary attempts:' in detail
     assert 'ReadError' in detail and 'ReadTimeout' in detail
     assert 'Summarization produced empty output' in detail
+
+
+def test_summary_budget_uses_remaining_context_not_fixed_summary_length():
+    from local_shell_mcp.webui.context_budget import summary_generation_budget
+
+    messages = [{'role': 'user', 'content': 'history ' * 1000}]
+    estimated = sum(map(message_token_count, messages))
+    assert summary_generation_budget(messages, 1000000) == 980000 - estimated
+    assert summary_generation_budget(messages, 1000000, output_limit=32768) == 32768
+    assert summary_generation_budget(messages, 1000000, calibration_ratio=1.2) < 980000 - estimated
+    assert summary_generation_budget(messages, 100) == 0
+    assert summary_generation_budget(messages, None) is None
+    assert summary_generation_budget(messages, None, output_limit=65536) == 65536
+
+
+@pytest.mark.asyncio
+async def test_manual_compaction_adapts_to_real_provider_capacity(ctx, monkeypatch):
+    db, store, repo, profile = ctx
+    repo.save_setting('a', 'endpoints', {'agents': {'maxContextTokens': 100000}})
+    run, _ = store.begin('a', {'text': 'Remember all records'})
+    history = [{'role': 'user', 'content': 'old ' * 40000 + ' FINAL_SOURCE_MARKER'}]
+    accepted = []
+    attempts = []
+
+    async def summarize(_profile, messages, **kwargs):
+        size = sum(map(message_token_count, messages))
+        limit = kwargs['max_tokens']
+        attempts.append((size, limit))
+        if size + limit > 30000:
+            raise httpx.HTTPStatusError('context length exceeded',
+                request=httpx.Request('POST', profile.url),
+                response=httpx.Response(400, json={'error': {'code': 'context_length_exceeded'}}))
+        assert not called_summary(store, run.run_id)
+        accepted.append(messages)
+        yield 'Fragment checkpoint.'
+        from local_shell_mcp.webui.providers import ModelFinish
+        yield ModelFinish('openai', 'stop')
+
+    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', (0,))
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop, profile=profile)
+    await runner._manual_compact(history)
+    assert attempts[0][1] > 32768
+    assert len(accepted) >= 2
+    assert all(size + limit <= 30000 for size, limit in attempts[-len(accepted):])
+    assert 'FINAL_SOURCE_MARKER' in accepted[-1][0]['content']
+    assert 'Fragment checkpoint.' in accepted[-1][-1]['content']
+    assert called_summary(store, run.run_id)
+
+
+@pytest.mark.asyncio
+async def test_summary_learns_explicit_provider_output_ceiling(ctx):
+    db, store, _, profile = ctx
+    run, _ = store.begin('a', {'text': 'Summarize'})
+    attempts = []
+
+    async def summarize(_profile, messages, **kwargs):
+        limit = kwargs['max_tokens']
+        attempts.append(limit)
+        if limit > 32768:
+            raise httpx.HTTPStatusError('invalid max_completion_tokens', request=httpx.Request('POST', profile.url),
+                response=httpx.Response(400, json={'error': {'param': 'max_completion_tokens',
+                    'message': 'max_completion_tokens must be at most 32768'}}))
+        from local_shell_mcp.webui.providers import ModelFinish, ModelThought, ModelUsage
+        yield ModelThought('thinking', 'reasoning')
+        yield 'Complete checkpoint.'
+        yield ModelUsage('openai', 500, 5000, reasoning_tokens=4900)
+        yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop, profile=profile)
+    assert await runner._summarize_history([{'role': 'user', 'content': 'history ' * 400}],
+                                          context_limit=100000) == 'Complete checkpoint.'
+    assert attempts[0] > 32768
+    assert attempts[1:] == [32768]
+
+
+@pytest.mark.asyncio
+async def test_unknown_finish_uses_total_output_including_reasoning(ctx, monkeypatch):
+    from local_shell_mcp.webui.compaction import SummaryResponseError
+    from local_shell_mcp.webui.context_budget import SummaryRequestLimits
+    from local_shell_mcp.webui.providers import ModelUsage
+    db, store, _, profile = ctx
+    run, _ = store.begin('a', {'text': 'Summarize'})
+    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', ())
+
+    async def summarize(*args, **kwargs):
+        yield 'Incomplete checkpoint.'
+        yield ModelUsage('openai', 500, 2048, reasoning_tokens=2000)
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop, profile=profile)
+    with pytest.raises(SummaryResponseError, match='unverified') as error:
+        await runner._request_summary(profile, [{'role': 'user', 'content': 'history'}],
+                                      SummaryRequestLimits(None, output_limit=2048))
+    assert 'Provider reasoning tokens: 2000' in error.value.diagnostics
+    assert not called_summary(store, run.run_id)

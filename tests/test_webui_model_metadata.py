@@ -59,8 +59,9 @@ def test_exact_endpoint_identity(kind, url, expected):
 
 def test_public_catalog_strict_values():
     parsed = model_metadata._parse_catalog(CATALOG)
-    assert parsed["openai"] == {"same": 400000, "manual": 200000, "not-listed": 128000}
-    assert parsed["openrouter"] == {"same": 64000}
+    assert parsed.contexts["openai"] == {"same": 400000, "manual": 200000, "not-listed": 128000}
+    assert parsed.contexts["openrouter"] == {"same": 64000}
+    assert parsed.outputs["openai"] == {"output-only": 4096}
     with pytest.raises(ValueError):
         model_metadata._parse_catalog({"openai": {"models": []}})
 
@@ -89,6 +90,7 @@ async def test_discovery_fallback_and_exact_model_identity(monkeypatch):
     result = await model_discovery._fetch_models("openai", OPENAI, "secret")
     assert result["models"] == ["same", "manual", "same-v2", "bad", "wrong-id", "output-only", "unknown"]
     assert result["model_contexts"] == {"same": 400000, "manual": 32000}
+    assert result["model_output_limits"] == {"output-only": 4096}
     result = await model_discovery._fetch_models("openai-responses", "https://openrouter.ai/api/v1", "secret")
     assert result["model_contexts"] == {"same": 64000, "manual": 32000}
     result = await model_discovery._fetch_models("openai", "https://proxy.invalid/v1", "secret")
@@ -115,12 +117,12 @@ async def test_cache_singleflight_expiry_and_failure(monkeypatch):
     cache = model_metadata._cache
     results = await asyncio.gather(*(cache.get() for _ in range(8)))
     assert calls == 1
-    assert all(r["openai"]["same"] == 400000 for r in results)
+    assert all(r.contexts["openai"]["same"] == 400000 for r in results)
     now += model_metadata._TTL + 1
     fail = True
-    assert (await cache.get())["openai"]["same"] == 400000
+    assert (await cache.get()).contexts["openai"]["same"] == 400000
     assert calls == 2
-    assert (await cache.get())["openai"]["same"] == 400000
+    assert (await cache.get()).contexts["openai"]["same"] == 400000
     assert calls == 2
     now += model_metadata._RETRY + 1
     fail = False

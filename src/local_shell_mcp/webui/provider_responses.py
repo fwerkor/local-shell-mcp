@@ -336,7 +336,7 @@ async def stream_responses(config: ProviderConfig, messages: list[dict], *, tool
     usage = _usage_frame("openai", response)
     if usage is not None:
         yield ModelUsage(PROTOCOL, usage.input_tokens, usage.output_tokens,
-                         usage.cache_read, usage.cache_write)
+                         usage.cache_read, usage.cache_write, reasoning_tokens=usage.reasoning_tokens)
     if incomplete and not emit_finish_reason:
         raise RuntimeError("Responses generation was incomplete")
     for item in replay:
