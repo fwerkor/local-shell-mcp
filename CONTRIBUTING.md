@@ -71,3 +71,16 @@ Before requesting review:
 - [ ] VS Code extension compiles when extension files change.
 - [ ] README/docs/config examples are updated when user-facing behavior changes.
 - [ ] No secrets, credentials, local tunnel tokens, or generated artifacts are committed.
+
+## Release workflow (maintainers)
+
+After merging the version bump, run **Actions → Release → Run workflow** on
+`main`. The workflow reads the version from `pyproject.toml`, validates it
+against the Python package version, and derives `vX.Y.Z` automatically.
+An existing GitHub Release blocks a fresh dispatch before any build or upload;
+a tag without a release must point to the same source commit. Release runs are
+serialized. The optional prerelease and release notes inputs remain available.
+
+If a downstream publication fails, use **Re-run failed jobs** on the original
+workflow run rather than dispatching again or rerunning all jobs. Do not move
+published tags or change the source version just to retry a failed job.
