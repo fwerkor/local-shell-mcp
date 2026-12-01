@@ -20,6 +20,9 @@ interface ControlComboboxProps {
   ariaInvalid?: boolean;
   ariaDescribedBy?: string;
   searchPlaceholder?: string;
+  /** When supplied, the caller provides server-filtered items. */
+  onSearchChange?: (value: string) => void;
+  listFooter?: React.ReactNode;
   selectPlaceholder?: string;
   isCollapsed: boolean;
   SelectIcon?: React.ReactNode;
@@ -68,6 +71,8 @@ function ControlCombobox({
   ariaInvalid,
   ariaDescribedBy,
   searchPlaceholder,
+  onSearchChange,
+  listFooter,
   selectPlaceholder,
   containerClassName,
   isCollapsed,
@@ -104,7 +109,10 @@ function ControlCombobox({
     defaultItems: items.map(getItem),
     resetValueOnHide: true,
     value: searchValue,
-    setValue: setSearchValue,
+    setValue: (value) => {
+      setSearchValue(value);
+      onSearchChange?.(value);
+    },
   });
 
   const select = Ariakit.useSelectStore({
@@ -117,10 +125,12 @@ function ControlCombobox({
   });
 
   const matches = useMemo(() => {
-    const filteredItems = matchSorter(items, searchValue, {
-      keys: ['value', 'label'],
-      baseSort: (a, b) => (a.index < b.index ? -1 : 1),
-    });
+    const filteredItems = onSearchChange
+      ? items
+      : matchSorter(items, searchValue, {
+          keys: ['value', 'label'],
+          baseSort: (a, b) => (a.index < b.index ? -1 : 1),
+        });
     const mapped = filteredItems.map(getItem);
     if (unsearchedLimit != null && searchValue.trim() === '') {
       const capped = mapped.slice(0, unsearchedLimit);
@@ -136,7 +146,7 @@ function ControlCombobox({
       return capped;
     }
     return mapped;
-  }, [searchValue, items, unsearchedLimit, selectedValue]);
+  }, [searchValue, items, unsearchedLimit, selectedValue, onSearchChange]);
 
   useEffect(() => {
     const button = buttonRef.current;
@@ -289,6 +299,7 @@ function ControlCombobox({
               )}
             </SelectRenderer>
           </Ariakit.ComboboxList>
+          {listFooter}
         </div>
       </Ariakit.SelectPopover>
     </div>
