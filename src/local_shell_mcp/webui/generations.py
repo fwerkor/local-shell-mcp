@@ -797,8 +797,8 @@ class GenerationStore:
                     latest = db.execute(
                         "SELECT checkpoint FROM agent_checkpoints WHERE owner=? "
                         "AND thread_id=? AND checkpoint_ns=? AND checkpoint IS NOT NULL "
-                        "AND expires_at>? ORDER BY checkpoint_id DESC LIMIT 1",
-                        (row['owner'], row['conversation_id'], checkpoint_ns, time.time()),
+                        "ORDER BY checkpoint_id DESC LIMIT 1",
+                        (row['owner'], row['conversation_id'], checkpoint_ns),
                     ).fetchone()
                 if latest is not None:
                     saved = json.loads(latest['checkpoint']).get('channel_values') or {}

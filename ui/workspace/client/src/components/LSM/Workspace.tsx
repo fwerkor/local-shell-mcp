@@ -273,9 +273,9 @@ export default function Workspace({ initialSection }: { initialSection?: string 
       </>}
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!!tabs.length && <div role="tablist" className="flex shrink-0 overflow-x-auto border-b border-border-light bg-surface-primary-alt">
-          {tabs.map(item => <div key={item.id} className={'flex shrink-0 items-center border-r border-border-light ' + (active === item.id ? 'bg-surface-primary' : '')}>
+          {tabs.map(item => <div key={item.id} data-context-scope className={'flex shrink-0 items-center border-r border-border-light ' + (active === item.id ? 'bg-surface-primary' : '')}>
             <button role="tab" aria-selected={active === item.id} title={item.machine + ':' + (item.kind === 'file' ? item.path : item.title)} className="flex max-w-60 items-center gap-1.5 px-3 py-2 text-xs" onClick={() => selectTab(item)}>{item.kind === 'desktop' ? <Monitor size={14}/> : <File size={14}/>}<span className="truncate">{item.title}</span>{isDirty(item) && <span aria-label="Unsaved">●</span>}</button>
-            <button className={tool + ' mr-1'} aria-label={localize('com_ui_close') + ' ' + item.title} onClick={() => closeTab(item)}><X size={13}/></button>
+            <button data-context-action className={tool + ' mr-1'} aria-label={localize('com_ui_close') + ' ' + item.title} onClick={() => closeTab(item)}><X size={13}/></button>
           </div>)}
         </div>}
         <div className="min-h-0 flex-1 overflow-hidden">

@@ -182,6 +182,7 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
             recover_attachment_deletions()
         recovery_task = None
         generation_retention_task = None
+        checkpoint_task = None
         if enabled:
             from .webui.durable_tasks import serve
 
@@ -192,6 +193,10 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
                 serve_generation_event_retention(generation_store.database),
                 name="generation-event-retention",
             )
+            from .webui.checkpoints import serve_checkpoint_maintenance
+
+            checkpoint_task = asyncio.create_task(serve_checkpoint_maintenance(generation_store.database),
+                                                  name="agent-checkpoint-maintenance")
         async with inner_app.router.lifespan_context(inner_app):
             from .dynamic_mcp import DynamicMCPManager
 
@@ -227,6 +232,9 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
                 if generation_retention_task is not None:
                     generation_retention_task.cancel()
                     await asyncio.gather(generation_retention_task, return_exceptions=True)
+                if checkpoint_task is not None:
+                    checkpoint_task.cancel()
+                    await asyncio.gather(checkpoint_task, return_exceptions=True)
                 if recovery_task is not None:
                     recovery_task.cancel()
                     await asyncio.gather(recovery_task, return_exceptions=True)

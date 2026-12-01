@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "Bestanden wisselen",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
-  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving.",
+  "com_lsm_context_open_link": "Link openen in nieuw tabblad",
+  "com_lsm_context_copy_image": "Afbeeldingsadres kopiëren",
+  "com_lsm_context_open_image": "Afbeelding openen in nieuw tabblad",
+  "com_lsm_context_copy_page": "Paginalink kopiëren",
+  "com_lsm_context_copy_selection": "Geselecteerde tekst kopiëren"
 }
