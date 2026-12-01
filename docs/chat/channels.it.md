@@ -33,11 +33,11 @@ Utilizzare TLS per gli endpoint remoti; limitare l’accesso soltanto a gateway 
 
 Il profilo integrato di OpenAI può essere configurato prima dell’avvio del servizio, utilizzando `LOCAL_SHELL_MCP_MODEL_BASE_URL` (o `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` e `LOCAL_SHELL_MCP_MODEL_API_KEY` (o `OPENAI_API_KEY`). I profili integrati di Anthropic e Google possono utilizzare rispettivamente `ANTHROPIC_API_KEY` e `GOOGLE_KEY` / `GOOGLE_API_KEY`. I profili integrati hanno priorità sugli impostazioni derivate dall’ambiente di lavoro; utilizzare canali con nomi specifici per i vari endpoint indipendenti. Le impostazioni predefinite configurate dall’ambiente di lavoro non rappresentano una soluzione efficace per proteggere le chiavi del servizio.
 
-## Autorizzazione dell’account ChatGPT.
+## Provider plugins
 
-Il canale account/Codex utilizza un flusso di autorizzazione basato su un account ChatGPT supportato, invece di utilizzare una chiave API tradizionale. Iniziare l’autorizzazione dal modulo di gestione dei canali e accedere alla pagina ufficiale di autorizzazione. In una distribuzione locale, il processo di autorizzazione può avvenire automaticamente. Se il browser non riesce a raggiungere il listener, copiare l’intera URL del callback dalla barra degli indirizzi e inserirla nella finestra di autorizzazione. È prevista una falla di connessione all’indirizzo del listener in questo flusso di autorizzazione.
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-Trattare l’URL di callback come una credenziale: non inviarlo mai in una chat e non pubblicarlo. Il Controller conserva l’autorizzazione sul server e rinnova le credenziali quando possibile. Autorizzare nuovamente l’account se scade o se l’accesso viene revocato. I modelli disponibili, i limiti del piano e gli usi consentiti sono stabiliti dal servizio account a monte; LSM non fornisce quote di abbonamento aggiuntive.
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## Scoperta dei modelli e limiti legati al contesto
 

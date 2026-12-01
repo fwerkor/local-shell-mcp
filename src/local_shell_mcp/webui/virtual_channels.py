@@ -117,11 +117,8 @@ def cooldown_for(error):
     import httpx
 
     from .agent_runtime import _retryable_model_error
-    from .model_oauth import ReauthorizationRequired
     from .provider_errors import ProviderStreamError
 
-    if isinstance(error, ReauthorizationRequired):
-        return 300
     if isinstance(error, httpx.HTTPStatusError):
         status = error.response.status_code
         if status == 429:
@@ -153,7 +150,6 @@ def snapshot_failure(error):
     """Retain only credential-redacted fields, without request bodies or tracebacks."""
     import httpx
 
-    from .model_oauth import ReauthorizationRequired
     from .provider_errors import ProviderStreamError
 
     if isinstance(error, ProviderStreamError):
@@ -169,9 +165,6 @@ def snapshot_failure(error):
             {**payload, "status": response.status_code}, event_type="http_error", response=response)
         snapshot.status_code = response.status_code
         return snapshot
-    if isinstance(error, ReauthorizationRequired):
-        return ProviderStreamError("oauth_error", code="authentication_error",
-                                   fields={"message": "Account requires reauthorization"})
     return ProviderStreamError("transport_error", fields={"type": type(error).__name__})
 
 

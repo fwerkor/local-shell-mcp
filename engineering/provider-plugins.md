@@ -1,78 +1,57 @@
 # Provider plugins
 
-Status: opt-in API-key provider integration. Not a complete OpenCode or Magpie
-runtime. Do not enable for untrusted third-party packages.
+The single-user channel editor supports a provider subset of the OpenCode v1
+plugin API, including Magpie's provider-oriented extensions. It does not run
+an external agent harness.
 
-## Design
+## Installation and lifecycle
 
-A provider plugin supplies model metadata, authentication prompts and request
-transport. LSM retains the existing four wire protocols, SSE parsing, tool-call
-decoding, token accounting, virtual channels, sampling and conversation IDs.
-Each named channel stores its own plugin authentication data; native key
-fields and the public profile API do not carry it.
+Choose OpenCode when adding a channel, install an npm package, HTTPS Git
+repository or local JavaScript/TypeScript module, then select the provider and
+authentication method. The package registry lives in the Controller state
+directory. Packages are installed into independent versioned directories with
+dependency install scripts disabled. Updates retain the plugin identity;
+removal is blocked while a channel references the plugin. Unreferenced old
+package directories are cleaned at Controller startup. An optional local
+manifest remains available for development.
 
-The supported subset follows OpenCode v1 and the
-[Magpie provider plugin contract](https://usemagpie.ai/docs/plugins):
-`config`, API-key `auth.methods` and conditional prompts, API-key authorization,
-`auth.loader` including fetch, `provider.models` and `auth.usage`. One channel
-must use a single API protocol and base URL. Catalog and wire model IDs are
-separate. Unknown SDKs are rejected rather than guessed.
+Docker includes Bun. A standalone installation uses an existing Bun or
+installs the pinned Bun version using npm on first use. If neither runtime
+nor npm is available, install Bun before using plugins.
 
-## Operator-approved installation
+Installing a plugin is an explicit choice to execute trusted code on the
+single-user Controller. There is no separate approval role or plugin
+administrator. Existing settings access controls still protect the settings
+API from unauthenticated callers. The JavaScript process is not an OS sandbox.
 
-No plugin runtime is started unless an operator has explicitly configured a
-manifest. Install Bun separately, install/review a trusted plugin and its
-dependencies in a separate directory, and create a JSON manifest with absolute
-module entry paths, for example:
+## Runtime and authentication
 
-```json
-{"acme": "/opt/lsm-provider-plugins/acme/index.mjs"}
-```
+The host implements provider metadata, ordered conditional prompts, API key
+and plugin-declared OAuth code/automatic callback flows, loader, model discovery,
+usage and refresh hooks. OAuth flows have a ten-minute expiry and cancellation.
+Credentials are encrypted in the local database, scoped to the channel and
+updated with compare-and-swap checks. Refresh operations are serialized until
+response headers arrive; independent streams can then proceed concurrently.
 
-Set `LOCAL_SHELL_MCP_PROVIDER_PLUGIN_MANIFEST` to the absolute manifest path
-on the Controller. If Bun is not on PATH, set
-`LOCAL_SHELL_MCP_PROVIDER_PLUGIN_BUN` to its executable path. The plugin choice
-appears in the existing Add channel menu. Choose the approved package,
-provider, API-key method, fill its prompts, then enter the key and save.
-The model catalog and context/output limits are imported from the plugin.
-The channel list offers an explicit model refresh; normal channel deletion
-removes the associated credential. The admin plugin endpoint also supports
-querying the usage hook.
+LSM retains its four existing protocol paths, SSE decoding, tool calls,
+usage accounting, virtual channels and model budgets. One plugin channel
+requires a single API protocol and base URL. The plugin host is started only
+when necessary and returns streaming frames through a bounded pipe. The
+user's installed plugin is responsible for its provider-specific behavior.
 
-Updating the approved module on disk changes the code used by subsequent calls.
-Remove an entry from the manifest to prevent its execution; first remove or
-reconfigure dependent channels to avoid breaking them. The controller does
-not download arbitrary npm or Git packages, execute installation scripts or
-install Bun automatically.
+## Retired native account channel
 
-## Runtime trust model
+Native Codex OAuth and its dedicated protocol handling have been removed.
+Old channel records remain as disconnected placeholders. Reauthorization in
+the channel editor replaces the record at the same channel name, retains
+matching model settings and leaves conversation and virtual-channel references
+unchanged. Old credentials are not passed to plugins. Users must authorize
+the new plugin independently.
 
-The Bun host communicates with Python over newline-delimited JSON. It starts
-on demand, and exits after each metadata operation or request. Streams preserve
-status and headers and use bounded base64 frames with pipe backpressure;
-timeouts and cancellation tear down the process. It receives a minimal
-environment and only the selected channel's credentials, not controller APIs.
-**This process boundary is not an operating-system sandbox.** A plugin runs
-with the runtime's OS permissions and must be as trusted as controller code.
-Do not expose the registry or installer to untrusted users. Deploy with a
-separately permissioned runtime before admitting less-trusted code.
+## Compatibility limits
 
-## Remaining release gates
-
-- Provide OS-level isolation, managed optional Bun installation and a safe
-  package install/update/remove workflow before supporting arbitrary packages.
-- Implement browser/device OAuth, expiry/refresh, cancellation and scoped
-  credential updates for documented provider-authorized flows. API-key plugins
-  are the only enabled authentication method today.
-- Expand compatibility with OpenCode v1, Magpie extensions and v2. The current
-  implementation does not implement a full OpenCode client or pi package
-  compatibility; account-specific hooks beyond the listed subset are not
-  guaranteed to run.
-- Validate real authorized upstream providers and complete frontend regression
-  tests. The bundled fixture is synthetic and does not contact an external API.
-- Verify legacy Codex migration using a documented, authorized replacement,
-  preserving channel identity and existing conversation/virtual references.
-  Legacy Codex remains intact; there is no automatic token import or
-  credential migration.
-
-The PR remains a draft until these release gates are satisfied.
+The tests use synthetic API-key, code and device OAuth fixtures, including
+rotation, cancellation and migration. No real third-party Codex plugin has
+been verified. Arbitrary OpenCode hooks, V2 plugins and pi packages are not
+supported; plugins must use the implemented provider contract and authorized
+provider access. The existing native API channels are unaffected.

@@ -93,7 +93,9 @@ def configured(value: dict) -> bool:
         from .virtual_channels import physical_members
         return any(configured(stored) for model in value["models"]
                    for _, stored in physical_members(value, model))
-    return bool(value["models"] and (value.get("provider_plugin") or value.get("api_key") or (value.get("oauth_id") and not value.get("oauth_error")) or (
+    if value.get("oauth_id") and not value.get("provider_plugin"):
+        return False
+    return bool(value["models"] and (value.get("provider_plugin") or value.get("api_key") or (
         value["provider"] in {"openai", "openai-responses"} and urlsplit(value["base_url"]).hostname in {"127.0.0.1", "localhost", "::1"})))
 
 
@@ -113,7 +115,7 @@ def _redact(value: dict) -> dict:
             "configured": configured(value),
             **({"provider_plugin": value["provider_plugin"]["plugin"]} if value.get("provider_plugin") else {}),
             **({k: value[k] for k in ("routes", "strategy", "session_affinity")} if value["provider"] == "virtual" else {}),
-            **({"auth_method": value["auth_method"], "oauth_error": value.get("oauth_error")}
+            **({"auth_method": value["auth_method"], "oauth_error": "Reconnect using a provider plugin"}
                if value.get("oauth_id") else {})}
 
 
@@ -391,10 +393,8 @@ async def provider_profiles(request):
         previous_connection = None
         previous_key = _CHANNEL_PREFIX + old_name if renaming else key
         saved = _repo().setting(_OWNER, previous_key)
-        if isinstance(saved, dict) and saved.get("oauth_id") and (
-            value["api_key"] is not None or value["base_url"] != saved["base_url"] or value["provider"] != saved["provider"]
-        ):
-            raise HTTPException(400, detail="Account channel authentication and endpoint cannot be changed")
+        if isinstance(saved, dict) and saved.get("oauth_id"):
+            raise HTTPException(409, detail="Reconnect the legacy channel using a provider plugin")
         if isinstance(saved, dict) and saved.get("provider_plugin") and (
                 value["api_key"] is not None or value["base_url"] != saved["base_url"]
                 or value["provider"] != saved["provider"] or value["auto_discover"]
@@ -435,10 +435,7 @@ async def provider_profiles(request):
             if previous and previous.get("provider") != value["provider"]:
                 raise HTTPException(409, detail="Existing channel provider type cannot be changed")
             if previous.get("oauth_id"):
-                if value["api_key"] is not None or value["base_url"] != previous["base_url"] or value["provider"] != previous["provider"]:
-                    raise HTTPException(400, detail="Account channel authentication and endpoint cannot be changed")
-                for field in ("auth_method", "oauth_id", "oauth_credentials", "oauth_error"):
-                    value[field] = previous[field]
+                raise HTTPException(409, detail="Reconnect the legacy channel using a provider plugin")
             if previous.get("provider_plugin"):
                 if (value["api_key"] is not None or value["base_url"] != previous["base_url"]
                         or value["provider"] != previous["provider"] or value["auto_discover"]

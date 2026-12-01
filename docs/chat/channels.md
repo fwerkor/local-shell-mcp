@@ -31,11 +31,11 @@ Use TLS for remote endpoints, restrict access to trusted private gateways, and c
 
 The built-in OpenAI profile can be configured before launch using `LOCAL_SHELL_MCP_MODEL_BASE_URL` (or `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` and `LOCAL_SHELL_MCP_MODEL_API_KEY` (or `OPENAI_API_KEY`). The built-in Anthropic and Google profiles can read `ANTHROPIC_API_KEY` and `GOOGLE_KEY` / `GOOGLE_API_KEY` respectively. Saved built-in profiles take precedence over their environment-derived fallback; use named channels for multiple independent endpoints. Environment-configured defaults are not an alternative to protecting service secrets.
 
-## ChatGPT account authorization
+## Provider plugins
 
-The account/Codex channel uses a supported ChatGPT account authorization flow rather than an ordinary API key. Start authorization from channel management and sign in on the official authorization page. On a local deployment the callback can complete automatically. If the browser cannot reach the loopback listener, copy the entire callback URL from its address bar and paste it into the authorization dialog. A connection failure at the loopback address is expected in this manual flow.
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-Treat the callback URL as a credential; never send it in a chat or post it publicly. The Controller stores authorization on the server and refreshes credentials when possible. Reauthorize if the account expires or access is revoked. Available models, plan limits and permitted usage are determined by the upstream account service; LSM does not provide additional subscription quota.
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## Model discovery and context limits
 

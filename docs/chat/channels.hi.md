@@ -33,11 +33,11 @@
 
 इनबिल्ट ऑपनAI प्रोफाइल को लॉन्च होने से पहले `LOCAL_SHELL_MCP_MODEL_BASE_URL` (या `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` एवं `LOCAL_SHELL_MCP_MODEL_API_KEY` (या `OPENAI_API_KEY`) का उपयोग करके सेट किया जा सकता है। इनबिल्ट एंथ्रोपिक एवं गूगल प्रोफाइलों को क्रमशः `ANTHROPIC_API_KEY` एवं `GOOGLE_KEY`/`GOOGLE_API_KEY` का उपयोग करके डेटा पढ़ने की सुविधा है। सेवारत इनबिल्ट प्रोफाइल, अपने वातावरण से प्राप्त डेटा से अधिक महत्वपूर्ण हैं; इसलिए कई स्वतंत्र एंडपॉइंटों के लिए नामित चैनलों का उपयोग करना बेहतर है। वातावरण द्वारा सेट किए गए डिफ़ॉल्ट मान, सेवा-गुप्त जानकारियों की सुरक्षा के लिए विकल्प नहीं हैं।
 
-## चैटजीपीटी खाते का अधिकृतकरण/Authorization of ChatGPT account
+## Provider plugins
 
-इस चैनल/कोडेक्स में, सामान्य API की बजाय, ChatGPT अकाउंट ऑथरिटी फॉर्मूले का उपयोग किया गया है। ऑथरिटी प्रक्रिया को चैनल मैनेजमेंट से शुरू करें, एवं आधिकारिक ऑथरिटी पृष्ठ पर लॉग इन करें। स्थानीय विस्तारण के मामले में, कॉलबैक प्रक्रिया स्वचालित रूप से पूरी हो जाती है। यदि ब्राउज़र लूपबैक लिसनर तक नहीं पहुँच पाता, तो कॉलबैक URL को उसके एड्रेस बार से कॉपी करके ऑथरिटी डायलॉग में पेस्ट करें। इस मैनुअल प्रक्रिया में लूपबैक एड्रेस पर कनेक्शन विफल होना सामान्य है।
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-कॉलबैक URL को क्रेडेंशियल की तरह संभालें: इसे कभी चैट में न भेजें और न सार्वजनिक करें। Controller सर्वर पर प्राधिकरण सहेजता है और संभव होने पर क्रेडेंशियल नवीनीकृत करता है। खाता समाप्त होने या पहुँच रद्द होने पर फिर से प्राधिकृत करें। उपलब्ध मॉडल, प्लान की सीमाएँ और अनुमत उपयोग अपस्ट्रीम खाता सेवा तय करती है; LSM कोई अतिरिक्त सदस्यता कोटा नहीं देता।
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## मॉडल डिस्कवरी एवं संदर्भ सीमाएँ
 

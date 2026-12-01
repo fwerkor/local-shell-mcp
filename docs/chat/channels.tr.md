@@ -33,11 +33,11 @@ Uzak uç noktalarda TLS kullanılmalıdır. Erişim, yalnızca güvenilir özel 
 
 Güçlendirilmiş OpenAI profili, uygulama başlatılmadan önce `LOCAL_SHELL_MCP_MODEL_BASE_URL` (veya `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` ve `LOCAL_SHELL_MCP_MODEL_API_KEY` (veya `OPENAI_API_KEY`) ayarlarından oluşturulabilir. Güçlendirilmiş Anthropic ve Google profilleri ise sırasıyla `ANTHROPIC_API_KEY` ve `GOOGLE_KEY`/`GOOGLE_API_KEY` değerlerini okuyabilirler. Kaydedilen güçlendirilmiş profiller, çevresel olarak oluşturulan alternatiflerden daha üstün durumdadır; birden fazla bağımsız uç nokta için isimli kanallar kullanılmalıdır. Çevresel olarak ayarlanan varsayılan değerler, servis sırlarını korumanın bir alternatifi değildir.
 
-## ChatGPT hesabının yetkilendirilmesi
+## Provider plugins
 
-Bu kanal, normal bir API anahtarı yerine, desteklenen ChatGPT hesabı yetkilendirme işlemini kullanır. Yetkilendirme işlemi, kanal yönetimi bölümünden başlar ve resmi yetkilendirme sayfasında oturum açılır. Yerel bir dağıtım durumunda, çağrı döngüsü otomatik olarak tamamlanabilir. Eğer tarayıcı, loopback dinleyicisine ulaşamıyorsa, çağrı döngüsünün tüm URL’sini adres çubuğundan kopyalayıp yetkilendirme dialogına yapıştırın. Bu manuel işlemde, loopback adresinde bir bağlantı sorunu beklenmektedir.
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-Geri çağırma URL'sini kimlik bilgisi olarak ele alın; asla sohbette göndermeyin veya yayımlamayın. Controller yetkilendirmeyi sunucuda saklar ve mümkün olduğunda kimlik bilgilerini yeniler. Hesabın süresi dolarsa veya erişim iptal edilirse yeniden yetkilendirin. Kullanılabilir modelleri, plan sınırlarını ve izin verilen kullanımı üst hesap hizmeti belirler; LSM ek abonelik kotası sağlamaz.
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## Model keşfi ve bağlam sınırları
 

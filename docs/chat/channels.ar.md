@@ -33,11 +33,11 @@
 
 يمكن تهيئة إعدادات OpenAI المدمجة قبل البدء في العمل، باستخدام `LOCAL_SHELL_MCP_MODEL_BASE_URL` (أو `OPENAI_BASE_URL`)، و`LOCAL_SHELL_MCP_MODEL`، و`LOCAL_SHELL_MCP_MODEL_API_KEY` (أو `OPENAI_API_KEY`). يمكن لإعدادات Anthropic وGoogle المدمجة قراءة `ANTHROPIC_API_KEY` و`GOOGLE_KEY` / `GOOGLE_API_KEY` على التوالي. الإعدادات المخزنة تكون ذات أولوية على الإعدادات الافتراضية الخاصة بالبيئة؛ استخدم القنوات المسماة للاتصال بعدة نقاط بعيدة. الإعدادات الافتراضية المخصصة للبيئة ليست بديلًا لحماية أسرار الخدمة.
 
-## تفويض حساب ChatGPT:
+## Provider plugins
 
-قناة الحساب/الكود تستخدم عملية تأكيد صلاحية حساب ChatGPT، وليس مفتاح API العادي. يمكن بدء عملية التأكيد من خلال إدارة القناة، ثم تسجيل الدخول إلى صفحة التأكيد الرسمية. في الحالات المحلية، يمكن أن يتم إكمال عملية التأكيد تلقائيًا. إذا لم يتمكن المتصفح من الوصول إلى جهاز الاستماع، فيمكن نسخ رابط العملية بأكمله من شريط العناوين، ثم وضعه في مربع الحوار الخاص بالتأكيد. من المتوقع حدوث عطل في الاتصال عند عنوان الاستماع هذا.
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-تعامل مع عنوان URL للاستدعاء العكسي باعتباره بيانات اعتماد: لا ترسله أبداً في محادثة ولا تنشره علناً. يخزن Controller التفويض على الخادم ويجدد بيانات الاعتماد عندما يكون ذلك ممكناً. أعد تفويض الحساب إذا انتهت صلاحيته أو أُلغي الوصول إليه. تحدد خدمة الحساب الأصلية النماذج المتاحة وحدود الخطة والاستخدام المسموح به؛ ولا يوفر LSM حصة اشتراك إضافية.
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## اكتشاف النماذج وحدود السياق
 

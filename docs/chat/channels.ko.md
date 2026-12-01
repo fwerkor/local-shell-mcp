@@ -33,11 +33,11 @@ OpenAI와 호환되는 서버가 Controller 자체에서 수신을 받도록 하
 
 내장된 OpenAI 프로필은 실행 전에 `LOCAL_SHELL_MCP_MODEL_BASE_URL`(또는 `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL`, `LOCAL_SHELL_MCP_MODEL_API_KEY`(또는 `OPENAI_API_KEY`)을 설정할 수 있습니다. 내장된 Anthropic 및 Google 프로필은 각각 `ANTHROPIC_API_KEY`와 `GOOGLE_KEY`/`GOOGLE_API_KEY`를 읽어들일 수 있습니다. 저장된 내장 프로필들은 환경에서 생성된 대체 설정보다 우선합니다. 여러 독립적인 엔드포인트를 사용할 경우에는 이름이 지정된 채널을 사용해야 합니다. 환경에 의해 설정된 기본값들은 서비스의 비밀을 보호하는 방법이 아닙니다.
 
-## ChatGPT 계정의 권한 부여
+## Provider plugins
 
-이 채널에서는 일반적인 API 키 대신, 지원되는 ChatGPT 계정 인증 방식을 사용합니다. 채널 관리 메뉴에서 인증을 시작한 후, 공식 인증 페이지에 로그인하세요. 로컬 배포의 경우, 콜백 과정이 자동으로 완료될 수 있습니다. 만약 브라우저가 리플링크리스너에 접속할 수 없다면, 브라우저의 주소 표시줄에서 전체 콜백 URL을 복사하여 인증 대화상자에 붙여넣으세요. 이 수동적인 인증 방식에서는 리플링크 주소에서 연결 실패가 발생할 가능성이 있습니다.
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-콜백 URL은 자격 증명으로 취급하고 채팅에 보내거나 공개하지 마세요. Controller는 서버에 인증 정보를 저장하고 가능한 경우 자격 증명을 갱신합니다. 계정이 만료되거나 접근 권한이 취소되면 다시 인증하세요. 사용 가능한 모델, 요금제 제한 및 허용된 사용 방식은 상위 계정 서비스에서 결정하며 LSM은 추가 구독 할당량을 제공하지 않습니다.
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## 모델 발견 및 맥락의 제한
 

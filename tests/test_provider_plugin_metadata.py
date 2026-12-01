@@ -27,7 +27,7 @@ class ProviderPluginMetadataTest(unittest.TestCase):
         frame, = self.rpc()
         provider, = frame['result']
         self.assertEqual(provider['id'], 'acme')
-        self.assertEqual([m['type'] for m in provider['methods']], ['api', 'oauth'])
+        self.assertEqual([m['type'] for m in provider['methods']], ['api', 'oauth', 'oauth'])
         model, = provider['models']
         self.assertEqual((model['id'], model['context'], model['output']), ('coder', 200000, 32000))
 

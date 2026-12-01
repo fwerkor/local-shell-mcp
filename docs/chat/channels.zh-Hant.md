@@ -32,11 +32,11 @@
 
 啟動前可以透過 `LOCAL_SHELL_MCP_MODEL_BASE_URL`（或 `OPENAI_BASE_URL`）、`LOCAL_SHELL_MCP_MODEL` 和 `LOCAL_SHELL_MCP_MODEL_API_KEY`（或 `OPENAI_API_KEY`）設定內建 OpenAI 渠道。內建 Anthropic、Google 渠道分別讀取 `ANTHROPIC_API_KEY` 和 `GOOGLE_KEY` / `GOOGLE_API_KEY`。已經儲存的內建渠道優先於環境變數派生的預設值；多個獨立端點應使用命名渠道。環境變數同樣需要作為服務憑證保護。
 
-## ChatGPT 帳戶授權
+## 供应商插件
 
-帳戶/Codex 渠道採用受支援的 ChatGPT 帳戶授權流程，不需要普通 API Key。從渠道管理發起授權，在官方授權頁面登入。本地部署可以自動接收回撥。如果瀏覽器無法訪問 loopback 監聽器，從位址列複製完整回撥 URL，貼上到授權對話方塊。手動流程中 loopback 頁面出現連線失敗是正常的。
+在渠道管理中选择 OpenCode 供应商，安装可信的 npm 包、HTTPS Git 仓库或本地模块。插件可以声明认证方式、输入字段及模型。按照插件提供的授权流程登录，并保存渠道。插件将在控制端执行代码，请仅安装可信的插件，并遵守供应商的授权范围。
 
-回撥 URL 屬於憑證，不應傳送到聊天中或公開分享。Controller 在服務端儲存授權並在可行時重新整理憑證。帳戶失效或授權撤銷後需要重新授權。模型可用性、套餐額度與使用規則取決於上游帳戶服務，LSM 不會提供額外訂閱額度。
+旧版内置 Codex 渠道已停用；在原渠道旁选择重新授权，使用兼容插件重新登录即可保留渠道名称和会话引用。不会自动导入旧凭据。
 
 ## 自動發現模型與上下文長度
 

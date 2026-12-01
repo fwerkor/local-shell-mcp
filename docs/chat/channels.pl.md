@@ -33,11 +33,11 @@ Używaj protokołu TLS przy komunikacji z dalekimi końcówkami. Ogranicz dostę
 
 Wbudowany profil OpenAI można konfigurować przed uruchomieniem za pomocą `LOCAL_SHELL_MCP_MODEL_BASE_URL` (lub `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` oraz `LOCAL_SHELL_MCP_MODEL_API_KEY` (lub `OPENAI_API_KEY`). Wbudowane profile Anthropic i Google mogą korzystać z `ANTHROPIC_API_KEY` i `GOOGLE_KEY` / `GOOGLE_API_KEY`. Wbudowane profile mają pierwszeństwo nad domynowymi ustawieniami środowiska. Używaj kanałów nazwanych dla wielu niezależnych końcówek. Domynowe ustawienia środowiska nie są alternatywą dla ochrony tajemnic usługi.
 
-## Autoryzacja konta ChatGPT
+## Provider plugins
 
-Kanał „Account/Codex” wykorzystuje autoryzację za pomocą aktywowanego konta ChatGPT, a nie zwykłego klucza API. Autoryzacę należy przeprowadzić poprzez zarządzanie kanałami i logowanie się na oficjalnej stronie autoryzacji. W przypadku lokalnego wdrożenia, zwrot danych może zostać zrealizowany automatycznie. Jeśli przeglądarce nie uda się dotrzeć do odbiornika danych, należy kopić całą adresę URL zwrotu danych i wkleić ją do okna dialogowego związanego z autoryzacją. W tym manualnym procesie może wystąpić błąd połączenia na stronie odbiornika danych.
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-Traktuj URL wywołania zwrotnego jak dane uwierzytelniające: nigdy nie przesyłaj go w rozmowie ani nie publikuj. Controller przechowuje autoryzację na serwerze i w miarę możliwości odnawia dane uwierzytelniające. Ponownie autoryzuj konto po wygaśnięciu lub cofnięciu dostępu. Dostępne modele, limity planu i dozwolone użycie określa nadrzędna usługa konta; LSM nie zapewnia dodatkowego limitu subskrypcji.
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## Oznaczanie modeli i ograniczenia kontekstowe
 

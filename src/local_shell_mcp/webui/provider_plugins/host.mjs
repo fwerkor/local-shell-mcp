@@ -12,6 +12,23 @@ globalThis.console = new Console(process.stderr, process.stderr);
 const providers = new Map();
 const config = { provider: Object.create(null) };
 let initialized = false;
+let pendingAuthorization;
+let currentAuth;
+let currentProvider;
+let activeRequest;
+const client = Object.freeze({
+  auth: Object.freeze({
+    async set({path, body}) {
+      if (!currentProvider || path?.id !== currentProvider || !currentAuth) fail();
+      currentAuth = validAuth(body);
+      await frame({id: activeRequest, event: 'auth', auth: currentAuth});
+      return {data: true};
+    },
+  }),
+  config: {async get() { return {data: config}; }},
+  app: {async log() { return {data: undefined}; }},
+  tui: {async showToast() { return {data: undefined}; }},
+});
 const text = (value, fallback = '') => typeof value === 'string' ? value : fallback;
 const fail = () => { throw new Error('Invalid provider plugin request'); };
 
@@ -42,7 +59,7 @@ async function init({ entry }) {
   const exports = module.default?.server ? [module.default.server] : Object.values(module).map(value => typeof value === 'function' ? value : value?.server).filter(value => typeof value === 'function');
   for (const plugin of new Set(exports)) {
     // No live LSM controller, filesystem API, credentials, or session is passed.
-    const hooks = await plugin({ client: Object.freeze({}) });
+    const hooks = await plugin({ client, directory: process.cwd(), worktree: process.cwd(), project: { id: "lsm", worktree: process.cwd() } });
     await hooks?.config?.(config);
     const id = hooks?.auth?.provider;
     if (typeof id === 'string' && id && Array.isArray(hooks.auth.methods)) {
@@ -97,11 +114,64 @@ async function nextPrompt(params, collect = false) {
   return collect ? { complete: true, answers } : { complete: true };
 }
 
-function apiAuth(params) {
-  const auth = params.auth;
-  if (auth?.type !== 'api' || typeof auth.key !== 'string' || !auth.key || auth.key.length > 16384) fail();
-  if (!providers.has(params.provider)) fail();
+function validAuth(auth) {
+  if (!auth || typeof auth !== 'object' || Array.isArray(auth)) fail();
+  if (auth.type === 'api') {
+    if (typeof auth.key !== 'string' || !auth.key || auth.key.length > 16384) fail();
+  } else if (auth.type === 'oauth') {
+    if (typeof auth.access !== 'string' || !auth.access || typeof auth.refresh !== 'string' ||
+        !Number.isFinite(auth.expires) || auth.expires < 0) fail();
+  } else fail();
+  if (JSON.stringify(auth).length > 65536) fail();
   return auth;
+}
+
+function setAuthScope(params) {
+  if (!providers.has(params.provider)) fail();
+  currentProvider = params.provider;
+  currentAuth = validAuth(params.auth);
+  return currentAuth;
+}
+
+function successAuth(result, provider) {
+  if (result?.type !== 'success' || (result.provider && result.provider !== provider)) fail();
+  const {type, provider: ignored, ...data} = result;
+  return validAuth({...data, type: typeof data.key === 'string' ? 'api' : 'oauth'});
+}
+
+async function authorize(params) {
+  const selected = providers.get(params.provider)?.auth?.methods?.[params.method];
+  if (selected?.type !== 'oauth' || pendingAuthorization) fail();
+  const completed = await nextPrompt(params, true);
+  if (!completed.complete) fail();
+  const authorization = await selected.authorize(selected.prompts?.length ? completed.answers : undefined);
+  if (!authorization || typeof authorization.callback !== 'function' || !['code', 'auto'].includes(authorization.method)) fail();
+  const url = new URL(authorization.url);
+  if (url.protocol !== 'https:' || url.username || url.password) fail();
+  pendingAuthorization = {provider: params.provider, authorization};
+  return {url: url.href, instructions: text(authorization.instructions), method: authorization.method};
+}
+
+async function callback(params) {
+  const pending = pendingAuthorization;
+  pendingAuthorization = undefined;
+  if (!pending) fail();
+  const code = pending.authorization.method === 'code' ? params.code : undefined;
+  if (pending.authorization.method === 'code' && (typeof code !== 'string' || !code || code.length > 16384)) fail();
+  return successAuth(await pending.authorization.callback(code), pending.provider);
+}
+
+async function refreshAuth(params) {
+  const auth = setAuthScope(params);
+  const hook = providers.get(params.provider).auth;
+  if (auth.type === 'oauth' && auth.expires > 0 && auth.expires <= Date.now() + (hook.refreshLead ?? 300000) && hook.refresh) {
+    const updated = await hook.refresh(auth, config.provider[params.provider] ?? {});
+    if (updated) {
+      currentAuth = validAuth({...auth, ...updated, type: 'oauth'});
+      await frame({id: activeRequest, event: 'auth', auth: currentAuth});
+    }
+  }
+  return currentAuth;
 }
 
 async function apiKey(params) {
@@ -119,11 +189,11 @@ async function apiKey(params) {
 }
 
 async function loaded(params) {
-  const auth = apiAuth(params);
+  await refreshAuth(params);
   const hooks = providers.get(params.provider);
   const provider = config.provider[params.provider] ?? {};
-  const options = await hooks.auth.loader?.(async () => auth, provider) ?? {};
-  return {auth, hooks, provider, options};
+  const options = await hooks.auth.loader?.(async () => currentAuth, provider) ?? {};
+  return {auth: currentAuth, hooks, provider, options};
 }
 
 async function discover(params) {
@@ -133,9 +203,9 @@ async function discover(params) {
 }
 
 async function usage(params) {
-  const auth = apiAuth(params);
+  await refreshAuth(params);
   const hook = providers.get(params.provider).auth.usage;
-  return hook ? await hook(async () => auth) : null;
+  return hook ? await hook(async () => currentAuth) : null;
 }
 
 function endpoint(value) {
@@ -157,11 +227,12 @@ async function streamFetch(params, id) {
   if (params.httpMethod !== 'POST') fail();
   const headers = new Headers(params.headers);
   for (const name of ['host', 'content-length', 'connection', 'transfer-encoding', 'accept-encoding']) headers.delete(name);
-  const key = options.apiKey ?? auth.key;
+  const key = options.apiKey ?? (auth.type === "api" ? auth.key : undefined);
   for (const name of ['authorization', 'x-api-key', 'x-goog-api-key']) headers.delete(name);
   const keyHeader = params.protocol === 'anthropic' ? 'x-api-key' :
     params.protocol === 'google' ? 'x-goog-api-key' : 'authorization';
-  headers.set(keyHeader, keyHeader === 'authorization' ? 'Bearer ' + key : key);
+  if (key) headers.set(keyHeader, keyHeader === 'authorization' ? 'Bearer ' + key : key);
+  if (auth.type === 'oauth' && !options.fetch && !key) fail();
   for (const [name, value] of new Headers(options.headers)) headers.set(name, value);
   const body = JSON.parse(params.body);
   if (params.protocol !== 'google') body.model = params.wireModel;
@@ -185,12 +256,15 @@ function frame(value) {
   return new Promise((resolve, reject) => send(JSON.stringify(value) + '\n', error => error ? reject(error) : resolve()));
 }
 
-const handlers = { init, providers: () => [...providers.keys()].map(id => modelCatalog(id)), prompt: nextPrompt, validate: nextPrompt, apiKey, discover, usage, fetch: streamFetch };
+const handlers = { init, providers: () => [...providers.keys()].map(id => modelCatalog(id)), prompt: nextPrompt, validate: nextPrompt, apiKey, authorize, callback, discover, usage, fetch: streamFetch };
 for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   let id = null;
   try {
     const request = JSON.parse(line);
     id = request.id ?? null;
+    activeRequest = id;
+    currentAuth = undefined;
+    currentProvider = undefined;
     if (!Object.hasOwn(handlers, request.method)) fail();
     const result = request.method === 'fetch' ? await streamFetch(request.params ?? {}, id) : await handlers[request.method](request.params ?? {});
     await frame({ id, result });

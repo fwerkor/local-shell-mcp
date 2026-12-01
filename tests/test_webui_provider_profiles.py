@@ -801,7 +801,7 @@ async def test_approved_provider_plugin_channel_end_to_end(setup_profiles, monke
                                  base_url="https://lsm.invalid") as client:
         assert (await client.get(path)).status_code == 401
         assert (await client.get(path, headers={"x-test-scope": "files:read"})).status_code == 403
-        assert (await client.get(path, headers=_ADMIN)).json() == {"plugins": ["acme"]}
+        assert (await client.get(path, headers=_ADMIN)).json() == {"plugins": ["acme"], "installed": {}}
         params = {"plugin": "acme", "provider": "acme", "method": 0}
         first = await client.post(path, headers=_ADMIN, json={"action": "prompt", **params})
         assert first.json()["question"]["key"] == "region"
@@ -847,3 +847,79 @@ async def test_approved_provider_plugin_channel_end_to_end(setup_profiles, monke
         assert refreshed_profile["model_contexts"] == {"coder": 100000}
         assert (await client.delete("/api/lsm/providers", headers=_ADMIN,
                                     params={"name": "Acme Fixture"})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_plugin_install_oauth_migration_and_cleanup(setup_profiles, monkeypatch, tmp_path):
+    import asyncio
+    import shutil
+    from pathlib import Path
+
+    from local_shell_mcp.webui.provider_plugins.accounts import unseal
+    from local_shell_mcp.webui.providers import stream_model
+
+    runtime = shutil.which("bun") or shutil.which("node")
+    if not runtime:
+        pytest.skip("requires Bun or Node")
+    fixture = Path(__file__).resolve().parent / "fixtures/provider_plugins/acme.mjs"
+    monkeypatch.setenv("LOCAL_SHELL_MCP_PROVIDER_PLUGIN_BUN", runtime)
+    monkeypatch.delenv("LOCAL_SHELL_MCP_PROVIDER_PLUGIN_MANIFEST", raising=False)
+    _, app = setup_profiles
+    repo = routes._repo()
+    # Legacy channel identity survives the plugin reauthorization.
+    old = {"name": "Legacy Account", "provider": "openai-responses",
+           "base_url": "https://legacy.invalid/v1", "models": ["coder"],
+           "model_contexts": {"coder": 8192}, "api_key": "", "oauth_id": "old",
+           "auth_method": "chatgpt", "oauth_error": None, "oauth_credentials": "old-sealed"}
+    repo.save_setting("__lsm_controller__", "model.channel.Legacy Account", old)
+    path = "/api/lsm/providers/plugins"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url="https://lsm.invalid") as client:
+        async def call(action, **params):
+            response = await client.post(path, headers=_ADMIN, json={"action": action, **params})
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        installed = await call("install", source=str(fixture))
+        plugin = installed["plugin"]
+        assert installed["installed"][plugin] == str(fixture)
+        assert (await call("inspect", plugin=plugin))["providers"][0]["id"] == "acme"
+        params = {"plugin": plugin, "provider": "acme", "method": 1,
+                  "name": "Legacy Account", "replace": True, "answers": {}}
+        flow = await call("authorize", **params)
+        assert flow["method"] == "code"
+        await call("code", flow=flow["flow"], code="fixture-code")
+
+        async def wait_for_flow(identity):
+            for _ in range(100):
+                state = await call("status", flow=identity)
+                if state["state"] != "pending":
+                    return state
+                await asyncio.sleep(.02)
+            pytest.fail("Plugin authorization did not complete")
+
+        assert await wait_for_flow(flow["flow"]) == {"state": "connected", "name": "Legacy Account"}
+        value = repo.setting("__lsm_controller__", "model.channel.Legacy Account")
+        assert "oauth_credentials" not in value
+        assert value["model_contexts"] == {"coder": 8192}
+        binding = value["provider_plugin"]
+        assert "auth" not in binding
+        assert unseal(binding)["access"] == "refreshed-fixture"
+        assert unseal(binding)["refresh"] == "rotated-fixture"
+        assert "refreshed-fixture" not in json.dumps(value)
+        config = provider_config("Legacy Account", "coder")
+        assert "refreshed-fixture" not in repr(config)
+        assert "".join(
+            e for e in [e async for e in stream_model(config, [{"role": "user", "content": "test"}])]
+            if isinstance(e, str)) == "hello world"
+        # A device flow can complete without the UI submitting a code.
+        device = await call("authorize", **{**params, "method": 2, "name": "Device Account", "replace": False})
+        assert await wait_for_flow(device["flow"]) == {"state": "connected", "name": "Device Account"}
+        pending = await call("authorize", **{**params, "name": "Cancelled", "replace": False})
+        await call("cancel", flow=pending["flow"])
+        assert repo.setting("__lsm_controller__", "model.channel.Cancelled") is None
+        assert (await client.post(path, headers=_ADMIN, json={"action": "remove", "plugin": plugin})).status_code == 409
+        await call("update", plugin=plugin)
+        for name in ("Legacy Account", "Device Account"):
+            assert (await client.delete("/api/lsm/providers", headers=_ADMIN, params={"name": name})).status_code == 200
+        assert (await call("remove", plugin=plugin))["plugins"] == []

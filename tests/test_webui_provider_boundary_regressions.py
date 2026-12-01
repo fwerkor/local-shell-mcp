@@ -4,71 +4,11 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-import httpx
 import pytest
 
-from local_shell_mcp.webui import content_filters, machine_permissions, model_oauth, routes
+from local_shell_mcp.webui import content_filters, machine_permissions
 from local_shell_mcp.webui.mcp_projection import mcp_tool_history_message, project_artifact_messages
-from local_shell_mcp.webui.provider_responses import _response_stream, responses_input
-from local_shell_mcp.webui.providers import ModelToolCall, ProviderConfig
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("second_status", [200, 401])
-async def test_account_response_refreshes_only_once(monkeypatch, second_status):
-    db = object()
-    monkeypatch.setattr(routes, "_repo", lambda: SimpleNamespace(database=db))
-    requests = []
-    refreshes = []
-
-    async def token(database, channel, account, *, rejected=None):
-        assert database is db
-        assert (channel, account) == ("channel", "account")
-        refreshes.append(rejected)
-        return "old-token" if rejected is None else "new-token"
-
-    def upstream(request):
-        requests.append(request.headers["Authorization"])
-        assert json.loads(request.content) == {"model": "test"}
-        return httpx.Response(401 if len(requests) == 1 else second_status)
-
-    monkeypatch.setattr(model_oauth, "access_token", token)
-    url = model_oauth.adapter("chatgpt").base_url + "/responses"
-    config = ProviderConfig("openai-responses", "test", url, "",
-                            account_channel="channel", account_id="account", auth_method="chatgpt")
-    async with (httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as client,
-                _response_stream(client, config, {"model": "test"}, {}) as response):
-        assert response.status_code == second_status
-    assert requests == ["Bearer old-token", "Bearer new-token"]
-    assert refreshes == [None, "old-token"]
-
-
-@pytest.mark.asyncio
-async def test_account_credentials_cannot_leave_authorized_endpoint(monkeypatch):
-    async def forbidden(*args, **kwargs):
-        pytest.fail("An unauthorized endpoint must not obtain a token")
-    monkeypatch.setattr(model_oauth, "access_token", forbidden)
-    config = ProviderConfig("openai-responses", "test", "https://other.invalid/responses", "",
-                            account_channel="channel", account_id="account", auth_method="chatgpt")
-    async with httpx.AsyncClient() as client:
-        with pytest.raises(ValueError, match="different API endpoint"):
-            async with _response_stream(client, config, {}, {}):
-                pytest.fail("An unauthorized endpoint must not receive a request")
-
-
-def test_chatgpt_tool_namespace_matches_call_and_result():
-    config = ProviderConfig("openai-responses", "test", "https://test.invalid", "", auth_method="chatgpt")
-    call = {"id": "call_1", "type": "function",
-            "function": {"name": "file_read", "arguments": "{}"}}
-    items = responses_input(config, [
-        {"role": "system", "content": "Instructions"},
-        {"role": "assistant", "content": "", "tool_calls": [call]},
-        {"role": "tool", "tool_call_id": "call_1", "content": "file"},
-    ])
-    assert items[0]["role"] == "developer"
-    assert items[1]["namespace"] == items[2]["namespace"] == "lsm"
-    assert items[1]["name"] == items[2]["name"] == "file_read"
-    assert items[1]["call_id"] == items[2]["call_id"]
+from local_shell_mcp.webui.providers import ModelToolCall
 
 
 @pytest.mark.parametrize("raw", ["not JSON", "null", '{"content": [{"type": "resource"}]}'])

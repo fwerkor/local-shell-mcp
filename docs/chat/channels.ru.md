@@ -33,11 +33,11 @@
 
 Встроенный профиль OpenAI можно настроить перед запуском с помощью переменных `LOCAL_SHELL_MCP_MODEL_BASE_URL` (или `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` и `LOCAL_SHELL_MCP_MODEL_API_KEY` (или `OPENAI_API_KEY`). Встроенные профили Anthropic и Google могут использовать ключи `ANTHROPIC_API_KEY` и `GOOGLE_KEY` / `GOOGLE_API_KEY`. Сохраненные встроенные профили имеют приоритет перед параметрами окружения. Используйте назначенные каналы для обслуживания нескольких независимых конечных точек. Предустановленные параметры окружения не являются альтернативой защите секретов сервиса.
 
-## Авторизация аккаунта ChatGPT
+## Provider plugins
 
-Канал account/Codex использует процесс авторизации, связанный с аккаунтом ChatGPT, а не обычный ключ API. Авторизацию можно выполнить через меню управления каналами или на официальной странице авторизации. В локальном развертывании процесс авторизации может происходить автоматически. Если браузер не может связаться с сервером, скопируйте полный адрес URL из адресной строки и введите его в диалоговое окно авторизации. Ожидается, что возникнут проблемы с соединением на этом сервере.
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-Относитесь к URL обратного вызова как к учётным данным: никогда не отправляйте его в чате и не публикуйте. Controller хранит авторизацию на сервере и по возможности обновляет учётные данные. Повторно авторизуйте аккаунт при истечении срока действия или отзыве доступа. Доступные модели, ограничения тарифа и допустимое использование определяет вышестоящая служба аккаунта; LSM не предоставляет дополнительную квоту подписки.
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## Определение моделей и ограничения контекста
 

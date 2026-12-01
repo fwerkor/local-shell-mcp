@@ -33,11 +33,11 @@ Hãy sử dụng TLS cho các điểm cuối xa, hạn chế truy cập vào cá
 
 Các thông tin về OpenAI có thể được cấu hình trước khi bắt đầu sử dụng, bằng cách sử dụng các giá trị như `LOCAL_SHELL_MCP_MODEL_BASE_URL` (hoặc `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL`, và `LOCAL_SHELL_MCP_MODEL_API_KEY` (hoặc `OPENAI_API_KEY`). Các thông tin về Anthropic và Google cũng có thể được truy cập thông qua các giá trị như `ANTHROPIC_API_KEY` và `GOOGLE_KEY` / `GOOGLE_API_KEY`. Các thông tin được lưu trữ sẽ có hiệu lực hơn so với các mặc định do môi trường cung cấp. Hãy sử dụng các kênh có tên để kết nối nhiều điểm cuối khác nhau. Các mặc định được cấu hình trong môi trường không phải là cách để bảo vệ bí mật của dịch vụ.
 
-## Xác thực tài khoản ChatGPT
+## Provider plugins
 
-Kênh account/Codex sử dụng quy trình xác thực dựa trên tài khoản ChatGPT, thay vì sử dụng chìa khóa API thông thường. Hãy bắt đầu quá trình xác thực từ bảng quản lý kênh, sau đó đăng nhập vào trang xác thực chính thức. Trong trường hợp triển khai trên máy tính cục bộ, quá trình xác thực có thể diễn ra tự động. Nếu trình duyệt không thể truy cập được địa chỉ URL liên quan đến quá trình xác thực, hãy sao chép toàn bộ địa chỉ URL đó vào ô địa chỉ của trình duyệt và nhập vào hộp thoại xác thực. Không mong đợi sự thành công trong quá trình kết nối tại địa chỉ này.
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-Coi URL callback là thông tin xác thực: không bao giờ gửi nó trong cuộc trò chuyện hoặc công khai. Controller lưu thông tin cấp quyền trên máy chủ và làm mới thông tin xác thực khi có thể. Cấp quyền lại nếu tài khoản hết hạn hoặc quyền truy cập bị thu hồi. Các mô hình khả dụng, giới hạn gói và cách sử dụng được phép do dịch vụ tài khoản thượng nguồn quyết định; LSM không cung cấp thêm hạn mức đăng ký.
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## Mô hình khám phá và các giới hạn liên quan đến bối cảnh
 

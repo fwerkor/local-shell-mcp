@@ -33,11 +33,11 @@ OpenAIと互換性のあるサーバーで、Controller自体がそのサーバ�
 
 内蔵されているOpenAIプロフィールは、`LOCAL_SHELL_MCP_MODEL_BASE_URL`（または`OPENAI_BASE_URL`）、`LOCAL_SHELL_MCP_MODEL`、および`LOCAL_SHELL_MCP_MODEL_API_KEY`（または`OPENAI_API_KEY`）を使用して起動前に設定できます。内蔵されているAnthropicやGoogleのプロフィールでは、`ANTHROPIC_API_KEY`と`GOOGLE_KEY`/`GOOGLE_API_KEY`がそれぞれ利用されます。保存された内蔵プロフィールは、環境によって生成されるフォールバックよりも優先されます。複数の独立したエンドポイントを使用する場合は、名前付きチャンネルを利用してください。環境で設定されたデフォルト値は、サービスの秘密情報を保護する手段としては適していません。
 
-## ChatGPTアカウントの認証/承認
+## Provider plugins
 
-このアカウント/コーデックスチャンネルでは、通常のAPIキーではなく、ChatGPTのアカウント認証プロセスを使用しています。チャンネル管理から認証を行い、公式の認証ページにログインしてください。ローカル環境でのデプロイでは、コールバックが自動的に実行されます。もしブラウザがループバックリスナーに接続できない場合は、コールバックURLをブラウザのアドレスバーからコピーして、認証ダイアログに貼り付けてください。この手動の認証プロセスでは、ループバックアドレスでの接続エラーが発生する可能性があります。
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-コールバック URL は認証情報として扱い、チャットに送信したり公開したりしないでください。Controller は認可情報をサーバー側に保存し、可能な場合は認証情報を更新します。アカウントの有効期限が切れたりアクセスが取り消されたりした場合は再認可してください。利用可能なモデル、プランの制限、許可される利用方法は上流のアカウントサービスが決定します。LSM は追加のサブスクリプション枠を提供しません。
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## モデルの発見とコンテキストの制約
 

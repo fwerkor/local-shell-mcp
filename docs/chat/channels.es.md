@@ -33,11 +33,11 @@ Utilice TLS para los puntos finales remotos. Restrinja el acceso a las puertas p
 
 El perfil integrado de OpenAI puede configurarse antes del lanzamiento, utilizando `LOCAL_SHELL_MCP_MODEL_BASE_URL` (o `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` y `LOCAL_SHELL_MCP_MODEL_API_KEY` (o `OPENAI_API_KEY`). Los perfiles integrados de Anthropic y Google pueden leer `ANTHROPIC_API_KEY` y `GOOGLE_KEY` / `GOOGLE_API_KEY`, respectivamente. Los perfiles integrados guardados tienen prioridad sobre los valores predeterminados del entorno; utilice canales nombrados para múltiples puntos finales independientes. Los valores predeterminados configurados por el entorno no son una alternativa para proteger las claves del servicio.
 
-## Autorización de la cuenta de ChatGPT
+## Provider plugins
 
-El canal “Account/Codex” utiliza un flujo de autorización compatible con ChatGPT, en lugar de una clave API normal. Inicie la autorización desde la gestión del canal y inicie sesión en la página oficial de autorización. En una implementación local, el llamado backend puede completarse automáticamente. Si el navegador no puede acceder al escucha de loopback, copie toda la URL del llamado backend desde la barra de direcciones y pégalo en el diálogo de autorización. Se espera que ocurra un error de conexión en la dirección de loopback en este flujo manual.
+In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
-Trate la URL de devolución de llamada como una credencial: nunca la envíe en una conversación ni la publique. El Controller guarda la autorización en el servidor y renueva las credenciales cuando es posible. Vuelva a autorizar la cuenta si caduca o se revoca el acceso. Los modelos disponibles, los límites del plan y el uso permitido los determina el servicio de cuenta de origen; LSM no proporciona cuota adicional de suscripción.
+The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
 ## Modelo de descubrimiento y limitaciones del contexto
 

@@ -30,9 +30,7 @@ class ProviderConfig:
     token: str
     timeout_s: float = 180.0
     sampling: dict = field(default_factory=dict)
-    account_channel: str | None = None
     account_id: str | None = None
-    auth_method: str | None = None
     virtual_channel: str | None = None
     virtual_session: tuple[str, str] | None = None
     virtual_stream_wrapper: Callable[..., AsyncIterator] | None = field(default=None, repr=False, compare=False)
@@ -56,14 +54,6 @@ def _official_endpoint(config: ProviderConfig, host: str, path: str, *, prefix: 
             and (url.path.startswith(path) if prefix else url.path == path))
 
 
-def _chatgpt_session_endpoint(config: ProviderConfig) -> bool:
-    return config.provider == "openai-responses" and (
-        _official_endpoint(config, "chatgpt.com", "/backend-api/codex/responses")
-        or (config.auth_method == "chatgpt"
-            and _official_endpoint(config, "api.openai.com", "/v1/responses"))
-    )
-
-
 def _cache_session_id(config: ProviderConfig) -> str | None:
     session_id = config.session_id
     if session_id and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", session_id):
@@ -85,8 +75,6 @@ def model_request_headers(config: ProviderConfig) -> dict[str, str]:
         headers["X-OpenRouter-Title"] = "Local Shell MCP"
         if session_id:
             headers["x-session-id"] = session_id
-    elif session_id and _chatgpt_session_endpoint(config):
-        headers["session-id"] = session_id
     return headers
 
 
@@ -101,7 +89,7 @@ def apply_model_cache_options(config: ProviderConfig, body: dict) -> None:
     session_id = _cache_session_id(config)
     if not session_id:
         return
-    if (config.provider in {"openai", "openai-responses"} and not _chatgpt_session_endpoint(config)
+    if (config.provider in {"openai", "openai-responses"}
             and any(_official_endpoint(config, "api.openai.com", path)
                     for path in ("/v1/chat/completions", "/v1/responses"))
             and _openai_legacy_cache_model(config.model)):
@@ -150,6 +138,8 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
                               virtual_channel=value["name"], max_output_tokens=min(output_limits, default=None))
     token, base = value.get("api_key", ""), value["base_url"]
     plugin = value.get("provider_plugin")
+    if value.get("oauth_id") and not plugin:
+        raise ValueError("Legacy account channel: reconnect with a provider plugin")
     if not model and not value["models"]:
         raise ValueError("No available models in this channel")
     name = model or value["models"][0]
@@ -160,9 +150,10 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
             raise ValueError("Model is not available in the provider plugin")
         wire_name = plugin["models"][name]
         binding = {"plugin": plugin["plugin"], "provider": plugin["provider"],
-                   "auth": plugin["auth"], "wire_model": wire_name}
+                   "identity": plugin.get("identity"), "channel": value["name"],
+                   "model": name, "wire_model": wire_name}
     if kind in {"openai", "openai-responses"}:
-        if not token and not binding and not value.get("oauth_id") and urlsplit(base).hostname not in {"localhost", "127.0.0.1", "::1"}:
+        if not token and not binding and urlsplit(base).hostname not in {"localhost", "127.0.0.1", "::1"}:
             raise ValueError("An OpenAI-compatible model API key is required")
         url = _require_https_or_loopback(base.rstrip("/") + ("/responses" if kind == "openai-responses" else "/chat/completions"))
     elif kind == "anthropic":
@@ -179,8 +170,7 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
         raise ValueError("Unsupported model provider")
     return ProviderConfig(kind, name, url, token,
                           sampling=(value.get('model_sampling') or {}).get(name, {}),
-                          account_channel=value.get('name') if value.get('oauth_id') else None,
-                          account_id=value.get('oauth_id'), auth_method=value.get('auth_method'),
+                          account_id=plugin.get('identity') if plugin else None,
                           max_output_tokens=(value.get('model_output_limits') or {}).get(name), plugin=binding)
 
 
