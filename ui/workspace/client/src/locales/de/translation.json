@@ -3045,6 +3045,8 @@
   "com_lsm_channel_context_model": "Kontextfenster für {{model}}",
   "com_lsm_channel_model_count": "Modelle: {{count}}",
   "com_lsm_channel_protocol_responses": "OpenAI Responses",
+  "com_lsm_channel_oauth_antigravity": "Mit Google fortfahren",
+  "com_lsm_channel_oauth_antigravity_notice": "Dieser Kanal nutzt Ihr Google-Konto und die dafür gewährten Antigravity-Leistungen. Googles Bedingungen, Modellverfügbarkeit und Kontingente können sich jederzeit ändern. Prüfen Sie, ob Ihre Nutzung den geltenden Bedingungen und dem Umfang Ihrer Kontoberechtigung entspricht. Risiken für Konto und Kontingent tragen Sie selbst.",
   "com_lsm_channel_oauth_chatgpt": "Fahren Sie mit ChatGPT fort",
   "com_lsm_channel_oauth_connected": "Konto verbunden.",
   "com_lsm_channel_oauth_ended": "Autorisierung beendet. Beginnen Sie erneut.",

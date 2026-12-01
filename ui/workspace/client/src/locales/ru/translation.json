@@ -3045,6 +3045,8 @@
   "com_lsm_channel_context_model": "Контекстное окно для {{model}}",
   "com_lsm_channel_model_count": "Модели: {{count}}",
   "com_lsm_channel_protocol_responses": "OpenAI Responses",
+  "com_lsm_channel_oauth_antigravity": "Continue with Google",
+  "com_lsm_channel_oauth_antigravity_notice": "Google Antigravity uses your Google account and the Antigravity service entitlements granted to it. Google's terms, model availability and quota can change at any time. Confirm that your use complies with the applicable terms and your account's authorization scope. Risks to your account and quota arising from this feature are yours to bear.",
   "com_lsm_channel_oauth_chatgpt": "Продолжить с ChatGPT",
   "com_lsm_channel_oauth_connected": "Аккаунт подключен.",
   "com_lsm_channel_oauth_ended": "Авторизация завершена. Начните заново.",

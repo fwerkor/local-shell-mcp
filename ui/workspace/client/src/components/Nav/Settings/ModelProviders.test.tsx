@@ -187,6 +187,46 @@ it('recognizes loopback hosts without relying on the API address', () => {
   }
 });
 
+it('offers the Google account channel and shows the usage notice once', async () => {
+  const popup = jest.spyOn(window, 'open').mockReturnValue(null);
+  try {
+    post.mockResolvedValueOnce({ flow: 'agy-flow', authorization_url: 'https://accounts.google.com/example', manual: true });
+    get.mockImplementation(async (target) => target.includes('/oauth/status') ?
+      { status: 'pending' } : { providers: [] });
+    mount();
+    await screen.findByText(/No channels added yet/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add channel' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Continue with Google' }));
+    const dialog = screen.getByRole('dialog', { name: 'Connect account' });
+    expect(within(dialog).getByText(/your Google account/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Start authorization' }));
+    await screen.findByLabelText('Full callback URL');
+    expect(post).toHaveBeenCalledWith(path + '/oauth/start', {
+      method: 'antigravity', name: 'Antigravity', reauthorize: false, manual: true,
+    });
+  } finally {
+    popup.mockRestore();
+  }
+});
+
+it('does not repeat the usage notice when reauthorizing', async () => {
+  const popup = jest.spyOn(window, 'open').mockReturnValue(null);
+  try {
+    get.mockResolvedValue({
+      providers: [{
+        name: 'Antigravity', provider: 'antigravity', base_url: 'https://daily-cloudcode-pa.googleapis.com',
+        models: ['gemini-3.7-flash'], configured: true, auth_method: 'antigravity', source: 'named',
+      }],
+    });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reauthorize' }));
+    const dialog = screen.getByRole('dialog', { name: 'Connect account' });
+    expect(within(dialog).queryByText(/your Google account/)).not.toBeInTheDocument();
+  } finally {
+    popup.mockRestore();
+  }
+});
+
 it('shows the remote callback instructions before opening the official authorization page', async () => {
   const popup = jest.spyOn(window, 'open').mockReturnValue(null);
   try {

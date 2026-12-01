@@ -8,7 +8,7 @@ import { apiBaseUrl, request, QueryKeys } from 'librechat-data-provider';
 import SamplingFields, { samplingDraft, parseSampling } from '~/components/Endpoints/SamplingFields';
 import type { Sampling, SamplingDraft } from '~/components/Endpoints/SamplingFields';
 
-type Kind = 'openai' | 'openai-responses' | 'anthropic' | 'google' | 'virtual';
+type Kind = 'openai' | 'openai-responses' | 'anthropic' | 'google' | 'virtual' | 'antigravity';
 type Member = { channel: string; model: string; weight: number };
 type VirtualModel = { id: number; model: string; members: Member[] };
 const strategies = [
@@ -47,6 +47,7 @@ type Editor = { original: Profile | null };
 type AccountMethod = { id: string; label: TranslationKeys; defaultName: string };
 const accountMethods: AccountMethod[] = [
   { id: 'chatgpt', label: 'com_lsm_channel_oauth_chatgpt', defaultName: 'Codex' },
+  { id: 'antigravity', label: 'com_lsm_channel_oauth_antigravity', defaultName: 'Antigravity' },
 ];
 type Authorization = { method: AccountMethod; name: string; reauthorize: boolean; manual: boolean;
   flow?: string; authorizationUrl?: string };
@@ -80,6 +81,7 @@ export default function ModelProviders() {
   const localize = useLocalize();
   const protocolLabel = (provider: Kind) => {
     if (provider === 'virtual') return localize('com_lsm_channel_virtual');
+    if (provider === 'antigravity') return localize('com_lsm_channel_oauth_antigravity');
     const key = kinds.find((kind) => kind.value === provider)?.label;
     return key ? localize(key) : provider;
   };
@@ -517,6 +519,11 @@ export default function ModelProviders() {
       <div role="dialog" aria-modal="true" aria-label={localize('com_lsm_channel_oauth_connect')} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
         <section className="max-h-full w-full max-w-md space-y-4 overflow-y-auto rounded-xl border border-border-medium bg-surface-primary p-5 text-sm text-text-primary shadow-lg">
           <h3 className="text-lg font-semibold">{localize(authorization.method.label)}</h3>
+          {authorization.method.id === 'antigravity' && !authorization.reauthorize && (
+            <p className="text-xs text-text-secondary">
+              {localize('com_lsm_channel_oauth_antigravity_notice')}
+            </p>
+          )}
           <p>{localize('com_lsm_channel_oauth_manual_intro')}</p>
           <ol className="list-decimal space-y-2 pl-5">
             <li>{localize('com_lsm_channel_oauth_manual_step1')}</li>
@@ -533,6 +540,11 @@ export default function ModelProviders() {
         </section>
       </div> :
       <div className="space-y-2 rounded-lg border border-border-medium p-3 text-sm text-text-primary">
+        {authorization.method.id === 'antigravity' && !authorization.reauthorize && (
+          <p className="text-xs text-text-secondary">
+            {localize('com_lsm_channel_oauth_antigravity_notice')}
+          </p>
+        )}
         <p role="status">{authorization.flow ? localize('com_lsm_channel_oauth_waiting') : oauthBusy ? localize('com_lsm_channel_oauth_opening') : localize('com_lsm_channel_oauth_authorization')}</p>
         {authorization.authorizationUrl && <a className="underline" href={authorization.authorizationUrl} target="_blank" rel="noreferrer">{localize('com_lsm_channel_oauth_reopen')}</a>}
         {oauthError && <p role="alert" className="text-status-error">{oauthError}</p>}

@@ -3045,6 +3045,8 @@
   "com_lsm_channel_context_model": "{{model}}에 대한 컨텍스트 창",
   "com_lsm_channel_model_count": "모델: {{count}}",
   "com_lsm_channel_protocol_responses": "OpenAI Responses",
+  "com_lsm_channel_oauth_antigravity": "Continue with Google",
+  "com_lsm_channel_oauth_antigravity_notice": "Google Antigravity uses your Google account and the Antigravity service entitlements granted to it. Google's terms, model availability and quota can change at any time. Confirm that your use complies with the applicable terms and your account's authorization scope. Risks to your account and quota arising from this feature are yours to bear.",
   "com_lsm_channel_oauth_chatgpt": "ChatGPT로 계속하기",
   "com_lsm_channel_oauth_connected": "계정이 연결되었습니다.",
   "com_lsm_channel_oauth_ended": "승인이 종료되었습니다. 다시 시작하세요.",

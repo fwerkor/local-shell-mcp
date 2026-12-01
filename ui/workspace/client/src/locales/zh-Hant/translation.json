@@ -3051,6 +3051,8 @@
   "com_lsm_channel_context_model": "{{model}} 的上下文視窗",
   "com_lsm_channel_model_count": "模型：{{count}}",
   "com_lsm_channel_protocol_responses": "OpenAI Responses",
+  "com_lsm_channel_oauth_antigravity": "使用 Google 帳號繼續",
+  "com_lsm_channel_oauth_antigravity_notice": "本頻道使用您的 Google 帳戶及相應服務權益。Google 的服務條款、模型可用性及訂閱額度可能發生變化。請確認您的使用方式符合適用條款及帳戶授權範圍。使用本功能產生的帳戶與額度相關風險由使用者自行承擔。",
   "com_lsm_channel_oauth_chatgpt": "使用 ChatGPT 帳號繼續",
   "com_lsm_channel_oauth_connected": "帳戶已連線。",
   "com_lsm_channel_oauth_ended": "授權已結束，請重新開始。",

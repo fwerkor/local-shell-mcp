@@ -3045,6 +3045,8 @@
   "com_lsm_channel_context_model": "{{model}} のコンテキスト ウィンドウ",
   "com_lsm_channel_model_count": "モデル: {{count}}",
   "com_lsm_channel_protocol_responses": "OpenAI Responses",
+  "com_lsm_channel_oauth_antigravity": "Google で続行",
+  "com_lsm_channel_oauth_antigravity_notice": "このチャネルは Google アカウントと、それに付与された Antigravity の権利を使用します。Google の規約、モデルの提供状況、割り当ては変更される場合があります。ご利用が適用規約とアカウントの認可範囲に適合することをご確認ください。本機能によるアカウントと割り当てに関するリスクは利用者が負います。",
   "com_lsm_channel_oauth_chatgpt": "ChatGPT アカウントで続行",
   "com_lsm_channel_oauth_connected": "アカウントが接続されました。",
   "com_lsm_channel_oauth_ended": "認可が終了しました。もう一度開始してください。",
