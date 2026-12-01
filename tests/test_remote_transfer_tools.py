@@ -9,7 +9,6 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
-from conftest import poll_until_deadline
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
@@ -1442,14 +1441,12 @@ async def test_transfer_path_starts_tracked_managed_job(tmp_path, monkeypatch):
     assert job["backend"] == "managed"
     assert job["status"] == "running"
 
-    current = job
-    for _ in poll_until_deadline():
-        await asyncio.sleep(0.01)
-        current = (await jobs_module.list_jobs())["jobs"][0]
-        if current["status"] != "running":
-            break
-
-    assert current["status"] == "succeeded"
+    # Await the tracked task directly so status polling cannot contend with
+    # the SQLite job writer on slow Windows runners.
+    task = jobs_module._MANAGED_JOB_TASKS[job["job_id"]]
+    await asyncio.wait_for(asyncio.shield(task), timeout=60)
+    current = (await jobs_module.list_jobs())["jobs"][0]
+    assert current["status"] == "succeeded", current
     detail = (await jobs_module.get_job(job["job_id"]))["job"]
     assert detail["progress"]["phase"] == "completed"
     assert detail["result"]["transport"] == "http-chunks"
