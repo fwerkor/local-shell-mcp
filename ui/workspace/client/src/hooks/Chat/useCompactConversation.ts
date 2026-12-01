@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { atom, useAtom } from 'jotai';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToastContext } from '@librechat/client';
 import {
   Constants,
@@ -11,9 +10,6 @@ import {
 import useLocalize from '~/hooks/useLocalize';
 import { useLatestMessage } from '~/hooks/Messages/useLatestMessage';
 import { useChatContext } from '~/Providers';
-
-/** Conversation whose compaction this client submitted and is still streaming. */
-export const compactingConversationAtom = atom<string | null>(null);
 
 /**
  * An Assistants thread lives on the provider, so a summary inserted into the
@@ -33,18 +29,31 @@ export default function useCompactConversation() {
   const latestMessage = useLatestMessage(index);
   const localize = useLocalize();
   const { showToast } = useToastContext();
-  const [requesting, setRequesting] = useState(false);
-  const [live, setLive] = useState<{
-    conversationId: string;
-    receipt: Awaited<ReturnType<typeof dataService.requestLiveCompaction>>;
-  } | null>(null);
-  const [compactingConversation, setCompactingConversation] = useAtom(compactingConversationAtom);
-
+  const [requestingConversation, setRequestingConversation] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const conversationId = conversation?.conversationId;
   const hasConversation =
     conversationId != null &&
     conversationId !== Constants.NEW_CONVO &&
     conversationId !== Constants.PENDING_CONVO;
+  const requesting = requestingConversation != null && requestingConversation === conversationId;
+  const statusKey = ['lsm-active-compaction', conversationId];
+  const activeStatus = useQuery(statusKey, () => dataService.getActiveCompaction(conversationId!), {
+    enabled: hasConversation,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchInterval: (data) => (isSubmitting || data?.active || requesting ? 2000 : false),
+  });
+  const [live, setLive] = useState<{
+    conversationId: string;
+    receipt: Awaited<ReturnType<typeof dataService.requestLiveCompaction>>;
+  } | null>(null);
+  const receipt = activeStatus.data?.receipt;
+  useEffect(() => {
+    if (receipt && conversationId) {
+      setLive({ conversationId, receipt });
+    }
+  }, [conversationId, receipt]);
   const livePending = live != null && live.conversationId === conversationId;
   const liveStatus = useQuery(
     ['lsm-live-compaction', live?.receipt.runId, live?.receipt.requestId],
@@ -52,13 +61,10 @@ export default function useCompactConversation() {
     { enabled: livePending, refetchInterval: 2000, retry: 2, staleTime: 0 },
   );
   useEffect(() => {
-    if (
-      !livePending ||
-      (!liveStatus.isError && (liveStatus.data == null || liveStatus.data.status === 'pending'))
-    ) {
+    if (!livePending || liveStatus.data == null || liveStatus.data.status === 'pending') {
       return;
     }
-    const success = !liveStatus.isError && liveStatus.data?.status === 'complete';
+    const success = liveStatus.data.status === 'complete';
     showToast({
       message: success
         ? localize('com_ui_context_compacted_by_you')
@@ -66,56 +72,48 @@ export default function useCompactConversation() {
       status: success ? 'success' : 'error',
     });
     setLive(null);
-  }, [livePending, liveStatus.data, liveStatus.isError, localize, showToast]);
-  const isCompacting =
-    requesting || livePending || (isSubmitting && compactingConversation === conversationId);
+    void queryClient.invalidateQueries(['lsm-active-compaction', conversationId]);
+  }, [livePending, liveStatus.data, localize, showToast, queryClient, conversationId]);
+  const isCompacting = requesting || livePending || activeStatus.data?.active === true;
   const canCompact =
     hasConversation &&
     !isCompacting &&
+    !activeStatus.isLoading &&
     (isSubmitting ||
       (latestMessage != null &&
         latestMessage.parentMessageId != null &&
         !isCompactedLeaf(latestMessage)));
-
-  /** The marker lives from the submission until the turn it started settles:
-   *  cleared on the submitting → idle edge, or on a mount that finds the
-   *  chat already idle (the turn finished while this view was away), never
-   *  on the idle render that precedes the submit. */
-  const wasSubmitting = useRef(isSubmitting);
-  const mounted = useRef(false);
-  useEffect(() => {
-    const settled = wasSubmitting.current && !isSubmitting;
-    const mountedIdle = !mounted.current && !isSubmitting;
-    mounted.current = true;
-    wasSubmitting.current = isSubmitting;
-    if ((settled || mountedIdle) && compactingConversation != null) {
-      setCompactingConversation(null);
-    }
-  }, [isSubmitting, compactingConversation, setCompactingConversation]);
 
   const compact = useCallback(() => {
     if (!canCompact || conversationId == null) {
       return;
     }
     if (isSubmitting) {
-      setRequesting(true);
+      setRequestingConversation(conversationId);
       void dataService
         .requestLiveCompaction(conversationId)
         .then(
-          (receipt) => setLive({ conversationId, receipt }),
+          (receipt) => {
+            setLive({ conversationId, receipt });
+            queryClient.setQueryData(['lsm-active-compaction', conversationId], {
+              active: true,
+              receipt,
+            });
+          },
           () =>
             showToast({
               message: localize('com_ui_failed_subject', { 0: localize('com_ui_context_compact') }),
               status: 'error',
             }),
         )
-        .finally(() => setRequesting(false));
+        .finally(() =>
+          setRequestingConversation((current) => (current === conversationId ? null : current)),
+        );
       return;
     }
     if (latestMessage == null) {
       return;
     }
-    setCompactingConversation(conversationId);
     /** The leaf is both the placeholder's parent and the server-side anchor
      *  (`parentMessageId` is what the controller compacts up to). */
     const accepted = ask(
@@ -127,8 +125,10 @@ export default function useCompactConversation() {
       },
       { compact: true },
     );
-    if (accepted === false) {
-      setCompactingConversation(null);
+    if (accepted !== false) {
+      // The server may not have created the run yet. Poll while the ordinary
+      // submission is active, rather than treating a local marker as durable.
+      queryClient.setQueryData(['lsm-active-compaction', conversationId], { active: true });
     }
   }, [
     ask,
@@ -137,7 +137,7 @@ export default function useCompactConversation() {
     isSubmitting,
     latestMessage,
     localize,
-    setCompactingConversation,
+    queryClient,
     showToast,
   ]);
 
