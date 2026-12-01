@@ -805,9 +805,9 @@ def test_summary_budget_uses_remaining_context_not_fixed_summary_length():
 
     messages = [{'role': 'user', 'content': 'history ' * 1000}]
     estimated = sum(map(message_token_count, messages))
-    assert summary_generation_budget(messages, 1000000) == 980000 - estimated
+    assert summary_generation_budget(messages, 1000000) == 950000 - estimated
     assert summary_generation_budget(messages, 1000000, output_limit=32768) == 32768
-    assert summary_generation_budget(messages, 1000000, calibration_ratio=1.2) < 980000 - estimated
+    assert summary_generation_budget(messages, 1000000, calibration_ratio=1.2) < 950000 - estimated
     assert summary_generation_budget(messages, 100) == 0
     assert summary_generation_budget(messages, None) is None
     assert summary_generation_budget(messages, None, output_limit=65536) == 65536
@@ -895,3 +895,37 @@ async def test_unknown_finish_uses_total_output_including_reasoning(ctx, monkeyp
                                       SummaryRequestLimits(None, output_limit=2048))
     assert 'Provider reasoning tokens: 2000' in error.value.diagnostics
     assert not called_summary(store, run.run_id)
+
+
+@pytest.mark.asyncio
+async def test_summary_retries_same_history_using_provider_context_counts(ctx):
+    from local_shell_mcp.webui.context_budget import SummaryRequestLimits
+    from local_shell_mcp.webui.providers import ModelFinish, ModelUsage
+    db, store, _, profile = ctx
+    run, _ = store.begin('a', {'text': 'Summarize'})
+    messages = [{'role': 'user', 'content': 'history ' * 8000}]
+    raw = sum(map(message_token_count, messages))
+    actual = 9300
+    attempts = []
+
+    async def summarize(_profile, sent, **kwargs):
+        assert sent == messages
+        limit = kwargs['max_tokens']
+        attempts.append(limit)
+        if actual + limit > 10000:
+            raise httpx.HTTPStatusError('context length exceeded', request=httpx.Request('POST', profile.url),
+                response=httpx.Response(400, json={'error': {'message':
+                    f"This model's maximum context length is 10000 tokens. However, your input and output limit come to at least {actual + limit} tokens."}}))
+        yield 'Complete checkpoint.'
+        yield ModelUsage('openai', actual, 20)
+        yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop, profile=profile)
+    limits = SummaryRequestLimits(10000, calibration_ratio=0.5)
+    # Simulate a tokenizer undercount of the real provider input.
+    assert raw < actual
+    assert await runner._request_summary(profile, messages, limits) == 'Complete checkpoint.'
+    assert limits.context_limit == 10000
+    assert attempts[-1] <= 9500 - actual
+    assert store.token_calibration('a', run.run_id, profile.provider, profile.model).cumulative_provider_reported == actual

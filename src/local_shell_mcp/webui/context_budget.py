@@ -58,8 +58,7 @@ def summary_generation_budget(messages: list[dict], context_limit: int | None, *
     if context_limit is None:
         return output_limit
     estimated = math.ceil(sum(map(message_token_count, messages)) * max(1.0, clamp_calibration_ratio(calibration_ratio)))
-    margin = max(16, math.ceil(context_limit * 0.02))
-    remaining = max(0, context_limit - estimated - margin)
+    remaining = max(0, context_limit * 95 // 100 - estimated)
     return min(remaining, output_limit) if output_limit is not None else remaining
 
 
