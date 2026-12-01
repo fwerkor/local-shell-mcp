@@ -155,6 +155,10 @@ def check_intent(intent: Intent) -> None:
         raise PermissionError("Durable task authorization was revoked")
 
 
+class NativeTaskOwnershipError(PermissionError):
+    """The requested native task is not controllable in this conversation."""
+
+
 def owned(owner: str, conversation_id: str, name: str, arguments: dict) -> None:
     """An Agent cannot mutate a foreign/manual native task through an ID."""
     spec = _CONTROL.get(name)
@@ -164,7 +168,7 @@ def owned(owner: str, conversation_id: str, name: str, arguments: dict) -> None:
     native_id = arguments.get(field)
     machine = arguments.get("machine") or "local"
     if not isinstance(native_id, str) or not native_id:
-        raise PermissionError("A tracked native task ID is required")
+        raise NativeTaskOwnershipError("A tracked native task ID is required")
     with _database().connect() as db:
         # Native job_retry reuses the original job_id. A stopped own job may
         # be retried; subsequent stop must also recognize that retry lease.
@@ -182,7 +186,7 @@ def owned(owner: str, conversation_id: str, name: str, arguments: dict) -> None:
                              "AND kind=? AND machine=? AND native_id=? AND state='active' LIMIT 1",
                              (owner, conversation_id, kind, machine, native_id)).fetchone()
     if not row:
-        raise PermissionError("Native task does not belong to this conversation")
+        raise NativeTaskOwnershipError("Native task does not belong to this conversation or is no longer active on the selected machine")
 
 
 def _payload(result: Any) -> dict:
