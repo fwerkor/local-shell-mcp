@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanal-kanal dan model-modelnya
 
@@ -33,11 +33,11 @@ Gunakan TLS untuk titik akhir yang berada di lokasi jauh. Batasi akses hanya ke 
 
 Profil yang disertakan dalam OpenAI dapat dikonfigurasi sebelum aplikasi dijalankan, menggunakan nilai-nilai seperti `LOCAL_SHELL_MCP_MODEL_BASE_URL` (atau `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL`, dan `LOCAL_SHELL_MCP_MODEL_API_KEY` (atau `OPENAI_API_KEY`). Profil yang disertakan dalam Anthropic dan Google dapat membaca nilai-nilai seperti `ANTHROPIC_API_KEY` dan `GOOGLE_KEY`/`GOOGLE_API_KEY`. Profil yang disimpan akan memiliki prioritas lebih tinggi dibandingkan alternatif yang dihasilkan oleh lingkungan tempat aplikasi berjalan. Gunakan saluran-saluran yang memiliki nama tertentu untuk menangani beberapa endpoint yang independen. Pengaturan default yang disesuaikan oleh lingkungan bukanlah alternatif untuk melindungi rahasia layanan tersebut.
 
-## Provider plugins
+## Plugin penyedia
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+Di pengaturan kanal, pilih OpenCode (plugin V1/V2 terdeteksi otomatis) dan instal paket npm, repositori Git HTTPS, atau modul lokal tepercaya. Ikuti petunjuk autentikasi lalu simpan kanal. Plugin menjalankan kode pada Controller; gunakan hanya kode tepercaya dan akses penyedia yang sah.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+Kanal Codex bawaan sebelumnya telah dihentikan. Otorisasi ulang kanal akun yang ada dengan plugin kompatibel agar nama dan referensi percakapan tetap terjaga. Kredensial lama tidak diimpor otomatis.
 
 ## Penemuan model dan batasan konteks
 

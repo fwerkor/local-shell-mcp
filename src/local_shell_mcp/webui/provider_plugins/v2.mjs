@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename, unlink, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const clone = structuredClone;
+const clone = value => structuredClone(value);
 const fail = (message) => { throw new Error(message); };
 const defaultModel = (providerID, id) => ({
   providerID, id, modelID: id, name: id, enabled: true, status: 'active',

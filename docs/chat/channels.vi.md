@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kênh truyền và các mô hình
 
@@ -33,11 +33,11 @@ Hãy sử dụng TLS cho các điểm cuối xa, hạn chế truy cập vào cá
 
 Các thông tin về OpenAI có thể được cấu hình trước khi bắt đầu sử dụng, bằng cách sử dụng các giá trị như `LOCAL_SHELL_MCP_MODEL_BASE_URL` (hoặc `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL`, và `LOCAL_SHELL_MCP_MODEL_API_KEY` (hoặc `OPENAI_API_KEY`). Các thông tin về Anthropic và Google cũng có thể được truy cập thông qua các giá trị như `ANTHROPIC_API_KEY` và `GOOGLE_KEY` / `GOOGLE_API_KEY`. Các thông tin được lưu trữ sẽ có hiệu lực hơn so với các mặc định do môi trường cung cấp. Hãy sử dụng các kênh có tên để kết nối nhiều điểm cuối khác nhau. Các mặc định được cấu hình trong môi trường không phải là cách để bảo vệ bí mật của dịch vụ.
 
-## Provider plugins
+## Plugin nhà cung cấp
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+Trong cài đặt kênh, chọn OpenCode (tự động phát hiện plugin V1/V2) và cài đặt gói npm, kho Git HTTPS hoặc mô-đun cục bộ đáng tin cậy. Làm theo hướng dẫn xác thực rồi lưu kênh. Plugin chạy mã trên Controller; chỉ dùng mã đáng tin cậy và quyền truy cập nhà cung cấp được cấp phép.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+Kênh Codex tích hợp trước đây đã ngừng hoạt động. Xác thực lại kênh tài khoản hiện có bằng plugin tương thích để giữ tên và tham chiếu hội thoại. Thông tin xác thực cũ không được nhập tự động.
 
 ## Mô hình khám phá và các giới hạn liên quan đến bối cảnh
 

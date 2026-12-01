@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canais e modelos
 
@@ -33,11 +33,11 @@ Use o TLS para endpoints remotos. Restreia o acesso a gateways privados confiáv
 
 O perfil integrado do OpenAI pode ser configurado antes do lançamento, usando `LOCAL_SHELL_MCP_MODEL_BASE_URL` (ou `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` e `LOCAL_SHELL_MCP_MODEL_API_KEY` (ou `OPENAI_API_KEY`). Os perfis integrados do Anthropic e Google podem ler `ANTHROPIC_API_KEY` e `GOOGLE_KEY`/`GOOGLE_API_KEY`, respectivamente. Os perfis integrados salvos têm prioridade sobre os padrões derivados do ambiente; use canais nomeados para vários endpoints independentes. Os padrões configurados pelo ambiente não são uma alternativa para proteger as senhas do serviço.
 
-## Provider plugins
+## Plugins de provedores
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+Nas configurações do canal, escolha OpenCode (detecção automática de plugins V1/V2) e instale um pacote npm, repositório Git HTTPS ou módulo local confiável. Siga as instruções de autenticação e salve o canal. Os plugins executam código no Controller; use somente código confiável e acesso autorizado ao provedor.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+O antigo canal Codex integrado foi descontinuado. Autorize novamente um canal de conta existente com um plugin compatível para preservar o nome e as referências das conversas. As credenciais antigas não são importadas automaticamente.
 
 ## Descoberta de modelos e limites de contexto
 

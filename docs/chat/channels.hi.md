@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # चैनल एवं मॉडल
 
@@ -33,11 +33,11 @@
 
 इनबिल्ट ऑपनAI प्रोफाइल को लॉन्च होने से पहले `LOCAL_SHELL_MCP_MODEL_BASE_URL` (या `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` एवं `LOCAL_SHELL_MCP_MODEL_API_KEY` (या `OPENAI_API_KEY`) का उपयोग करके सेट किया जा सकता है। इनबिल्ट एंथ्रोपिक एवं गूगल प्रोफाइलों को क्रमशः `ANTHROPIC_API_KEY` एवं `GOOGLE_KEY`/`GOOGLE_API_KEY` का उपयोग करके डेटा पढ़ने की सुविधा है। सेवारत इनबिल्ट प्रोफाइल, अपने वातावरण से प्राप्त डेटा से अधिक महत्वपूर्ण हैं; इसलिए कई स्वतंत्र एंडपॉइंटों के लिए नामित चैनलों का उपयोग करना बेहतर है। वातावरण द्वारा सेट किए गए डिफ़ॉल्ट मान, सेवा-गुप्त जानकारियों की सुरक्षा के लिए विकल्प नहीं हैं।
 
-## Provider plugins
+## प्रदाता प्लगइन
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+चैनल सेटिंग में OpenCode चुनें (V1/V2 प्रदाता प्लगइन स्वतः पहचाने जाते हैं) और विश्वसनीय npm पैकेज, HTTPS Git रिपॉज़िटरी या स्थानीय मॉड्यूल स्थापित करें। प्रमाणीकरण निर्देशों का पालन करके चैनल सहेजें। प्लगइन Controller पर कोड चलाते हैं; केवल विश्वसनीय कोड और अधिकृत प्रदाता पहुँच का उपयोग करें।
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+पुराना अंतर्निहित Codex चैनल बंद कर दिया गया है। चैनल का नाम और संवाद संदर्भ बनाए रखने के लिए संगत प्लगइन से मौजूदा खाता चैनल को फिर अधिकृत करें। पुराने क्रेडेंशियल स्वतः आयात नहीं होते।
 
 ## मॉडल डिस्कवरी एवं संदर्भ सीमाएँ
 

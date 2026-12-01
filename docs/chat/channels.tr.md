@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanallar ve modeller
 
@@ -33,11 +33,11 @@ Uzak uç noktalarda TLS kullanılmalıdır. Erişim, yalnızca güvenilir özel 
 
 Güçlendirilmiş OpenAI profili, uygulama başlatılmadan önce `LOCAL_SHELL_MCP_MODEL_BASE_URL` (veya `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` ve `LOCAL_SHELL_MCP_MODEL_API_KEY` (veya `OPENAI_API_KEY`) ayarlarından oluşturulabilir. Güçlendirilmiş Anthropic ve Google profilleri ise sırasıyla `ANTHROPIC_API_KEY` ve `GOOGLE_KEY`/`GOOGLE_API_KEY` değerlerini okuyabilirler. Kaydedilen güçlendirilmiş profiller, çevresel olarak oluşturulan alternatiflerden daha üstün durumdadır; birden fazla bağımsız uç nokta için isimli kanallar kullanılmalıdır. Çevresel olarak ayarlanan varsayılan değerler, servis sırlarını korumanın bir alternatifi değildir.
 
-## Provider plugins
+## Sağlayıcı eklentileri
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+Kanal ayarlarında OpenCode’u seçin (V1/V2 sağlayıcı eklentileri otomatik algılanır) ve güvenilir bir npm paketi, HTTPS Git deposu veya yerel modül kurun. Kimlik doğrulama adımlarını izleyip kanalı kaydedin. Eklentiler Controller üzerinde kod çalıştırır; yalnızca güvenilir kod ve yetkili sağlayıcı erişimi kullanın.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+Önceki yerleşik Codex kanalı kaldırılmıştır. Kanal adını ve konuşma başvurularını korumak için mevcut hesap kanalını uyumlu bir eklentiyle yeniden yetkilendirin. Eski kimlik bilgileri otomatik içe aktarılmaz.
 
 ## Model keşfi ve bağlam sınırları
 

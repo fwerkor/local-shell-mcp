@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # القنوات والنماذج
 
@@ -33,11 +33,11 @@
 
 يمكن تهيئة إعدادات OpenAI المدمجة قبل البدء في العمل، باستخدام `LOCAL_SHELL_MCP_MODEL_BASE_URL` (أو `OPENAI_BASE_URL`)، و`LOCAL_SHELL_MCP_MODEL`، و`LOCAL_SHELL_MCP_MODEL_API_KEY` (أو `OPENAI_API_KEY`). يمكن لإعدادات Anthropic وGoogle المدمجة قراءة `ANTHROPIC_API_KEY` و`GOOGLE_KEY` / `GOOGLE_API_KEY` على التوالي. الإعدادات المخزنة تكون ذات أولوية على الإعدادات الافتراضية الخاصة بالبيئة؛ استخدم القنوات المسماة للاتصال بعدة نقاط بعيدة. الإعدادات الافتراضية المخصصة للبيئة ليست بديلًا لحماية أسرار الخدمة.
 
-## Provider plugins
+## إضافات المزوّدين
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+اختر OpenCode في إعدادات القناة (يتم اكتشاف إضافات V1/V2 تلقائيًا)، وثبّت حزمة npm أو مستودع Git عبر HTTPS أو وحدة محلية موثوقة. اتبع تعليمات المصادقة ثم احفظ القناة. تنفّذ الإضافات التعليمات البرمجية على Controller؛ استخدم فقط الشيفرة الموثوقة والوصول المصرّح به إلى المزوّد.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+تم إيقاف قناة Codex المدمجة السابقة. أعد تفويض قناة الحساب الحالية بإضافة متوافقة للاحتفاظ باسمها ومراجع المحادثات. لا يتم استيراد بيانات الاعتماد القديمة تلقائيًا.
 
 ## اكتشاف النماذج وحدود السياق
 

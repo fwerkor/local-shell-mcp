@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # 채널과 모델들
 
@@ -33,11 +33,11 @@ OpenAI와 호환되는 서버가 Controller 자체에서 수신을 받도록 하
 
 내장된 OpenAI 프로필은 실행 전에 `LOCAL_SHELL_MCP_MODEL_BASE_URL`(또는 `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL`, `LOCAL_SHELL_MCP_MODEL_API_KEY`(또는 `OPENAI_API_KEY`)을 설정할 수 있습니다. 내장된 Anthropic 및 Google 프로필은 각각 `ANTHROPIC_API_KEY`와 `GOOGLE_KEY`/`GOOGLE_API_KEY`를 읽어들일 수 있습니다. 저장된 내장 프로필들은 환경에서 생성된 대체 설정보다 우선합니다. 여러 독립적인 엔드포인트를 사용할 경우에는 이름이 지정된 채널을 사용해야 합니다. 환경에 의해 설정된 기본값들은 서비스의 비밀을 보호하는 방법이 아닙니다.
 
-## Provider plugins
+## 공급자 플러그인
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+채널 설정에서 OpenCode를 선택하고(V1/V2 공급자 플러그인 자동 감지) 신뢰할 수 있는 npm 패키지, HTTPS Git 저장소 또는 로컬 모듈을 설치합니다. 인증 안내에 따라 채널을 저장하세요. 플러그인은 Controller에서 코드를 실행하므로 신뢰할 수 있는 코드와 승인된 공급자 접근만 사용하세요.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+기존 내장 Codex 채널은 폐지되었습니다. 호환 플러그인으로 기존 계정 채널을 다시 인증하면 채널 이름과 대화 참조를 유지할 수 있습니다. 이전 자격 증명은 자동으로 가져오지 않습니다.
 
 ## 모델 발견 및 맥락의 제한
 

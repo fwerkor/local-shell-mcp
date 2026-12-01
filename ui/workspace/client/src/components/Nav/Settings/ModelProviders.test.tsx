@@ -5,7 +5,7 @@ import { request } from 'librechat-data-provider';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import ModelProviders from './ModelProviders';
 
-let mockLocale: 'en' | 'zh-Hans' = 'en';
+let mockLocale: string = 'en';
 
 jest.mock('~/hooks/useLocalize', () => ({
   __esModule: true,

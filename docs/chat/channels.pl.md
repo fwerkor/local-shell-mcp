@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanały i modele
 
@@ -33,11 +33,11 @@ Używaj protokołu TLS przy komunikacji z dalekimi końcówkami. Ogranicz dostę
 
 Wbudowany profil OpenAI można konfigurować przed uruchomieniem za pomocą `LOCAL_SHELL_MCP_MODEL_BASE_URL` (lub `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` oraz `LOCAL_SHELL_MCP_MODEL_API_KEY` (lub `OPENAI_API_KEY`). Wbudowane profile Anthropic i Google mogą korzystać z `ANTHROPIC_API_KEY` i `GOOGLE_KEY` / `GOOGLE_API_KEY`. Wbudowane profile mają pierwszeństwo nad domynowymi ustawieniami środowiska. Używaj kanałów nazwanych dla wielu niezależnych końcówek. Domynowe ustawienia środowiska nie są alternatywą dla ochrony tajemnic usługi.
 
-## Provider plugins
+## Wtyczki dostawców
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+W ustawieniach kanału wybierz OpenCode (wtyczki V1/V2 są wykrywane automatycznie) i zainstaluj zaufany pakiet npm, repozytorium Git HTTPS lub moduł lokalny. Postępuj zgodnie z instrukcjami uwierzytelniania i zapisz kanał. Wtyczki wykonują kod na Controllerze; używaj tylko zaufanego kodu i autoryzowanego dostępu do dostawcy.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+Dawny wbudowany kanał Codex został wycofany. Ponownie autoryzuj istniejący kanał konta za pomocą zgodnej wtyczki, aby zachować jego nazwę i odwołania do rozmów. Stare dane uwierzytelniające nie są importowane automatycznie.
 
 ## Oznaczanie modeli i ograniczenia kontekstowe
 

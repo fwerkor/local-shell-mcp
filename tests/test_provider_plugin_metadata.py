@@ -81,6 +81,8 @@ class PluginRuntimeTest(unittest.IsolatedAsyncioTestCase):
         import tempfile
         from unittest.mock import patch
         directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch('local_shell_mcp.webui.provider_plugins.packages.root',
+                                return_value=Path(directory) / 'state'))
         manifest = Path(directory) / 'plugins.json'
         manifest.write_text(json.dumps({'acme': str(FIXTURE)}))
         self.enterContext(patch.dict(os.environ, {

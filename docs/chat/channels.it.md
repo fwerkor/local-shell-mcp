@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canali e modelli
 
@@ -33,11 +33,11 @@ Utilizzare TLS per gli endpoint remoti; limitare l’accesso soltanto a gateway 
 
 Il profilo integrato di OpenAI può essere configurato prima dell’avvio del servizio, utilizzando `LOCAL_SHELL_MCP_MODEL_BASE_URL` (o `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` e `LOCAL_SHELL_MCP_MODEL_API_KEY` (o `OPENAI_API_KEY`). I profili integrati di Anthropic e Google possono utilizzare rispettivamente `ANTHROPIC_API_KEY` e `GOOGLE_KEY` / `GOOGLE_API_KEY`. I profili integrati hanno priorità sugli impostazioni derivate dall’ambiente di lavoro; utilizzare canali con nomi specifici per i vari endpoint indipendenti. Le impostazioni predefinite configurate dall’ambiente di lavoro non rappresentano una soluzione efficace per proteggere le chiavi del servizio.
 
-## Provider plugins
+## Plugin dei provider
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+Nelle impostazioni del canale scegli OpenCode (rilevamento automatico dei plugin V1/V2) e installa un pacchetto npm, un repository Git HTTPS o un modulo locale affidabile. Segui le istruzioni di autenticazione e salva il canale. I plugin eseguono codice sul Controller; usa solo codice affidabile e accesso autorizzato al provider.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+Il precedente canale Codex integrato è stato ritirato. Autorizza nuovamente un canale account esistente con un plugin compatibile per mantenere il nome e i riferimenti alle conversazioni. Le vecchie credenziali non vengono importate automaticamente.
 
 ## Scoperta dei modelli e limiti legati al contesto
 

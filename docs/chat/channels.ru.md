@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Каналы и модели
 
@@ -33,11 +33,11 @@
 
 Встроенный профиль OpenAI можно настроить перед запуском с помощью переменных `LOCAL_SHELL_MCP_MODEL_BASE_URL` (или `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` и `LOCAL_SHELL_MCP_MODEL_API_KEY` (или `OPENAI_API_KEY`). Встроенные профили Anthropic и Google могут использовать ключи `ANTHROPIC_API_KEY` и `GOOGLE_KEY` / `GOOGLE_API_KEY`. Сохраненные встроенные профили имеют приоритет перед параметрами окружения. Используйте назначенные каналы для обслуживания нескольких независимых конечных точек. Предустановленные параметры окружения не являются альтернативой защите секретов сервиса.
 
-## Provider plugins
+## Плагины провайдеров
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+В настройках канала выберите OpenCode (плагины V1/V2 определяются автоматически) и установите доверенный пакет npm, репозиторий Git по HTTPS или локальный модуль. Выполните указания по аутентификации и сохраните канал. Плагины исполняют код на Controller; используйте только доверенный код и разрешённый доступ к провайдеру.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+Прежний встроенный канал Codex упразднён. Повторно авторизуйте существующий канал учётной записи с совместимым плагином, чтобы сохранить его имя и ссылки на беседы. Старые учётные данные автоматически не импортируются.
 
 ## Определение моделей и ограничения контекста
 

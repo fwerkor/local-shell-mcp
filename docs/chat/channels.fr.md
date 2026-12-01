@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canaux et modèles
 
@@ -33,11 +33,11 @@ Utilisez TLS pour les endpoints distants. Restreignez l’accès aux gateways pr
 
 Le profil OpenAI intégré peut être configuré avant l’exécution du programme, en utilisant `LOCAL_SHELL_MCP_MODEL_BASE_URL` (ou `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` et `LOCAL_SHELL_MCP_MODEL_API_KEY` (ou `OPENAI_API_KEY`). Les profils intégrés d’Anthropic et Google peuvent lire `ANTHROPIC_API_KEY` et `GOOGLE_KEY` / `GOOGLE_API_KEY`, respectivement. Les profils intégrés pris en charge ont la priorité sur les paramètres par défaut dérivés de l’environnement. Utilisez des canaux nommés pour plusieurs endpoints indépendants. Les paramètres par défaut configurés par l’environnement ne constituent pas une alternative à la protection des secrets du service.
 
-## Provider plugins
+## Extensions de fournisseurs
 
-In channel settings, choose OpenCode and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+Dans les paramètres du canal, choisissez OpenCode (détection automatique des extensions V1/V2) et installez un paquet npm, un dépôt Git HTTPS ou un module local de confiance. Suivez les instructions d’authentification, puis enregistrez le canal. Les extensions exécutent du code sur le Controller ; utilisez uniquement du code fiable et un accès autorisé au fournisseur.
 
-The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
+L’ancien canal Codex intégré a été retiré. Réautorisez un canal de compte existant avec une extension compatible pour conserver son nom et les références des conversations. Les anciens identifiants ne sont pas importés automatiquement.
 
 ## Découverte de modèles et limites liées au contexte
 
