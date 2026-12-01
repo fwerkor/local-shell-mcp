@@ -8,14 +8,16 @@ import sys
 import time
 import uuid
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import Path
 from typing import Any
 
 if __package__:
     from .fs_ops import relative_display, resolve_path
+    from .worker_compat import slotted_dataclass, to_thread
 else:
     from browser_external_paths import relative_display, resolve_path
+    from worker_compat import slotted_dataclass, to_thread
 
 _MAX_SESSIONS = 8
 _IDLE_TIMEOUT_S = 3600
@@ -29,14 +31,14 @@ _PROFILE_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
 _REF_ATTRIBUTE = "data-local-shell-mcp-ref"
 
 
-@dataclass(slots=True)
+@slotted_dataclass
 class BrowserPageState:
     page_id: str
     page: Any
     refs: dict[str, str] = field(default_factory=dict)
 
 
-@dataclass(slots=True)
+@slotted_dataclass
 class BrowserSessionState:
     session_id: str
     playwright: Any
@@ -300,7 +302,7 @@ class BrowserSessionManager:
                 )
                 await page.screenshot(path=str(target), full_page=bool(full_page))
                 async with self._artifact_lock:
-                    await asyncio.to_thread(self._prune_artifacts, artifacts, target)
+                    await to_thread(self._prune_artifacts, artifacts, target)
                 screenshot_path = str(target)
             await self._sync_pages(session)
             return {

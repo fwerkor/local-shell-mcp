@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     import httpx
 
 from .fs_ops import release_temp_file_lease, temp_dir, workspace_root
+from .worker_compat import file_digest, to_thread
 
 MAX_FRAME_BYTES = 128 * 1024
 FRAME_INTERVAL_S = 0.9
@@ -128,7 +129,7 @@ class FrameEncoder:
 
     def encode(self, path: Path, profile: FrameProfile) -> bytes:
         with path.open("rb") as source:
-            digest = hashlib.file_digest(source, "blake2s").digest()
+            digest = file_digest(source, "blake2s").digest()
         key = (digest, profile, self.restart_rows)
         if key == self._key:
             return self._image
@@ -359,7 +360,7 @@ async def capture_frame(
                     return encoder.encode_image(captured, profile)
                 with captured.convert("RGB") as rgb:
                     return _encode_image(rgb, profile)
-            task = asyncio.create_task(asyncio.to_thread(encode_memory))
+            task = asyncio.create_task(to_thread(encode_memory))
             try:
                 image = await asyncio.shield(task)
             except BaseException:
@@ -383,11 +384,11 @@ async def capture_frame(
         raise ValueError("Desktop frame is not an internal GUI screenshot")
     try:
         if profile is not None and encoder is not None:
-            image = await asyncio.to_thread(encoder.encode, path, profile)
+            image = await to_thread(encoder.encode, path, profile)
         elif profile is not None:
-            image = await asyncio.to_thread(compress_frame, path, profile)
+            image = await to_thread(compress_frame, path, profile)
         else:
-            image = await asyncio.to_thread(compress_frame, path)
+            image = await to_thread(compress_frame, path)
         data["observation_ttl_s"] = max(
             0.0, float(data["observation_ttl_s"]) - (time.monotonic() - started)
         )

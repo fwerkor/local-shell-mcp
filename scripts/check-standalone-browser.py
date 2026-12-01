@@ -19,6 +19,7 @@ EXPECTED_SIDECAR = {
     "local_shell_mcp/browser_external/browser_sessions.py",
     "local_shell_mcp/browser_external/browser_external_service.py",
     "local_shell_mcp/browser_external/browser_external_paths.py",
+    "local_shell_mcp/browser_external/worker_compat.py",
 }
 
 

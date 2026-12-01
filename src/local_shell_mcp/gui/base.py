@@ -7,7 +7,7 @@ import os
 import platform
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -19,6 +19,7 @@ from ..fs_ops import (
     release_temp_file_lease,
     temp_dir,
 )
+from ..worker_compat import slotted_dataclass, to_thread
 from .limits import (
     GUI_MAX_DEPTH as GUI_MAX_DEPTH,
 )
@@ -109,7 +110,7 @@ def _assert_action_fresh(
         )
 
 
-@dataclass(slots=True)
+@slotted_dataclass
 class GuiSnapshot:
     window: dict[str, Any]
     elements: list[dict[str, Any]]
@@ -144,7 +145,7 @@ class GuiBackend(Protocol):
     async def focus_window(self, window: dict[str, Any]) -> None: ...
 
 
-@dataclass(slots=True)
+@slotted_dataclass
 class _StateRecord:
     state_id: str
     window: dict[str, Any]
@@ -436,7 +437,7 @@ class GuiManager:
                 else:
                     _secure_gui_screenshot_file(screenshot_path)
                     normalize = asyncio.create_task(
-                        asyncio.to_thread(
+                        to_thread(
                             _normalize_screenshot_coordinates,
                             screenshot_path,
                             snapshot.window,
@@ -529,7 +530,7 @@ class GuiManager:
                 captured_at = time.monotonic()
                 if in_memory and snapshot.screenshot_image is not None:
                     image = snapshot.screenshot_image
-                    normalized = await _await_native_operation(asyncio.to_thread(_normalize_capture_image, image, snapshot.window))
+                    normalized = await _await_native_operation(to_thread(_normalize_capture_image, image, snapshot.window))
                     if normalized is not image:
                         image.close()
                         image = normalized
@@ -539,9 +540,9 @@ class GuiManager:
                         raise GuiUnavailableError("GUI backend did not produce the requested screenshot")
                     _secure_gui_screenshot_file(screenshot_path)
                     if in_memory:
-                        image = await _await_native_operation(asyncio.to_thread(_read_stream_screenshot, screenshot_path, snapshot.window))
+                        image = await _await_native_operation(to_thread(_read_stream_screenshot, screenshot_path, snapshot.window))
                     else:
-                        await _await_native_operation(asyncio.to_thread(_normalize_screenshot_coordinates, screenshot_path, snapshot.window))
+                        await _await_native_operation(to_thread(_normalize_screenshot_coordinates, screenshot_path, snapshot.window))
                 bounded_window = _bounded_window_record(snapshot.window)
                 if bounded_window is None:
                     raise GuiUnavailableError("GUI backend returned unsafe window metadata")

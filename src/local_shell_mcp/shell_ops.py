@@ -41,6 +41,7 @@ from .shell_environment import (
 )
 from .state_store import get_state_store, state_lock
 from .tmux_helper import resolve_tmux, tmux_socket_name
+from .worker_compat import to_thread
 
 PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S = 10
 PUBLIC_RUN_SHELL_TIMEOUT_CAP_S = 3600
@@ -415,7 +416,7 @@ async def _wait_for_process_exit(proc: asyncio.subprocess.Process, timeout_s: in
     try:
         await asyncio.wait_for(proc.wait(), timeout=timeout_s)
         return True
-    except TimeoutError:
+    except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
         return False
 
 
@@ -436,7 +437,7 @@ async def _terminate_windows_process_tree(proc: asyncio.subprocess.Process) -> s
         await asyncio.wait_for(killer.wait(), timeout=GRACEFUL_TERMINATION_TIMEOUT_S + KILL_TERMINATION_TIMEOUT_S)
         if killer.returncode and proc.returncode is None:
             error = f"Windows process tree termination failed (exit {killer.returncode})"
-    except (OSError, TimeoutError) as exc:
+    except (OSError, asyncio.TimeoutError, TimeoutError) as exc:  # noqa: UP041
         error = "Windows process tree termination failed (" + type(exc).__name__ + ")"
     finally:
         if killer is not None and killer.returncode is None:
@@ -480,7 +481,7 @@ async def _finish_reader_tasks(
 ) -> None:
     try:
         await asyncio.wait_for(asyncio.gather(*tasks), timeout=timeout_s)
-    except TimeoutError:
+    except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -496,7 +497,7 @@ async def _close_process_transport(proc: asyncio.subprocess.Process) -> None:
 
     if proc.stdin is not None:
         proc.stdin.close()
-        with suppress(OSError, TimeoutError):
+        with suppress(OSError, asyncio.TimeoutError, TimeoutError):
             await asyncio.wait_for(proc.stdin.wait_closed(), timeout=1)
     transport = getattr(proc, "_transport", None)
     if transport is not None:
@@ -547,7 +548,7 @@ async def run_shell(
             elapsed = max(0.0, time.time() - start)
             remaining_timeout = max(0.001, timeout - elapsed)
             await asyncio.wait_for(spawn_and_wait(), timeout=remaining_timeout)
-        except TimeoutError:
+        except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
             timed_out = True
             if proc is None:
                 reader_tasks = []
@@ -665,7 +666,7 @@ async def _run_exec(
                 elapsed = max(0.0, time.time() - start)
                 timeout = max(0.001, timeout - elapsed)
             await asyncio.wait_for(spawn_and_wait(), timeout=timeout)
-        except TimeoutError:
+        except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
             timed_out = True
             if proc is None:
                 termination_error = "Timed out while starting subprocess"
@@ -905,7 +906,7 @@ async def _native_send_shell(session_id: str, input_text: str, enter: bool = Tru
 
     async def interrupt() -> None:
         if sys.platform != "win32":
-            descendants = await asyncio.to_thread(
+            descendants = await to_thread(
                 _native_descendant_pids, session.process.pid
             )
             for pid in descendants:

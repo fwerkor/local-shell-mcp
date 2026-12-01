@@ -187,6 +187,8 @@ async def test_join_script_caches_bundle_and_removes_invite_from_worker_process(
     script = response.body.decode("utf-8")
     assert "/remote/worker-bundle.tgz?manifest=1" in script
     assert "bundle.sha256" in script
+    assert "sys.version_info >= (3, 8)" in script
+    assert script.index("sys.version_info >= (3, 8)") < script.index("Downloading worker bundle")
     assert "checksum mismatch" in script
     assert "install-service" in script
     assert "install-launcher" in script
@@ -214,8 +216,8 @@ async def test_powershell_join_script_supports_persistent_windows_workers(tmp_pa
     assert '$CachedDigest = ""' in script
     assert '"--runtime-digest=$CachedDigest"' in script
     assert "-Invite $Invite" not in script
-    assert "sys.version_info >= (3, 11)" in script
-    assert script.index("sys.version_info >= (3, 11)") < script.index("Downloading worker bundle")
+    assert "sys.version_info >= (3, 8)" in script
+    assert script.index("sys.version_info >= (3, 8)") < script.index("Downloading worker bundle")
 
 
 @pytest.mark.asyncio

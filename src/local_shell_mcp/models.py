@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 
@@ -8,6 +9,8 @@ def ok_result(data: Any = None, message: str = "") -> dict[str, Any]:
 
 
 try:
+    if sys.version_info < (3, 10):  # noqa: UP036 - worker supports Python 3.8
+        raise ImportError("Use dependency-light models on legacy Python")
     from pydantic import BaseModel, Field, model_serializer
 except Exception:  # pragma: no cover - exercised in dependency-light worker bootstraps.
     from dataclasses import asdict, dataclass, field
