@@ -194,10 +194,18 @@ async def exercise_native_terminal(port: int) -> None:
             max_size=8 * 1024 * 1024,
         ) as websocket:
             await websocket.send('{"type":"resize","cols":90,"rows":28}')
-            command = b"printf 'native-terminal-smoke-ok\\n'\r"
-            for _attempt in range(3):
+            # Use the configured default shell on each platform. Split the
+            # marker so terminal input echo alone cannot pass this check.
+            command = (
+                b"Write-Output ('native-terminal-' + 'smoke-ok')\r"
+                if os.name == "nt"
+                else b"printf '%s%s\\n' 'native-terminal-' 'smoke-ok'\r"
+            )
+            # PowerShell can start slowly on a newly provisioned runner.
+            attempts, attempt_timeout = (6, 15) if os.name == "nt" else (3, 10)
+            for _attempt in range(attempts):
                 await websocket.send(command)
-                deadline = asyncio.get_running_loop().time() + 10
+                deadline = asyncio.get_running_loop().time() + attempt_timeout
                 while marker not in output and asyncio.get_running_loop().time() < deadline:
                     remaining = deadline - asyncio.get_running_loop().time()
                     try:
