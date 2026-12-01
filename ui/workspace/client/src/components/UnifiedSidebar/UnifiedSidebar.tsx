@@ -60,7 +60,9 @@ function UnifiedSidebar({ isSliding = false }: { isSliding?: boolean }) {
 
   const links = useUnifiedSidebarLinks();
   const isInsightsRoute = location.pathname.startsWith('/insights');
-  const panelExpanded = expanded && !isInsightsRoute;
+  const isControlRoute = location.pathname === '/control' || location.pathname.startsWith('/control/');
+  // The workbench owns its explorer; a chat sidebar on this route is empty.
+  const panelExpanded = expanded && !isInsightsRoute && !isControlRoute;
 
   /** The aside's max width is a viewport percentage, so the announced range has to track
    *  the viewport rather than a render-time snapshot of it. */
@@ -93,12 +95,12 @@ function UnifiedSidebar({ isSliding = false }: { isSliding?: boolean }) {
     navigate('/c/new');
   }, [navigate]);
 
-  const handlePanelExpand = useCallback(() => {
-    if (isInsightsRoute) {
+  const handlePanelExpand = useCallback((fromToggle = false) => {
+    if (isInsightsRoute || (isControlRoute && fromToggle)) {
       handleLeaveInsights();
     }
     handleExpand();
-  }, [handleExpand, handleLeaveInsights, isInsightsRoute]);
+  }, [handleExpand, handleLeaveInsights, isInsightsRoute, isControlRoute]);
 
   const handleResizeStart = useCallback(() => {
     setIsResizing(true);

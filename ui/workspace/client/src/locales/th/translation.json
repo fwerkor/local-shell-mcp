@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "สลับไฟล์",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
-  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving.",
+  "com_lsm_context_open_link": "เปิดลิงก์ในแท็บใหม่",
+  "com_lsm_context_copy_image": "คัดลอกที่อยู่รูปภาพ",
+  "com_lsm_context_open_image": "เปิดรูปภาพในแท็บใหม่",
+  "com_lsm_context_copy_page": "คัดลอกลิงก์หน้า",
+  "com_lsm_context_copy_selection": "คัดลอกข้อความที่เลือก"
 }

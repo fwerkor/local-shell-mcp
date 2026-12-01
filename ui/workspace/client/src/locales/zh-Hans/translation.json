@@ -2733,7 +2733,7 @@
   "com_lsm_section_terminals_description": "持久 shell 会话",
   "com_lsm_section_desktop": "桌面",
   "com_lsm_section_desktop_description": "远程图形会话",
-  "com_lsm_section_sessions": "会议",
+  "com_lsm_section_sessions": "会话",
   "com_lsm_section_sessions_description": "逻辑会话和生命周期",
   "com_lsm_section_remotes": "遥控器",
   "com_lsm_section_remotes_description": "互联员工",
@@ -2775,7 +2775,7 @@
   "com_lsm_delete": "删除 ",
   "com_lsm_truncated": "被截断的",
   "com_lsm_invitation": "邀请函",
-  "com_lsm_new_shell": "新外壳",
+  "com_lsm_new_shell": "新建终端",
   "com_lsm_invite": "邀请",
   "com_lsm_new_session": "新会话",
   "com_lsm_dismiss": "关闭",
@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "切换文件树",
   "com_lsm_workspace_toggle_panel": "切换底部面板",
   "com_lsm_workspace_job_output": "任务输出",
-  "com_lsm_workspace_conflict": "机器上的文件已经发生变化，请重新打开后再保存。"
+  "com_lsm_workspace_conflict": "机器上的文件已经发生变化，请重新打开后再保存。",
+  "com_lsm_context_open_link": "在新标签页打开链接",
+  "com_lsm_context_copy_image": "复制图片地址",
+  "com_lsm_context_open_image": "在新标签页打开图片",
+  "com_lsm_context_copy_page": "复制页面链接",
+  "com_lsm_context_copy_selection": "复制选中文本"
 }

@@ -23,7 +23,7 @@ function Sidebar({
   minWidth: number;
   maxWidth: number;
   onCollapse: () => void;
-  onExpand: () => void;
+  onExpand: (fromToggle?: boolean) => void;
   onLeaveInsights: () => void;
   onResizeStart: (e: React.MouseEvent) => void;
   onResizeKeyboard: (direction: 'shrink' | 'grow') => void;

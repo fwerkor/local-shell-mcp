@@ -60,6 +60,7 @@ function DeleteMessageTurnButton({
           description={label}
           render={
             <Button
+              data-context-action
               ref={triggerRef}
               variant="ghost"
               size="icon"

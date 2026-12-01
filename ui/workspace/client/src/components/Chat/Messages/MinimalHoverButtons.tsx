@@ -38,6 +38,7 @@ export default function MinimalHoverButtons({ message, searchResults, variant }:
         }
         render={
           <Button
+            data-context-action
             variant="ghost"
             size="icon"
             aria-label={

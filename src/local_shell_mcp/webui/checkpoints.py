@@ -9,9 +9,11 @@ The Python runtime supplies JSON message/state values at this storage boundary.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import logging
+import threading
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
@@ -23,6 +25,12 @@ WRITES_IDX_MAP = {"__error__": -1, "__scheduled__": -2, "__interrupt__": -3, "__
 DEFAULT_TTL_SECONDS = 24 * 60 * 60
 CHECKPOINT_HARD_LIMIT_BYTES = 15 * 1024 * 1024
 CHECKPOINT_WARN_BYTES = 8 * 1024 * 1024
+# Runtime recovery needs the current head and recent predecessors, not a time-travel log.
+RUNTIME_HISTORY = 3
+PRUNE_BATCH = 8
+MAINTENANCE_BATCHES = 64
+MAX_PENDING_WAL_BYTES = 128 * 1024 * 1024
+TERMINAL_GRACE_SECONDS = 300
 log = logging.getLogger(__name__)
 
 _SCHEMA = """
@@ -54,6 +62,134 @@ CREATE TABLE IF NOT EXISTS agent_checkpoint_writes (
 """
 
 
+def _run_id(namespace: str) -> str:
+    return namespace.split("|", 1)[0].split(":graph:", 1)[0]
+
+
+def _run_status(db, owner: str, thread: str, namespace: str):
+    return db.execute(
+        "SELECT r.status,r.terminal_at FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+        "WHERE r.id=? AND r.conversation_id=? AND c.owner=?",
+        (_run_id(namespace), thread, owner),
+    ).fetchone()
+
+
+def _history_cutoff(db, scope: tuple, keep: int):
+    row = db.execute(
+        "SELECT checkpoint_id FROM agent_checkpoints WHERE owner=? AND thread_id=? AND checkpoint_ns=? "
+        "AND checkpoint IS NOT NULL ORDER BY checkpoint_id DESC LIMIT 1 OFFSET ?",
+        (*scope, keep - 1),
+    ).fetchone()
+    return row[0] if row else None
+
+
+def _delete_batch(db, scope: tuple, predicate: str, args: tuple = ()) -> int:
+    # Small transactions bound WAL growth and avoid holding the writer lock for
+    # the entire legacy multi-GiB checkpoint table. FK cascades pending writes.
+    return db.execute(
+        "DELETE FROM agent_checkpoints WHERE rowid IN (SELECT rowid FROM agent_checkpoints "
+        "WHERE owner=? AND thread_id=? AND checkpoint_ns=? AND " + predicate +
+        " ORDER BY checkpoint_id LIMIT ?)", (*scope, *args, PRUNE_BATCH),
+    ).rowcount
+
+
+def _trim_history(db, scope: tuple, keep: int) -> int:
+    cutoff = _history_cutoff(db, scope, keep)
+    return _delete_batch(db, scope, "checkpoint_id<?", (cutoff,)) if cutoff is not None else 0
+
+
+def _wal_backlogged(database) -> bool:
+    # PASSIVE never waits for readers. Bound the *uncheckpointed* WAL, not
+    # the reusable file length (SQLite normally keeps the allocated WAL).
+    with database.connect() as db:
+        _, frames, checkpointed = db.execute("PRAGMA wal_checkpoint(PASSIVE)").fetchone()
+        page_size = db.execute("PRAGMA page_size").fetchone()[0]
+        return (frames - checkpointed) * page_size >= MAX_PENDING_WAL_BYTES
+
+
+def maintain_checkpoints(database, *, now: float | None = None, stop: threading.Event | None = None,
+                         max_batches: int | None = None) -> int:
+    """Reclaim retired snapshots; never expire the head of a resumable run.
+
+    Scope discovery uses the existing primary-key index, not a scan of every
+    multi-MiB payload. Recheck the run state under the writer lock per batch.
+    Unknown scopes retain the original expiry contract.
+    """
+    now = time.time() if now is None else now
+    if max_batches is not None and _wal_backlogged(database):
+        return 0
+    with database.connect() as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_checkpoints'").fetchone():
+            return 0
+        scopes = [tuple(row) for row in db.execute(
+            "SELECT DISTINCT owner,thread_id,checkpoint_ns FROM agent_checkpoints"
+        )]
+    removed = 0
+    batches = 0
+    for scope in scopes:
+        while True:
+            if stop is not None and stop.is_set():
+                return removed
+            with database.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                run = _run_status(db, *scope)
+                if run is not None and run["status"] in {"running", "requires_action"}:
+                    count = _trim_history(db, scope, RUNTIME_HISTORY)
+                elif run is not None and run["terminal_at"] is not None and (
+                    run["terminal_at"] <= (now - TERMINAL_GRACE_SECONDS) * 1_000_000
+                ):
+                    count = _delete_batch(db, scope, "1=1")
+                elif run is None:
+                    count = _delete_batch(db, scope, "expires_at<=?", (now,))
+                else:
+                    count = 0
+            removed += count
+            if count:
+                batches += 1
+                if max_batches is not None and (batches >= max_batches or _wal_backlogged(database)):
+                    return removed
+            if count < PRUNE_BATCH:
+                break
+    return removed
+
+
+def reclaim_free_pages(database, *, pages: int = 1024) -> None:
+    """Incremental vacuum is safe for new or explicitly rebuilt databases.
+
+    Legacy databases with auto_vacuum=NONE must be compacted offline once.
+    Never run a full VACUUM against a live Controller.
+    """
+    with database.connect() as db:
+        if (db.execute("PRAGMA auto_vacuum").fetchone()[0] == 2
+                and db.execute("PRAGMA freelist_count").fetchone()[0] >= pages):
+            db.execute(f"PRAGMA incremental_vacuum({int(pages)})").fetchall()
+
+
+async def serve_checkpoint_maintenance(database) -> None:
+    """Run cleanup outside the event loop, including once after startup."""
+    while True:
+        stop = threading.Event()
+
+        def maintain(cancel: threading.Event):
+            removed = maintain_checkpoints(database, stop=cancel, max_batches=MAINTENANCE_BATCHES)
+            if not cancel.is_set() and not _wal_backlogged(database):
+                reclaim_free_pages(database)
+            return removed
+
+        task = asyncio.create_task(asyncio.to_thread(maintain, stop))
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            stop.set()
+            # Do not leave a writer running after the Controller has shut down.
+            await asyncio.gather(task, return_exceptions=True)
+            raise
+        except Exception:
+            log.exception("Checkpoint maintenance failed")
+        await asyncio.sleep(10 if task.done() and not task.cancelled()
+                            and task.exception() is None and task.result() >= PRUNE_BATCH else 60)
+
+
 class CheckpointTooLargeError(ValueError):
     code = "CHECKPOINT_TOO_LARGE"
 
@@ -83,13 +219,17 @@ class SQLiteCheckpointSaver:
 
     def __init__(self, database: Any, owner: str, *, ttl_seconds: float = DEFAULT_TTL_SECONDS,
                  hard_limit_bytes: int = CHECKPOINT_HARD_LIMIT_BYTES,
-                 warn_bytes: int = CHECKPOINT_WARN_BYTES, actor_lease=None):
+                 warn_bytes: int = CHECKPOINT_WARN_BYTES, actor_lease=None,
+                 history_limit: int | None = None):
         if not isinstance(owner, str) or not owner:
             raise ValueError("Checkpoint owner is required")
         if ttl_seconds <= 0 or hard_limit_bytes <= 0 or warn_bytes <= 0:
             raise ValueError("Checkpoint limits must be positive")
         if actor_lease is not None and actor_lease.owner != owner:
             raise PermissionError("Checkpoint actor lease owner mismatch")
+        if history_limit is not None and history_limit < 2:
+            raise ValueError("Runtime checkpoint history must retain a predecessor")
+        self.history_limit = history_limit
         self.database = database
         self.owner = owner
         self.actor_lease = actor_lease
@@ -150,9 +290,15 @@ class SQLiteCheckpointSaver:
             db.execute("BEGIN IMMEDIATE")
             if self.actor_lease is not None:
                 self.actor_lease.assert_current(db)
+            if self.history_limit is not None:
+                cutoff = _history_cutoff(db, (self.owner, thread, namespace), self.history_limit)
+                if cutoff is not None and checkpoint_id < cutoff:
+                    # A late graph write for a retired superstep is already
+                    # represented by a committed successor. Do not resurrect it.
+                    return
             db.execute("INSERT INTO agent_checkpoints(owner,thread_id,checkpoint_ns,checkpoint_id,anchored,expires_at) "
                        "VALUES(?,?,?,?,?,?) ON CONFLICT(owner,thread_id,checkpoint_ns,checkpoint_id) DO UPDATE SET "
-                       "anchored=max(anchored,excluded.anchored)",
+                       "anchored=max(anchored,excluded.anchored),expires_at=max(expires_at,excluded.expires_at)",
                        (self.owner, thread, namespace, checkpoint_id, anchored, time.time() + self.ttl_seconds))
             conflict = ("DO UPDATE SET channel=excluded.channel,value=excluded.value" if all_special else "DO NOTHING")
             db.executemany("INSERT INTO agent_checkpoint_writes VALUES(?,?,?,?,?,?,?,?) "
@@ -186,6 +332,8 @@ class SQLiteCheckpointSaver:
                            "parent_id=excluded.parent_id,checkpoint=excluded.checkpoint,metadata=excluded.metadata,"
                            "expires_at=excluded.expires_at",
                            (*key, parent_id, state, meta, 1, time.time() + self.ttl_seconds))
+                if self.history_limit is not None:
+                    _trim_history(db, key[:3], self.history_limit)
         return self._result_config(config, checkpoint_id)
 
     def _tuple(self, db: Any, row: Any, requested: Mapping) -> dict:
@@ -202,13 +350,20 @@ class SQLiteCheckpointSaver:
 
     def get_tuple(self, config: Mapping) -> dict | None:
         thread, namespace, checkpoint_id = self._identity(config)
-        parameters: list[Any] = [self.owner, thread, namespace, time.time()]
+        parameters: list[Any] = [self.owner, thread, namespace]
         query = "SELECT * FROM agent_checkpoints WHERE owner=? AND thread_id=? AND checkpoint_ns=? "
-        query += "AND expires_at>? AND checkpoint IS NOT NULL"
+        query += "AND checkpoint IS NOT NULL"
         if checkpoint_id is not None:
             query += " AND checkpoint_id=?"
             parameters.append(checkpoint_id)
         with self.database.connect() as db:
+            # Snapshot and pending writes must be read from the same SQLite
+            # snapshot even when another actor commits and retires the head.
+            db.execute("BEGIN")
+            run = _run_status(db, self.owner, thread, namespace)
+            if run is None or run["status"] not in {"running", "requires_action"}:
+                query += " AND expires_at>?"
+                parameters.append(time.time())
             row = db.execute(query + " ORDER BY checkpoint_id DESC LIMIT 1", parameters).fetchone()
             return self._tuple(db, row, config) if row else None
 
@@ -224,13 +379,32 @@ class SQLiteCheckpointSaver:
         if before is not None and boundary is None:
             raise ValueError("Invalid checkpoint list boundary")
         with self.database.connect() as db:
-            rows = db.execute("SELECT * FROM agent_checkpoints WHERE owner=? AND thread_id=? AND checkpoint_ns=? "
-                              "AND expires_at>? AND checkpoint IS NOT NULL ORDER BY checkpoint_id DESC",
-                              (self.owner, thread, namespace, time.time())).fetchall()
-            results = [self._tuple(db, row, config) for row in rows
-                       if (boundary is None or row["checkpoint_id"] < boundary)
-                       and all(json.loads(row["metadata"]).get(key) == value for key, value in filters.items())]
-        yield from results if limit is None else results[:limit]
+            # Snapshot and pending writes must be read from the same SQLite
+            # snapshot even when another actor commits and retires the head.
+            db.execute("BEGIN")
+            run = _run_status(db, self.owner, thread, namespace)
+            query = ("SELECT * FROM agent_checkpoints WHERE owner=? AND thread_id=? AND checkpoint_ns=? "
+                     "AND checkpoint IS NOT NULL")
+            args: list[Any] = [self.owner, thread, namespace]
+            if run is None or run["status"] not in {"running", "requires_action"}:
+                query += " AND expires_at>?"
+                args.append(time.time())
+            if boundary is not None:
+                query += " AND checkpoint_id<?"
+                args.append(boundary)
+            if limit == 0:
+                return
+            query += " ORDER BY checkpoint_id DESC"
+            if limit is not None and not filters:
+                query += " LIMIT ?"
+                args.append(limit)
+            results = []
+            for row in db.execute(query, args):
+                if all(json.loads(row["metadata"]).get(key) == value for key, value in filters.items()):
+                    results.append(self._tuple(db, row, config))
+                    if limit is not None and len(results) >= limit:
+                        break
+        yield from results
 
     def has_durable_interrupt(self, config: Mapping, interrupt_id: str) -> bool:
         if not interrupt_id or self._identity(config)[2] is None:
@@ -256,5 +430,17 @@ class SQLiteCheckpointSaver:
 
     def prune_expired(self) -> int:
         with self.database.connect() as db:
-            return db.execute("DELETE FROM agent_checkpoints WHERE owner=? AND expires_at<=?",
-                              (self.owner, time.time())).rowcount
+            db.execute("BEGIN IMMEDIATE")
+            scopes = [tuple(row) for row in db.execute(
+                "SELECT DISTINCT owner,thread_id,checkpoint_ns FROM agent_checkpoints WHERE owner=?",
+                (self.owner,),
+            )]
+            removed = 0
+            for scope in scopes:
+                run = _run_status(db, *scope)
+                if run is None or run["status"] not in {"running", "requires_action"}:
+                    removed += db.execute(
+                        "DELETE FROM agent_checkpoints WHERE owner=? AND thread_id=? AND checkpoint_ns=? "
+                        "AND expires_at<=?", (*scope, time.time()),
+                    ).rowcount
+            return removed

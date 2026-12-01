@@ -188,6 +188,7 @@ def test_worker_dependency_bootstrap_is_noop_off_windows(tmp_path, monkeypatch):
 
     assert result["available"] is True
     assert result["installed"] is False
+    assert str(installer.worker_dependency_dir().resolve()) in installer.sys.path
 
 
 def test_windows_worker_reuses_existing_pywinpty(tmp_path, monkeypatch):
@@ -804,3 +805,45 @@ def test_runtime_transaction_recovers_failed_swap(tmp_path, monkeypatch):
     assert not list(state.worker_state_dir().glob("runtime.next.*"))
     assert installer.rollback_pending_runtime() is False
     installer.confirm_runtime_healthy()
+
+
+@pytest.mark.parametrize("pip_succeeds", [True, False])
+def test_desktop_transport_installed_only_on_demand(tmp_path, monkeypatch, pip_succeeds):
+    _configure(tmp_path, monkeypatch)
+    monkeypatch.setattr(installer.sys, "platform", "linux")
+    monkeypatch.setattr(installer.sys, "path", list(installer.sys.path))
+    monkeypatch.setenv("PYTHONPATH", "")
+    monkeypatch.setattr(installer, "_GUI_DEPENDENCY_FAILURES", {})
+    calls = []
+    installed = False
+
+    def satisfied(module, requirement):
+        assert module == "httpx"
+        assert requirement == "httpx>=0.27.0,<1"
+        return installed
+
+    def run(argv, **kwargs):
+        nonlocal installed
+        calls.append(argv)
+        installed = pip_succeeds
+        return subprocess.CompletedProcess(argv, 0 if installed else 1, stdout="", stderr="offline")
+
+    monkeypatch.setattr(installer, "_gui_requirement_satisfied", satisfied)
+    monkeypatch.setattr(installer.subprocess, "run", run)
+    monkeypatch.setattr(installer.importlib, "invalidate_caches", lambda: None)
+    # The installer invalidates failed imports, not the test suite's real httpx.
+    monkeypatch.setattr(installer.sys, "modules", dict(installer.sys.modules))
+
+    assert installer.ensure_platform_dependencies()["available"]
+    assert calls == []
+    first = installer.ensure_desktop_stream_dependencies()
+    assert first["available"] is pip_succeeds
+    assert first["installed"] is pip_succeeds
+    assert len(calls) == 1
+    assert calls[0][-1] == "httpx>=0.27.0,<1"
+    assert calls[0][calls[0].index("--target") + 1] == str(installer.worker_dependency_dir())
+    second = installer.ensure_desktop_stream_dependencies()
+    assert second["available"] is pip_succeeds
+    assert len(calls) == 1
+    if not pip_succeeds:
+        assert second["error"] == "offline"
