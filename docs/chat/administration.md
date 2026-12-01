@@ -32,6 +32,8 @@ Rollback is not simply changing the binary if a database migration has changed p
 | Model missing | Channel configuration, model discovery, model ID, account authorization |
 | HTTP 401/403 from provider | API key/account, provider permissions, selected channel and protocol |
 | HTTP 429 | Upstream rate/quota limits, concurrent requests, account/plan status |
+| Antigravity channel will not authorize | Port 51121 is free, the browser returned the exact registered callback, and the account is provisioned for the service |
+| Antigravity reports no models | The Google account's own entitlements; reauthorize or use another account rather than editing the model list |
 | HTTP 400/413/422 | Request compatibility, input/context size, attachment limits, model parameters |
 | HTTP 5xx or timeout | Provider health, network, model serving capacity, proxy timeouts |
 | Output stops streaming | Reconnect/reload; inspect generation status and detailed error |

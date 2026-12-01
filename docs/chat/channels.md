@@ -16,6 +16,7 @@ A normal API channel has a name, provider protocol, base URL, credentials and mo
 | OpenAI Responses | `https://api.openai.com/v1` | A gateway exposing the Responses API |
 | Anthropic native | `https://api.anthropic.com/v1` | Anthropic Messages-compatible APIs |
 | Google Gemini native | `https://generativelanguage.googleapis.com/v1beta` | Gemini generateContent-compatible APIs |
+| Google Antigravity (OAuth) | `https://daily-cloudcode-pa.googleapis.com` | Google account authorization for Antigravity service access |
 
 Use the base URL required by the provider, rather than pasting a full generation request URL such as a URL ending in `/chat/completions`. A gateway claiming OpenAI compatibility might support Chat Completions but not Responses, tool calls, streaming usage, multimodal input or reasoning options. Choose the protocol it actually supports. Example URLs are protocol examples, not a promise of free access or availability.
 
@@ -36,6 +37,18 @@ The built-in OpenAI profile can be configured before launch using `LOCAL_SHELL_M
 The account/Codex channel uses a supported ChatGPT account authorization flow rather than an ordinary API key. Start authorization from channel management and sign in on the official authorization page. On a local deployment the callback can complete automatically. If the browser cannot reach the loopback listener, copy the entire callback URL from its address bar and paste it into the authorization dialog. A connection failure at the loopback address is expected in this manual flow.
 
 Treat the callback URL as a credential; never send it in a chat or post it publicly. The Controller stores authorization on the server and refreshes credentials when possible. Reauthorize if the account expires or access is revoked. Available models, plan limits and permitted usage are determined by the upstream account service; LSM does not provide additional subscription quota.
+
+## Google Antigravity account authorization
+
+**Add channel → Continue with Google** creates an Antigravity channel backed by a Google account instead of an API key. Sign in on Google's own authorization page; LSM never asks for your password and never accepts a pasted access or refresh token. The Controller stores the authorization, refreshes the access token as it expires, and reuses the existing channel infrastructure: one channel per Google account, reauthorize to replace credentials, and delete the channel to remove them.
+
+The channel takes no API key. Model discovery is driven by the account's own catalog, so the model list reflects what that account may actually use and is not a fixed list. Models, quota, rate limits and eligibility are decided by the upstream service and can change without notice; LSM does not add subscription quota or work around a limit.
+
+> This channel uses your Google account and the Antigravity service entitlements granted to it. Google's terms, model availability and quota can change at any time. Confirm that your use complies with the applicable terms and your account's authorization scope. Risks to your account and quota arising from this feature are yours to bear.
+
+Google matches the OAuth redirect URI against a registered value, so this flow uses a fixed callback at `http://localhost:51121/oauth-callback` rather than an arbitrary loopback port. Close other clients bound to that port (for example a running Antigravity desktop app) before starting. If your browser is not on the Controller machine, finish sign-in in any browser and paste the full callback URL into the dialog; the pasted address must still be exactly the registered redirect. `ANTIGRAVITY_CLIENT_ID` and `ANTIGRAVITY_CLIENT_SECRET` override the bundled OAuth client for deployments that register their own.
+
+The channel speaks the Antigravity request envelope but reuses LSM's own Harness: tool definitions, permission checks, tool execution, Skills, memory, subagents, approval prompts, scheduled sessions and context compaction all run in LSM. Tool calls are native function calls, not prompt-simulated, and Gemini thought signatures are carried back so multi-turn and parallel tool use keep working.
 
 ## Model discovery and context limits
 
