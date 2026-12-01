@@ -379,6 +379,51 @@ jobs:
       - name: Run pytest
         run: pytest -vv --durations=25
 
+  worker-legacy-python:
+    name: Worker / ${{ matrix.runner }} Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            python-version: "3.8"
+          - runner: ubuntu-22.04
+            python-version: "3.9"
+          - runner: ubuntu-22.04
+            python-version: "3.10"
+          - runner: windows-latest
+            python-version: "3.8"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Set up legacy Worker Python
+        id: worker-python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up Controller Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Controller test dependencies
+        run: python -m pip install -e '.[dev]'
+
+      - name: Install Linux Worker tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tmux ripgrep
+
+      - name: Test the isolated Worker bundle and real Controller connection
+        env:
+          LSM_TEST_WORKER_PYTHON: ${{ steps.worker-python.outputs.python-path }}
+        run: python -m pytest -q tests/test_worker_compat.py tests/test_remote_process_e2e.py
+
   endpoint-smoke:
     name: Endpoint / ${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
@@ -654,6 +699,7 @@ jobs:
             --add-data src/local_shell_mcp/browser_sessions.py:local_shell_mcp/browser_external
             --add-data src/local_shell_mcp/browser_external_service.py:local_shell_mcp/browser_external
             --add-data src/local_shell_mcp/browser_external_paths.py:local_shell_mcp/browser_external
+            --add-data src/local_shell_mcp/worker_compat.py:local_shell_mcp/browser_external
           )
           if [[ "${RUNNER_OS}" == "Windows" ]]; then
             PYINSTALLER_ARGS+=(--collect-all winpty)
@@ -911,6 +957,7 @@ jobs:
       - human-ui-e2e
       - coverage
       - python-tests
+      - worker-legacy-python
       - endpoint-smoke
       - package
       - standalone-binary

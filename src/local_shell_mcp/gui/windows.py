@@ -18,6 +18,7 @@ from typing import Any
 from PIL import Image
 
 from ..process_utils import managed_process_kwargs
+from ..worker_compat import shutdown_executor
 from .base import (
     GUI_MAX_CAPTURE_DIMENSION,
     GUI_MAX_CAPTURE_PIXELS,
@@ -571,10 +572,10 @@ class WindowsGuiBackend:
                         asyncio.shield(future),
                         timeout=_UIA_OPERATION_TIMEOUT_S,
                     )
-                except TimeoutError as exc:
+                except (asyncio.TimeoutError, TimeoutError) as exc:  # noqa: UP041
                     if self._executor is executor:
                         self._executor = self._new_executor()
-                    executor.shutdown(wait=False, cancel_futures=True)
+                    shutdown_executor(executor)
                     raise GuiUnavailableError(
                         "Windows UI Automation provider timed out; "
                         "the native UIA worker was reset"

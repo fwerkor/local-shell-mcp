@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "فقط مصرف تأییدشدهٔ API؛ فراخوانی‌های قبلی یا گزارش‌نشده ممکن است موجود نباشند.",
   "com_ui_message_turn_delete": "حذف این نوبت",
   "com_ui_message_turn_delete_confirm": "این پیام کاربر و همه پاسخ‌های آن حذف شوند؟ پیام‌های بعدی حفظ می‌شوند. این کار قابل بازگشت نیست.",
   "com_ui_message_turn_delete_error": "حذف این نوبت ممکن نشد",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "اوه! اتفاق غیرمنتظره‌ای رخ داد",
   "com_ui_error_updating_preferences": "خطا در به‌روزرسانی ترجیحات",
   "com_ui_essentials": "ملزومات",
-  "com_ui_estimated": "تخمین زده شده از تاریخچه پیام",
   "com_ui_everyone_permission_level": "سطح دسترسی همه",
   "com_ui_examples": "نمونه ها",
   "com_ui_exit_full_screen": "خروج از تمام صفحه",

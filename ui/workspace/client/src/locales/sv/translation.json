@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Endast bekräftad API-användning; tidigare eller orapporterade anrop kan saknas.",
   "com_ui_message_turn_delete": "Ta bort denna omgång",
   "com_ui_message_turn_delete_confirm": "Ta bort detta användarmeddelande och alla dess svar? Senare meddelanden behålls. Åtgärden kan inte ångras.",
   "com_ui_message_turn_delete_error": "Det gick inte att ta bort denna omgång",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Hoppsan! Något oväntat inträffade",
   "com_ui_error_updating_preferences": "Fel vid uppdatering av inställningar",
   "com_ui_essentials": "Essentials",
-  "com_ui_estimated": "Uppskattad från meddelandehistorik",
   "com_ui_everyone_permission_level": "Allas behörighetsnivå",
   "com_ui_examples": "Exempel",
   "com_ui_exit_full_screen": "Avsluta helskärm",

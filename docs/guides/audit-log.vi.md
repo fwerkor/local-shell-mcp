@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 25bb55459e83ee02b923876bad8d288c7a2055c4474f2098d58ce1e4a5e72605 -->
+<!-- i18n-source-sha256: ff0295cd18995ee29faabd8ec65c7835ac7f8182d6209f3bb0580a891e95b841 -->
 # Nhật ký audit
 
 `local-shell-mcp` ghi các mục audit có cấu trúc để giúp dựng lại những gì một client đã kết nối thực hiện.
@@ -50,7 +50,7 @@ Nhật ký audit đặc biệt hữu ích để:
 
 `audit.jsonl` đang hoạt động mặc định được giới hạn ở 20 MB bởi `LOCAL_SHELL_MCP_MAX_AUDIT_LOG_BYTES`. Khi bảo trì retention, các record cũ được chuyển sang archive Zstandard tự chứa `audit-archive/*.jsonl.zst` thay vì bị bỏ; các audit payload lớn đã tách riêng cũng được đưa vào archive trước khi bị prune khỏi hot store.
 
-Archive nén có giới hạn riêng `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, mặc định 512 MB. Khi vượt giới hạn, archive cũ nhất bị xóa trước. Đặt thành `0` để tắt lưu trữ nén dài hạn. Web UI, truy vấn Activity/Audit và `audit_tail` chỉ đọc hot log đang hoạt động. Archive nén là cold storage dùng cho retention hoặc export và không được tự động giải nén bởi các truy vấn UI thông thường.
+Archive nén có giới hạn riêng `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, mặc định 1 GB. Khi vượt giới hạn, archive cũ nhất bị xóa trước. Đặt thành `0` để tắt lưu trữ nén dài hạn. Web UI, truy vấn Activity/Audit và `audit_tail` chỉ đọc hot log đang hoạt động. Archive nén là cold storage dùng cho retention hoặc export và không được tự động giải nén bởi các truy vấn UI thông thường.
 
 ## Giới hạn
 

@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Aðeins staðfest API-notkun; eldri eða ótilkynnt köll kunna að vanta.",
   "com_ui_message_turn_delete": "Eyða þessari umferð",
   "com_ui_message_turn_delete_confirm": "Eyða þessum notandaskilaboðum og öllum svörum við þeim? Síðari skilaboð verða varðveitt. Ekki er hægt að afturkalla þetta.",
   "com_ui_message_turn_delete_error": "Ekki tókst að eyða umferðinni",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Óvænt villa kom upp",
   "com_ui_error_updating_preferences": "Gat ekki uppfært kjörstillingar",
   "com_ui_essentials": "Grunnatriði",
-  "com_ui_estimated": "Áætlað út frá skilaboðaferli",
   "com_ui_everyone_permission_level": "Heimildarstig allra",
   "com_ui_examples": "Dæmi",
   "com_ui_exit_full_screen": "Hætta á öllum skjánum",

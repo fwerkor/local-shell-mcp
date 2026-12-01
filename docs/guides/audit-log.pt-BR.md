@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 25bb55459e83ee02b923876bad8d288c7a2055c4474f2098d58ce1e4a5e72605 -->
+<!-- i18n-source-sha256: ff0295cd18995ee29faabd8ec65c7835ac7f8182d6209f3bb0580a891e95b841 -->
 # Log de auditoria
 
 `local-shell-mcp` grava entradas de auditoria estruturadas para ajudar a reconstruir o que um client conectado fez.
@@ -50,7 +50,7 @@ Logs de auditoria são especialmente úteis para:
 
 O `audit.jsonl` ativo é limitado por padrão a 20 MB por `LOCAL_SHELL_MCP_MAX_AUDIT_LOG_BYTES`. Durante a manutenção de retenção, registros antigos são movidos para arquivos Zstandard autocontidos em `audit-archive/*.jsonl.zst` em vez de serem descartados; audit payloads grandes e externalizados também são incorporados ao arquivo antes de serem removidos do armazenamento ativo.
 
-Os arquivos compactados têm um limite separado definido por `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, 512 MB por padrão. Ao ultrapassá-lo, os arquivos mais antigos são removidos primeiro. Defina como `0` para desativar a retenção compactada de longo prazo. A Web UI, as consultas de Activity/Audit e `audit_tail` leem apenas o hot log ativo. Os arquivos compactados são armazenamento frio para retenção ou exportação e não são descompactados automaticamente por consultas normais da UI.
+Os arquivos compactados têm um limite separado definido por `LOCAL_SHELL_MCP_MAX_AUDIT_ARCHIVE_BYTES`, 1 GB por padrão. Ao ultrapassá-lo, os arquivos mais antigos são removidos primeiro. Defina como `0` para desativar a retenção compactada de longo prazo. A Web UI, as consultas de Activity/Audit e `audit_tail` leem apenas o hot log ativo. Os arquivos compactados são armazenamento frio para retenção ou exportação e não são descompactados automaticamente por consultas normais da UI.
 
 ## Limitações
 

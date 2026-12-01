@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Tylko potwierdzone użycie API; wcześniejsze lub niezgłoszone wywołania mogą być pominięte.",
   "com_ui_message_turn_delete": "Usuń tę turę",
   "com_ui_message_turn_delete_confirm": "Usunąć tę wiadomość użytkownika i wszystkie odpowiedzi na nią? Późniejsze wiadomości zostaną zachowane. Tej operacji nie można cofnąć.",
   "com_ui_message_turn_delete_error": "Nie udało się usunąć tej tury",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Ups! Wystąpiło coś nieoczekiwanego.",
   "com_ui_error_updating_preferences": "Błąd podczas aktualizacji preferencji",
   "com_ui_essentials": "Elementy zasadnicze",
-  "com_ui_estimated": "Szacunkowo na podstawie historii wiadomości",
   "com_ui_everyone_permission_level": "Poziom uprawnień dla wszystkich",
   "com_ui_examples": "Przykłady",
   "com_ui_exit_full_screen": "Wyjdź z pełnego ekranu",

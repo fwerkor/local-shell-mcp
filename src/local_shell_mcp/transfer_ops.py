@@ -30,6 +30,7 @@ from .fs_ops import (
     temp_dir,
 )
 from .settings import get_settings
+from .worker_compat import to_thread
 
 DEFAULT_TRANSFER_CHUNK_BYTES = 1024 * 1024
 MAX_TRANSFER_CHUNK_BYTES = 4 * 1024 * 1024
@@ -166,7 +167,7 @@ async def _run_cancellable_transfer(
     cancelled_result_cleanup: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     cancel_event = threading.Event()
-    worker = asyncio.create_task(asyncio.to_thread(function, *args, cancel_event))
+    worker = asyncio.create_task(to_thread(function, *args, cancel_event))
     try:
         return await asyncio.shield(worker)
     except asyncio.CancelledError:

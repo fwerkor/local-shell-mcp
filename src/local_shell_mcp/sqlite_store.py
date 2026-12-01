@@ -276,7 +276,8 @@ CREATE TABLE IF NOT EXISTS runs (
     state TEXT NOT NULL DEFAULT '{}',
     created_at INTEGER NOT NULL DEFAULT (unixepoch()),
     updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    terminal_at INTEGER
+    terminal_at INTEGER,
+    events_compacted INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS active_subagent_threads (
     owner TEXT NOT NULL,
@@ -721,6 +722,13 @@ class SQLiteDatabase:
                 db.execute("ALTER TABLE runs ADD COLUMN terminal_at INTEGER")
                 db.execute("UPDATE runs SET terminal_at=updated_at "
                            "WHERE status IN ('complete','error','aborted','interrupted')")
+            if "events_compacted" not in run_columns:
+                db.execute("ALTER TABLE runs ADD COLUMN events_compacted INTEGER NOT NULL DEFAULT 0")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_runs_event_retention "
+                       "ON runs(terminal_at) WHERE events_compacted=0 "
+                       "AND status IN ('complete','aborted','error','interrupted')")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_event_deliveries_run "
+                       "ON agent_event_deliveries(run_id,status)")
             # Source event-driven completion readiness: committing a parent
             # turn or durable child terminal row clears its waiting backoff in
             # the SAME transaction. No cross-process in-memory wake event.

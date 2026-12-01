@@ -980,6 +980,12 @@ class GenerationStore:
                 (run_id,),
             ).fetchall()
             max_seq = entries[-1]["seq"] if entries else 0
+            committed = None
+            if row["events_compacted"]:
+                committed = db.execute(
+                    "SELECT content FROM messages WHERE id=? AND conversation_id=?",
+                    (generation.response_message_id, generation.conversation_id),
+                ).fetchone()
         steps = {}
         content_parts: list[dict] = []
         tool_slot_by_step: dict[str, int] = {}
@@ -1103,7 +1109,7 @@ class GenerationStore:
                                           'authURL': delta['auth'],
                                           'expiresAt': delta.get('expires_at')})
                     break
-        initial = content_parts
+        initial = json.loads(committed["content"]) if committed is not None else content_parts
         steering = state.get("steering") or {}
         pending_steers = steering.get("queue", []) or (steering.get("leftovers", [])
                                                            if generation.status in _TERMINAL else [])
@@ -1130,13 +1136,22 @@ class GenerationStore:
 
     def events(self, owner: str, run_id: str, after: int = 0, limit: int = 200) -> list[tuple[int, dict]]:
         with self.database.connect() as db:
+            db.execute("BEGIN")
             rows = db.execute(
-                "SELECT ge.seq,ge.data FROM generation_events ge JOIN runs r ON r.id=ge.run_id "
+                "SELECT ge.seq,ge.data,r.events_compacted,r.conversation_id FROM generation_events ge JOIN runs r ON r.id=ge.run_id "
                 "JOIN conversations c ON c.id=r.conversation_id "
                 "WHERE c.owner=? AND ge.run_id=? AND ge.seq>? ORDER BY ge.seq LIMIT ?",
                 (owner, run_id, after, min(200, max(1, limit))),
             ).fetchall()
-            return [(int(row[0]), json.loads(row[1])) for row in rows]
+            from .generation_event_retention import hydrate_terminal_event
+
+            result = []
+            for row in rows:
+                event = json.loads(row["data"])
+                if row["events_compacted"] and event.get("final"):
+                    event = hydrate_terminal_event(db, row["conversation_id"], event)
+                result.append((int(row["seq"]), event))
+            return result
 
     def message_step_events(self, owner: str, run_id: str) -> list[dict]:
         """Read only step boundaries, avoiding deserializing every streamed delta."""
@@ -1441,6 +1456,15 @@ class GenerationStore:
     def accumulated_text(self, owner: str, run_id: str) -> str:
         """Reassemble visible text, including crash-recovery rewinds."""
         with self.database.connect() as db:
+            db.execute("BEGIN")
+            committed = db.execute(
+                "SELECT m.text FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+                "LEFT JOIN messages m ON m.id=json_extract(r.state,'$.responseMessageId') "
+                "AND m.conversation_id=r.conversation_id "
+                "WHERE c.owner=? AND r.id=? AND r.events_compacted=1", (owner, run_id),
+            ).fetchone()
+            if committed is not None:
+                return committed["text"] or ""
             rows = db.execute(
                 "SELECT ge.data FROM generation_events ge JOIN runs r ON r.id=ge.run_id "
                 "JOIN conversations c ON c.id=r.conversation_id "

@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "پەقەت جەزملەشتۈرۈلگەن API ئىشلىتىش مىقدارى ھېسابلىنىدۇ؛ ئىلگىرىكى ياكى مەلۇم قىلىنمىغان چاقىرىشلار كەم بولۇشى مۇمكىن.",
   "com_ui_message_turn_delete": "بۇ سۆھبەت نۆۋىتىنى ئۆچۈرۈش",
   "com_ui_message_turn_delete_confirm": "بۇ ئىشلەتكۈچى ئۇچۇرى ۋە ئۇنىڭ بارلىق جاۋابلىرى ئۆچۈرۈلسۇنمۇ؟ كېيىنكى ئۇچۇرلار ساقلىنىدۇ. بۇ مەشغۇلاتنى قايتۇرغىلى بولمايدۇ.",
   "com_ui_message_turn_delete_error": "بۇ سۆھبەت نۆۋىتىنى ئۆچۈرگىلى بولمىدى",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "ئاپلا! ئويلىمىغان بىر ئىش يۈز بەردى",
   "com_ui_error_updating_preferences": "مايىللىقنى يېڭىلاشتا خاتالىق",
   "com_ui_essentials": "ئاساسىي تاللاشلار",
-  "com_ui_estimated": "ئۇچۇر تارىخىدىن مۆلچەرلەنگەن",
   "com_ui_everyone_permission_level": "ھەممەيلەننىڭ ئىجازەت دەرىجىسى",
   "com_ui_examples": "مىساللار",
   "com_ui_exit_full_screen": "تولۇق ئېكراندىن چىقىڭ",

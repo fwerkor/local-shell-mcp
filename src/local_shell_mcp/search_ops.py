@@ -8,6 +8,7 @@ from .fs_ops import missing_path_context, resolve_path
 from .process_utils import managed_process_kwargs
 from .settings import get_settings
 from .shell_ops import _close_process_transport
+from .worker_compat import to_thread
 
 
 async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool = True, case_sensitive: bool = True, max_results: int | None = None) -> dict:
@@ -68,9 +69,9 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
                     stopped_early = True
                     proc.terminate()
                     break
-        with suppress(TimeoutError):
+        with suppress(asyncio.TimeoutError, TimeoutError):
             await asyncio.wait_for(proc.wait(), timeout=2 if stopped_early else 60)
-    except TimeoutError:
+    except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
         timed_out = True
         proc.terminate()
         with suppress(Exception):
@@ -166,4 +167,4 @@ def tree_sync(cwd: str = ".", depth: int = 3, max_entries: int = 500) -> dict:
 
 
 async def tree(cwd: str = ".", depth: int = 3, max_entries: int = 500) -> dict:
-    return await asyncio.to_thread(tree_sync, cwd, depth, max_entries)
+    return await to_thread(tree_sync, cwd, depth, max_entries)

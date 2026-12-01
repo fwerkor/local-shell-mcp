@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Tik patvirtintas API naudojimas; ankstesnių arba nepraneštų iškvietimų gali trūkti.",
   "com_ui_message_turn_delete": "Ištrinti šį pokalbio etapą",
   "com_ui_message_turn_delete_confirm": "Ištrinti šį naudotojo pranešimą ir visus jo atsakymus? Vėlesni pranešimai bus išsaugoti. Šio veiksmo atšaukti negalima.",
   "com_ui_message_turn_delete_error": "Nepavyko ištrinti pokalbio etapo",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Oj! Įvyko netikėta klaida",
   "com_ui_error_updating_preferences": "Klaida atnaujinant nuostatas",
   "com_ui_essentials": "Esminiai dalykai",
-  "com_ui_estimated": "Apskaičiuota pagal žinučių istoriją",
   "com_ui_everyone_permission_level": "Visų leidimų lygis",
   "com_ui_examples": "Pavyzdžiai",
   "com_ui_exit_full_screen": "Išeikite per visą ekraną",

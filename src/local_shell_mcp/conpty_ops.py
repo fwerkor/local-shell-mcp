@@ -24,6 +24,7 @@ from .shell_environment import (
     shell_program_name,
     subprocess_env,
 )
+from .worker_compat import to_thread
 
 CONPTY_BUFFER_BYTES = 1_000_000
 CONPTY_READ_CHARS = 65536
@@ -192,7 +193,7 @@ async def _cleanup_reader(reader: asyncio.Task[None] | None) -> None:
 async def _cleanup_session(session: ConPtyShellSession, *, force: bool) -> str:
     error = ""
     try:
-        await asyncio.to_thread(_close_pty_process, session.process, force)
+        await to_thread(_close_pty_process, session.process, force)
     except Exception as exc:
         error = repr(exc)
     await _cleanup_reader(session.reader)
@@ -203,7 +204,7 @@ async def _cleanup_session(session: ConPtyShellSession, *, force: bool) -> str:
 async def _read_conpty_shell(session: ConPtyShellSession) -> None:
     try:
         while _pty_is_alive(session.process):
-            chunk = await asyncio.to_thread(_read_pty, session.process)
+            chunk = await to_thread(_read_pty, session.process)
             if not chunk:
                 await asyncio.sleep(0.02)
                 continue
@@ -257,7 +258,7 @@ async def start_shell(
         check_command_policy(initial)
     args = _persistent_shell_args(command)
     try:
-        process = await asyncio.to_thread(_spawn_pty, args, resolved_cwd)
+        process = await to_thread(_spawn_pty, args, resolved_cwd)
     except FileNotFoundError as exc:
         raise process_start_not_found_error(
             exc,
@@ -300,7 +301,7 @@ async def resize_shell(session_id: str, cols: int, rows: int) -> dict:
             "backend": "conpty",
         }
     async with session.lock:
-        await asyncio.to_thread(resize, rows, cols)
+        await to_thread(resize, rows, cols)
     return {
         "session_id": session_id,
         "cols": cols,
@@ -314,7 +315,7 @@ async def send_shell(session_id: str, input_text: str, enter: bool = True) -> di
     session = await _get_session(session_id)
     data = input_text + ("\r" if enter else "")
     async with session.lock:
-        await asyncio.to_thread(session.process.write, data)
+        await to_thread(session.process.write, data)
     audit(
         "shell_send",
         session=session_id,

@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Yalnızca doğrulanmış API kullanımı; önceki veya bildirilmeyen çağrılar eksik olabilir.",
   "com_ui_message_turn_delete": "Bu konuşma turunu sil",
   "com_ui_message_turn_delete_confirm": "Bu kullanıcı mesajı ve tüm yanıtları silinsin mi? Sonraki mesajlar korunacak. Bu işlem geri alınamaz.",
   "com_ui_message_turn_delete_error": "Bu konuşma turu silinemedi",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Oops! Beklenmeyen Bir Şey Oldu",
   "com_ui_error_updating_preferences": "Tercihler güncellenirken hata oluştu",
   "com_ui_essentials": "Temel bilgiler",
-  "com_ui_estimated": "Mesaj geçmişinden tahmin ediliyor",
   "com_ui_everyone_permission_level": "Herkesin izin seviyesi",
   "com_ui_examples": "Örnekler",
   "com_ui_exit_full_screen": "Tam ekrandan çık",

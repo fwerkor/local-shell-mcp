@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import asyncio
 import textwrap
 import uuid
 
 from .fs_ops import prune_temp_dir, relative_display, resolve_path, temp_dir
 from .settings import get_settings
 from .shell_ops import public_run_shell_timeout, quote_shell_argument, run_shell
+from .worker_compat import to_thread
 
 _VALID_BROWSERS = {"chromium", "firefox", "webkit"}
 _VALID_WAIT_UNTIL = {"load", "domcontentloaded", "networkidle", "commit"}
@@ -29,10 +29,10 @@ def _validate_browser(browser: str, wait_until: str) -> None:
 
 
 async def _run_generated_script(script: str, *, max_output_bytes: int = 500_000) -> dict:
-    await asyncio.to_thread(prune_temp_dir)
+    await to_thread(prune_temp_dir)
     script_path = temp_dir() / f"playwright-{uuid.uuid4().hex}.py"
     script_path.parent.mkdir(parents=True, exist_ok=True)
-    await asyncio.to_thread(
+    await to_thread(
         script_path.write_text,
         textwrap.dedent(script),
         encoding="utf-8",
@@ -115,10 +115,10 @@ async def playwright_run_script(script: str, cwd: str = ".", timeout_s: int = 60
     """Run a caller-supplied Python Playwright script inside the workspace."""
 
     _assert_script_size(script)
-    await asyncio.to_thread(prune_temp_dir)
+    await to_thread(prune_temp_dir)
     path = temp_dir() / f"playwright-custom-{uuid.uuid4().hex}.py"
     path.parent.mkdir(parents=True, exist_ok=True)
-    await asyncio.to_thread(path.write_text, script, encoding="utf-8")
+    await to_thread(path.write_text, script, encoding="utf-8")
     result = await run_shell(
         f"{quote_shell_argument(get_settings().python_bin)} {quote_shell_argument(str(path))}",
         cwd=cwd,

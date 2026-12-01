@@ -8,7 +8,12 @@ import threading
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
+
+try:
+    from typing import Annotated
+except ImportError:  # Python 3.8: annotations are postponed in the worker.
+    Annotated = None
 
 try:
     import yaml
@@ -16,6 +21,8 @@ except Exception:  # pragma: no cover - dependency-light worker bootstrap.
     yaml = None
 
 try:
+    if sys.version_info < (3, 10):  # noqa: UP036 - worker supports Python 3.8
+        raise ImportError("Use dependency-light settings on legacy Python")
     from pydantic import Field, field_validator, model_validator
     from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 except Exception:  # pragma: no cover - exercised when vendored native deps do not match Python ABI.
@@ -426,7 +433,7 @@ class _SettingsFields:
     max_jobs: int = 1_000
     max_audit_tail_bytes: int = 1_000_000
     max_audit_log_bytes: int = 20_000_000
-    max_audit_archive_bytes: int = 512_000_000
+    max_audit_archive_bytes: int = 1_000_000_000
     max_tmp_files: int = 500
     max_tmp_bytes: int = 50_000_000
     max_transfer_archive_entries: int = 100_000

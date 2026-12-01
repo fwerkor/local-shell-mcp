@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from .process_utils import managed_process_kwargs
+from .worker_compat import is_relative_to, remove_suffix
 
 _BEGIN_PATCH = "*** Begin Patch"
 _END_PATCH = "*** End Patch"
@@ -46,7 +47,7 @@ def git_apply_prefix(git_bin: str, cwd: str) -> str | None:
     if result.returncode != 0:
         return None
     prefix = result.stdout.rstrip("\r\n")
-    return prefix.removesuffix("/") or None
+    return remove_suffix(prefix, "/") or None
 
 
 def git_apply_command(
@@ -154,7 +155,7 @@ def _normalize_patch_path(raw_path: str, root: Path) -> str:
     filesystem_path = Path(path)
     if filesystem_path.is_absolute():
         resolved = filesystem_path.resolve()
-        if not resolved.is_relative_to(root):
+        if not is_relative_to(resolved, root):
             raise ValueError(f"patch path must stay within cwd: {raw_path!r}")
         relative = resolved.relative_to(root)
         if not relative.parts:
@@ -173,7 +174,7 @@ def _normalize_patch_path(raw_path: str, root: Path) -> str:
 
 def _resolve_target(root: Path, relative_path: str) -> Path:
     target = (root / relative_path).resolve()
-    if not target.is_relative_to(root):
+    if not is_relative_to(target, root):
         raise ValueError(f"patch path escapes cwd: {relative_path}")
     if target.exists() and not target.is_file():
         raise ValueError(f"patch target is not a regular file: {relative_path}")

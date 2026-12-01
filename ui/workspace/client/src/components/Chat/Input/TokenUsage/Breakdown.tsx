@@ -429,7 +429,6 @@ export default function Breakdown({
             {cacheHitRate == null ? '—' : `${Number(cacheHitRate.toFixed(1))}%`}
           </span>
         </div>
-        <p className="text-xs text-text-tertiary">{localize('com_ui_context_recorded_only')}</p>
       </div>
       <div className="my-3 border-t border-border-light" role="separator" />
       <div className="flex items-center justify-between gap-2">
@@ -440,7 +439,6 @@ export default function Breakdown({
           {maxTokens != null
             ? `${formatTokens(usedTokens)} / ${formatTokens(maxTokens)} (${Math.round(percent)}%)`
             : formatTokens(usedTokens)}
-          {view.isEstimate && <span className="block">{localize('com_ui_estimated')}</span>}
         </span>
       </div>
       <SegmentedMeter
@@ -464,7 +462,6 @@ export default function Breakdown({
         >
           <span>{localize('com_ui_context_input_composition')}</span>
           <span className="flex items-center gap-1 text-xs text-text-secondary">
-            {localize('com_ui_estimated')}
             <ChevronDown
               aria-hidden="true"
               className="size-3.5 transition-transform group-data-[state=open]:rotate-180"

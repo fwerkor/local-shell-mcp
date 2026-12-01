@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Samo potvrđena upotreba API-ja; raniji ili neprijavljeni pozivi mogu nedostajati.",
   "com_ui_message_turn_delete": "Izbriši ovaj krug",
   "com_ui_message_turn_delete_confirm": "Izbrisati ovu korisničku poruku i sve odgovore na nju? Kasnije poruke će ostati. Ova radnja se ne može poništiti.",
   "com_ui_message_turn_delete_error": "Nije moguće izbrisati ovaj krug",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Ups! Desilo se nešto neočekivano",
   "com_ui_error_updating_preferences": "Greška pri ažuriranju postavki",
   "com_ui_essentials": "Osnovne postavke",
-  "com_ui_estimated": "Procijenjeno iz historije poruka",
   "com_ui_everyone_permission_level": "Svačiji nivo dozvole",
   "com_ui_examples": "Primjeri",
   "com_ui_exit_full_screen": "Izađite preko celog ekrana",

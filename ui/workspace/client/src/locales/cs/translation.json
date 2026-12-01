@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Pouze potvrzené využití API; dřívější nebo nenahlášená volání mohou chybět.",
   "com_ui_message_turn_delete": "Smazat tento tah",
   "com_ui_message_turn_delete_confirm": "Smazat tuto zprávu uživatele a všechny její odpovědi? Pozdější zprávy zůstanou zachovány. Tuto akci nelze vrátit.",
   "com_ui_message_turn_delete_error": "Tento tah se nepodařilo smazat",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Jejda! Stalo se něco neočekávaného",
   "com_ui_error_updating_preferences": "Při aktualizaci předvoleb došlo k chybě",
   "com_ui_essentials": "Essentials",
-  "com_ui_estimated": "Odhad z historie zpráv",
   "com_ui_everyone_permission_level": "Úroveň oprávnění všech",
   "com_ui_examples": "Příklady",
   "com_ui_exit_full_screen": "Ukončete celou obrazovku",

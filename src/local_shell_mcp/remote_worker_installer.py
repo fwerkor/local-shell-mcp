@@ -42,6 +42,10 @@ _GUI_REQUIREMENTS: dict[str, tuple[tuple[str, str], ...]] = {
     "linux-x11": (("Xlib", "python-xlib>=0.33,<1"),),
     "linux-wayland": (("dbus_next", "dbus-next>=0.2.3,<1"),),
 }
+_DESKTOP_STREAM_REQUIREMENTS = (
+    ("httpx", "httpx>=0.27,<1"),
+    ("PIL", "pillow>=10.3,<13"),
+)
 _SIMPLE_REQUIREMENT_RE = re.compile(
     r"^(?P<distribution>[A-Za-z0-9_.-]+)>=(?P<minimum>\d+(?:\.\d+)*),<(?P<maximum>\d+(?:\.\d+)*)$"
 )
@@ -176,10 +180,20 @@ def _ensure_gui_dependencies_unlocked(
     key: str | None,
     *,
     install_missing: bool = True,
+    desktop_stream: bool = False,
 ) -> dict[str, Any]:
     path = worker_dependency_dir()
     _activate_worker_dependency_dir(path)
     required = _GUI_REQUIREMENTS.get(key or "", ())
+    if key == "darwin" and sys.version_info < (3, 9):  # noqa: UP036
+        required = (
+            ("ApplicationServices", "pyobjc-framework-ApplicationServices>=10.3,<11"),
+            ("Quartz", "pyobjc-framework-Quartz>=10.3,<11"),
+        )
+    if desktop_stream:
+        required += _DESKTOP_STREAM_REQUIREMENTS
+        # Stream dependencies have their own retry cache.
+        key = f"{key or 'unknown'}:desktop-stream"
     if not required:
         return {
             "available": True,
@@ -296,11 +310,13 @@ def ensure_gui_dependencies(
     session_type: str | None = None,
     *,
     install_missing: bool = True,
+    desktop_stream: bool = False,
 ) -> dict[str, Any]:
     with _GUI_DEPENDENCY_LOCK:
         return _ensure_gui_dependencies_unlocked(
             _gui_requirement_key(session_type),
             install_missing=install_missing,
+            desktop_stream=desktop_stream,
         )
 
 

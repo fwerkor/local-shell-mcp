@@ -13,6 +13,7 @@ from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
 from ..state_store import get_state_store
+from ..worker_compat import to_thread
 from .base import GuiUnavailableError
 from .limits import key_parts as _key_parts
 from .linux_eis import EisSender
@@ -33,7 +34,7 @@ async def _portal_lifecycle_wait(awaitable: Any, operation: str) -> Any:
             awaitable,
             timeout=_PORTAL_LIFECYCLE_TIMEOUT_S,
         )
-    except TimeoutError as exc:
+    except (asyncio.TimeoutError, TimeoutError) as exc:  # noqa: UP041
         raise GuiUnavailableError(f"Timed out while {operation} on the desktop portal") from exc
 
 
@@ -484,7 +485,7 @@ class PortalDesktop:
             new_restore_token = str(started.get("restore_token") or "")
             if new_restore_token:
                 with contextlib.suppress(Exception):
-                    await asyncio.to_thread(
+                    await to_thread(
                         _save_portal_restore_token,
                         new_restore_token,
                     )
@@ -521,7 +522,7 @@ class PortalDesktop:
             if self._session is not None:
                 return self._session
             try:
-                restore_token = await asyncio.to_thread(_load_portal_restore_token)
+                restore_token = await to_thread(_load_portal_restore_token)
             except Exception:
                 restore_token = None
             try:
@@ -530,7 +531,7 @@ class PortalDesktop:
                 if restore_token is None:
                     raise
                 with contextlib.suppress(Exception):
-                    await asyncio.to_thread(_clear_portal_restore_token)
+                    await to_thread(_clear_portal_restore_token)
                 return await self._create_session(None)
 
     def _require_session(self, session: str) -> Any:
@@ -735,7 +736,7 @@ class PortalDesktop:
 
         if refresh_after_first_frame is None:
             try:
-                result = await asyncio.to_thread(
+                result = await to_thread(
                     subprocess.run,
                     [
                         gst_launch,
@@ -839,7 +840,7 @@ class PortalDesktop:
 
             process.terminate()
             with contextlib.suppress(Exception):
-                await asyncio.wait_for(asyncio.to_thread(process.wait), timeout=1.0)
+                await asyncio.wait_for(to_thread(process.wait), timeout=1.0)
             await asyncio.sleep(0.03)
             frames = sorted(path.parent.glob(f".{path.name}.frame-*.png"))
             frames[-1].replace(path)
@@ -849,7 +850,7 @@ class PortalDesktop:
             if process is not None and process.poll() is None:
                 process.terminate()
                 with contextlib.suppress(Exception):
-                    await asyncio.wait_for(asyncio.to_thread(process.wait), timeout=1.0)
+                    await asyncio.wait_for(to_thread(process.wait), timeout=1.0)
             with contextlib.suppress(OSError):
                 os.close(fd)
             for stale in path.parent.glob(f".{path.name}.frame-*.png"):
@@ -878,13 +879,13 @@ class PortalDesktop:
             fd = os.dup(raw_fd)
             with contextlib.suppress(OSError):
                 os.close(raw_fd)
-            construct = asyncio.create_task(asyncio.to_thread(EisSender, fd))
+            construct = asyncio.create_task(to_thread(EisSender, fd))
             try:
                 sender = await asyncio.shield(construct)
             except asyncio.CancelledError:
                 with contextlib.suppress(Exception):
                     late_sender = await construct
-                    await asyncio.to_thread(late_sender.close)
+                    await to_thread(late_sender.close)
                 raise
         except (
             AttributeError,
@@ -910,12 +911,12 @@ class PortalDesktop:
         if sender is None:
             return False
         try:
-            await asyncio.to_thread(getattr(sender, method), *args, **kwargs)
+            await to_thread(getattr(sender, method), *args, **kwargs)
         except GuiUnavailableError:
             if self._eis_sender is sender:
                 self._eis_sender = None
             with contextlib.suppress(Exception):
-                await asyncio.to_thread(sender.close)
+                await to_thread(sender.close)
             # Once an EIS sender exists, a composite gesture may already have
             # emitted motion/button frames before a lifecycle failure becomes
             # visible. Replaying the whole gesture through the D-Bus fallback
@@ -1195,9 +1196,9 @@ async def portal_screenshot(destination: Path, env: dict[str, str]) -> None:
             raise GuiUnavailableError(f"Screenshot portal returned unsupported URI: {uri}")
         source = Path(url2pathname(unquote(parsed.path)))
         try:
-            await asyncio.to_thread(shutil.copyfile, source, destination)
+            await to_thread(shutil.copyfile, source, destination)
         finally:
             with contextlib.suppress(OSError):
-                await asyncio.to_thread(source.unlink, missing_ok=True)
+                await to_thread(source.unlink, missing_ok=True)
     finally:
         bus.disconnect()

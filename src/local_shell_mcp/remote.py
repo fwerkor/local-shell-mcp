@@ -99,6 +99,7 @@ from .transfer_ops import (
     transfer_write_chunk,
 )
 from .version import version_info as get_version_info
+from .worker_compat import remove_suffix, to_thread
 
 _WORKER_TERMINAL_SERVER = ""
 _WORKER_TERMINAL_TOKEN = ""
@@ -1047,7 +1048,7 @@ class RemoteManager:
             command += f" --name {shlex.quote(normalized_name)}"
         if workdir:
             command += f" --workdir {shlex.quote(workdir)}"
-        powershell_join_url = join_url.removesuffix(REMOTE_JOIN_PATH) + REMOTE_POWERSHELL_JOIN_PATH
+        powershell_join_url = remove_suffix(join_url, REMOTE_JOIN_PATH) + REMOTE_POWERSHELL_JOIN_PATH
         powershell_command = (
             "$script = (Invoke-WebRequest -UseBasicParsing "
             f"{_powershell_quote(powershell_join_url)}).Content; "
@@ -1925,15 +1926,15 @@ def _handled_remote_exception(exc: Exception) -> dict[str, Any]:
 
 async def _apply_patch_text(patch: str, cwd: str = ".") -> dict[str, Any]:
     _assert_worker_text_input_size("patch", patch)
-    normalized_patch = await asyncio.to_thread(normalize_patch_text, patch, cwd)
-    await asyncio.to_thread(prune_temp_dir)
+    normalized_patch = await to_thread(normalize_patch_text, patch, cwd)
+    await to_thread(prune_temp_dir)
     patch_path = temp_dir() / f"remote-patch-{uuid.uuid4().hex}.diff"
     patch_path.parent.mkdir(parents=True, exist_ok=True)
-    await asyncio.to_thread(patch_path.write_bytes, normalized_patch.encode("utf-8"))
+    await to_thread(patch_path.write_bytes, normalized_patch.encode("utf-8"))
     git_bin = get_settings().git_bin
     git = quote_shell_executable(git_bin)
     quoted_patch = quote_shell_argument(str(patch_path))
-    prefix = await asyncio.to_thread(git_apply_prefix, git_bin, cwd)
+    prefix = await to_thread(git_apply_prefix, git_bin, cwd)
     quoted_prefix = quote_shell_argument(prefix) if prefix else None
     check_result = await run_shell(
         git_apply_command(git, quoted_patch, quoted_prefix, check=True),
@@ -1960,19 +1961,19 @@ async def _run_python(
     if persist_on_timeout:
         public_run_shell_timeout(timeout_s)
         resolve_path(cwd, must_exist=True)
-        script = await asyncio.to_thread(write_durable_python_script, code)
+        script = await to_thread(write_durable_python_script, code)
     else:
-        await asyncio.to_thread(prune_temp_dir)
+        await to_thread(prune_temp_dir)
         script = temp_dir() / f"remote-script-{uuid.uuid4().hex}.py"
         script.parent.mkdir(parents=True, exist_ok=True)
-        await asyncio.to_thread(script.write_text, code, encoding="utf-8")
+        await to_thread(script.write_text, code, encoding="utf-8")
     command = f"{quote_shell_executable(get_settings().python_bin)} {quote_shell_argument(str(script))}"
     if persist_on_timeout:
         try:
             result = await run_job_with_timeout(command, cwd, timeout_s, 1_000_000, script_path=script)
         except BaseException:
             with contextlib.suppress(Exception):
-                await asyncio.to_thread(discard_unreferenced_python_script, script)
+                await to_thread(discard_unreferenced_python_script, script)
             raise
     else:
         result = (
@@ -2221,7 +2222,7 @@ async def _prepare_worker_gui_relay(
     path: str,
     result: dict[str, Any],
 ) -> dict[str, Any] | None:
-    await asyncio.to_thread(_optimize_gui_temp_for_relay, path)
+    await to_thread(_optimize_gui_temp_for_relay, path)
     try:
         metadata_bytes = len(
             json.dumps(
@@ -2233,7 +2234,7 @@ async def _prepare_worker_gui_relay(
         )
     except Exception:
         metadata_bytes = 0
-    return await asyncio.to_thread(
+    return await to_thread(
         _inline_gui_temp_for_relay,
         path,
         metadata_bytes=metadata_bytes,
@@ -2275,7 +2276,7 @@ async def _finish_worker_gui_relay(
                 await asyncio.shield(discard(window_id, record_id))
         if screenshot_path:
             with contextlib.suppress(BaseException):
-                await asyncio.shield(asyncio.to_thread(_worker_gui_temp_delete, screenshot_path))
+                await asyncio.shield(to_thread(_worker_gui_temp_delete, screenshot_path))
         raise
     if inline is not None:
         result.update(inline)
@@ -2914,7 +2915,7 @@ async def _execute_job_worker_tool(tool: str, args: dict[str, Any]) -> Any:
 
 async def _execute_file_worker_tool(tool: str, args: dict[str, Any]) -> Any:
     if tool == "list_files":
-        return await asyncio.to_thread(
+        return await to_thread(
             list_dir,
             args.get("path", "."),
             args.get("recursive", False),
@@ -2926,7 +2927,7 @@ async def _execute_file_worker_tool(tool: str, args: dict[str, Any]) -> Any:
 
     if tool == "glob_search":
         return {
-            "paths": await asyncio.to_thread(
+            "paths": await to_thread(
                 glob_paths, args["pattern"], args.get("cwd", "."), args.get("max_results", 500)
             )
         }
@@ -2942,7 +2943,7 @@ async def _execute_file_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         )
 
     if tool == "read_file":
-        return await asyncio.to_thread(
+        return await to_thread(
             read_texts,
             args["path"],
             args.get("start_line"),
@@ -2954,14 +2955,14 @@ async def _execute_file_worker_tool(tool: str, args: dict[str, Any]) -> Any:
     if tool == "write_file":
         encoding = args.get("encoding", "utf-8")
         if encoding == "utf-8":
-            return await asyncio.to_thread(
+            return await to_thread(
                 write_text,
                 args["path"],
                 args["content"],
                 args.get("overwrite", True),
                 args.get("expected_sha256"),
             )
-        return await asyncio.to_thread(
+        return await to_thread(
             write_content,
             args["path"],
             args["content"],
@@ -2971,13 +2972,13 @@ async def _execute_file_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         )
 
     if tool == "edit_file":
-        return await asyncio.to_thread(edit_text, args["path"], args["edits"])
+        return await to_thread(edit_text, args["path"], args["edits"])
 
     if tool == "delete_file_or_dir":
-        return await asyncio.to_thread(delete_path, args["path"], args.get("recursive", False))
+        return await to_thread(delete_path, args["path"], args.get("recursive", False))
 
     if tool == "human_file_action":
-        return await asyncio.to_thread(
+        return await to_thread(
             perform_file_action,
             args["action"],
             args["path"],
@@ -2989,15 +2990,15 @@ async def _execute_file_worker_tool(tool: str, args: dict[str, Any]) -> Any:
 
 async def _execute_transfer_worker_tool(tool: str, args: dict[str, Any]) -> Any:
     if tool == "transfer_stat":
-        return await asyncio.to_thread(transfer_stat, args["path"], args.get("sha256", True))
+        return await to_thread(transfer_stat, args["path"], args.get("sha256", True))
 
     if tool == "transfer_read_chunk":
-        return await asyncio.to_thread(
+        return await to_thread(
             transfer_read_chunk, args["path"], args.get("offset", 0), args.get("chunk_size")
         )
 
     if tool == "transfer_begin_write":
-        return await asyncio.to_thread(
+        return await to_thread(
             transfer_begin_write,
             args["path"],
             args.get("overwrite", True),
@@ -3005,7 +3006,7 @@ async def _execute_transfer_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         )
 
     if tool == "transfer_write_chunk":
-        return await asyncio.to_thread(
+        return await to_thread(
             transfer_write_chunk,
             args["path"],
             args["transfer_id"],
@@ -3015,7 +3016,7 @@ async def _execute_transfer_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         )
 
     if tool == "transfer_finish_write":
-        return await asyncio.to_thread(
+        return await to_thread(
             transfer_finish_write,
             args["path"],
             args["transfer_id"],
@@ -3024,14 +3025,14 @@ async def _execute_transfer_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         )
 
     if tool == "transfer_abort_write":
-        return await asyncio.to_thread(transfer_abort_write, args["path"], args["transfer_id"])
+        return await to_thread(transfer_abort_write, args["path"], args["transfer_id"])
 
     if tool == "transfer_refresh_stream_write":
-        await asyncio.to_thread(transfer_refresh_stream_write, args["path"], args["transfer_id"])
+        await to_thread(transfer_refresh_stream_write, args["path"], args["transfer_id"])
         return {"refreshed": True}
 
     if tool == "transfer_alloc_temp_path":
-        return await asyncio.to_thread(transfer_alloc_temp_path, args.get("suffix", ".bin"))
+        return await to_thread(transfer_alloc_temp_path, args.get("suffix", ".bin"))
 
     if tool == "transfer_pack_dir":
         return await transfer_pack_dir_async(args["path"], args.get("compression", "gz"))
@@ -3045,7 +3046,7 @@ async def _execute_transfer_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         )
 
     if tool == "transfer_upload_url":
-        return await asyncio.to_thread(
+        return await to_thread(
             _worker_upload_url,
             args["path"],
             args["url"],
@@ -3069,7 +3070,7 @@ async def _execute_transfer_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         )
 
     if tool == "transfer_open_receiver":
-        return await asyncio.to_thread(
+        return await to_thread(
             open_peer_receiver,
             path=args["path"],
             overwrite=args.get("overwrite", True),
@@ -3082,20 +3083,20 @@ async def _execute_transfer_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         )
 
     if tool == "transfer_close_receiver":
-        return await asyncio.to_thread(close_peer_receiver, args["receiver_id"])
+        return await to_thread(close_peer_receiver, args["receiver_id"])
 
     if tool == "transfer_gui_temp_stat":
-        return await asyncio.to_thread(
+        return await to_thread(
             _worker_gui_temp_stat,
             args["path"],
             args.get("sha256", False),
         )
 
     if tool == "transfer_gui_temp_delete":
-        return await asyncio.to_thread(_worker_gui_temp_delete, args["path"])
+        return await to_thread(_worker_gui_temp_delete, args["path"])
 
     if tool == "transfer_gui_temp_put_url":
-        return await asyncio.to_thread(
+        return await to_thread(
             _worker_gui_temp_put_url,
             args["path"],
             args["url"],
@@ -3240,7 +3241,7 @@ async def _execute_gui_worker_tool(tool: str, args: dict[str, Any]) -> Any:
 
     session_type: str | None = None
     if sys.platform == "linux":
-        session_type = await asyncio.to_thread(_linux_gui_preflight_session_type)
+        session_type = await to_thread(_linux_gui_preflight_session_type)
         if session_type == "unknown":
             raise GuiUnavailableError(
                 "No graphical Linux session was found; GUI dependencies were not installed"
@@ -3271,10 +3272,11 @@ async def _execute_gui_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         dependency_check_required = False
 
     if dependency_check_required:
-        dependency_status = await asyncio.to_thread(
+        dependency_status = await to_thread(
             ensure_gui_dependencies,
             session_type,
             install_missing=allow_dependency_install,
+            **({"desktop_stream": True} if tool == "gui_stream_start" else {}),
         )
         if not dependency_status.get("available"):
             missing = ", ".join(dependency_status.get("missing") or []) or "GUI dependencies"
@@ -3445,7 +3447,7 @@ async def _upgrade_worker_runtime(server: str, target_version: str) -> None:
     # Prepare the trusted supervisor before changing the runtime. On Windows
     # the scheduled task invokes a separate .pyw script rather than the
     # command launcher, so rewrite that trusted entrypoint *before* swapping.
-    await asyncio.to_thread(install_launcher)
+    await to_thread(install_launcher)
     if sys.platform == "win32":
         from .remote_worker_service import (
             _current_worker_is_managed,
@@ -3454,9 +3456,9 @@ async def _upgrade_worker_runtime(server: str, target_version: str) -> None:
         )
 
         if _current_worker_is_managed() and _windows_task_launcher_path().is_file():
-            await asyncio.to_thread(_write_windows_task_launcher)
+            await to_thread(_write_windows_task_launcher)
     try:
-        result = await asyncio.to_thread(install_or_update_runtime, server)
+        result = await to_thread(install_or_update_runtime, server)
         installed_version = str(result.get("version") or "")
         if target_version and installed_version != target_version:
             raise RuntimeError(
@@ -3475,7 +3477,7 @@ async def _upgrade_worker_runtime(server: str, target_version: str) -> None:
         # The supervisor will launch and validate the pending candidate.
         raise
     except BaseException:
-        await asyncio.to_thread(rollback_pending_runtime)
+        await to_thread(rollback_pending_runtime)
         raise
 
 
@@ -3552,7 +3554,7 @@ async def _worker_request_cancellable(
 ) -> dict[str, Any]:
     cancellation = _WorkerRequestCancellation()
     request = asyncio.create_task(
-        asyncio.to_thread(_worker_request_in_thread, operation, cancellation, args)
+        to_thread(_worker_request_in_thread, operation, cancellation, args)
     )
     try:
         return await asyncio.shield(request)
@@ -3779,7 +3781,7 @@ async def _worker_post_json_forever(
         try:
             if cancellable:
                 return await _worker_post_json_cancellable(url, payload, headers, timeout)
-            return await asyncio.to_thread(_worker_post_json, url, payload, headers, timeout)
+            return await to_thread(_worker_post_json, url, payload, headers, timeout)
         except Exception as exc:  # noqa: BLE001
             if not _worker_error_is_retryable(exc):
                 raise
@@ -3900,7 +3902,7 @@ async def _worker_resume_or_none(
     attempt = 0
     while True:
         try:
-            return await asyncio.to_thread(_worker_post_json, url, payload, headers, timeout)
+            return await to_thread(_worker_post_json, url, payload, headers, timeout)
         except Exception as exc:  # noqa: BLE001
             if _worker_identity_rejected(exc):
                 print(
@@ -3928,7 +3930,7 @@ async def _execute_worker_job_with_heartbeat(
     start_payload: dict[str, Any] = {
         "job_id": job.get("id"),
         "starting": True,
-        "resources": await asyncio.to_thread(_worker_resource_snapshot),
+        "resources": await to_thread(_worker_resource_snapshot),
     }
     if job_generation is not None:
         start_payload["reset_generation"] = job_generation
@@ -3965,8 +3967,8 @@ async def _execute_worker_job_with_heartbeat(
             if task.done():
                 return
             try:
-                resources = await asyncio.to_thread(_worker_resource_snapshot)
-                response = await asyncio.to_thread(
+                resources = await to_thread(_worker_resource_snapshot)
+                response = await to_thread(
                     _worker_post_json,
                     f"{server}{REMOTE_API_PREFIX}/heartbeat",
                     {
@@ -4033,8 +4035,8 @@ async def _submit_worker_result_with_heartbeat(
             if submission.done():
                 return
             try:
-                resources = await asyncio.to_thread(_worker_resource_snapshot)
-                response = await asyncio.to_thread(
+                resources = await to_thread(_worker_resource_snapshot)
+                response = await to_thread(
                     _worker_post_json,
                     f"{server}{REMOTE_API_PREFIX}/heartbeat",
                     {
@@ -4121,7 +4123,7 @@ async def _run_worker_job(
     try:
         # Persist before releasing the execution lane. A transient /result outage
         # is handled by independent senders and survives a worker restart.
-        await asyncio.to_thread(_worker_store_result_outbox, out)
+        await to_thread(_worker_store_result_outbox, out)
     except Exception as exc:  # noqa: BLE001
         _worker_log_retry("persist result outbox", exc, 1.0)
         # If local spool storage is unavailable, keep the previous synchronous
@@ -4154,7 +4156,7 @@ async def _worker_result_outbox_sender(
         in_progress.add(path.name)
         try:
             try:
-                result = json.loads(await asyncio.to_thread(path.read_text, encoding="utf-8"))
+                result = json.loads(await to_thread(path.read_text, encoding="utf-8"))
                 if not isinstance(result, dict) or not isinstance(result.get("job_id"), str) or not result["job_id"]:
                     raise ValueError("spooled result is missing a valid job id")
             except Exception as exc:  # noqa: BLE001
@@ -4165,7 +4167,7 @@ async def _worker_result_outbox_sender(
             if isinstance(lifecycle, dict):
                 lifecycle["result_submit_started_at"] = _utc()
                 try:
-                    await asyncio.to_thread(_worker_store_result_outbox, result)
+                    await to_thread(_worker_store_result_outbox, result)
                 except Exception as exc:  # noqa: BLE001
                     _worker_log_retry("update result outbox timing", exc, 1.0)
             response = await _submit_worker_result_with_heartbeat(
@@ -4179,7 +4181,7 @@ async def _worker_result_outbox_sender(
                 raise RuntimeError("controller did not acknowledge the spooled result")
             if data["accepted"] is False:
                 audit("remote_result_outbox_discarded", job_id=result.get("job_id"))
-            await asyncio.to_thread(path.unlink, True)
+            await to_thread(path.unlink, True)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -4217,7 +4219,7 @@ async def _worker_poll_lane(
 
         state.polling += 1
         try:
-            resources = await asyncio.to_thread(_worker_resource_snapshot)
+            resources = await to_thread(_worker_resource_snapshot)
             poll_body = await _worker_post_json_forever(
                 f"{server}{REMOTE_API_PREFIX}/poll",
                 _worker_poll_payload(poll_request_timeout_s, lane, resources),
@@ -4245,7 +4247,7 @@ async def _worker_poll_lane(
                 from .remote_worker_installer import confirm_runtime_healthy
 
                 try:
-                    await asyncio.to_thread(confirm_runtime_healthy)
+                    await to_thread(confirm_runtime_healthy)
                 except Exception as exc:  # noqa: BLE001
                     _worker_log_retry("confirm worker upgrade", exc, 1.0)
         job = payload.get("job") if isinstance(payload, dict) else None
@@ -4313,7 +4315,7 @@ async def _run_worker_locked(
 ) -> None:  # noqa: ARG001
     from .remote_worker_installer import ensure_platform_dependencies
 
-    dependency_status = await asyncio.to_thread(ensure_platform_dependencies)
+    dependency_status = await to_thread(ensure_platform_dependencies)
     if sys.platform == "win32" and not dependency_status.get("available"):
         print(
             "Warning: pywinpty is unavailable; persistent shells will use the native "
@@ -4328,7 +4330,7 @@ async def _run_worker_locked(
 
     _get_settings.cache_clear()
     server = server.rstrip("/")
-    worker_details = await asyncio.to_thread(worker_info, workdir)
+    worker_details = await to_thread(worker_info, workdir)
     register_payload = {
         "invite": invite,
         "enrollment_id": secrets.token_urlsafe(24),

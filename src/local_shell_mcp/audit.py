@@ -20,6 +20,7 @@ from typing import Any
 
 from .settings import get_settings
 from .state_store import get_state_store, state_lock
+from .worker_compat import remove_prefix, remove_suffix
 
 _AUDIT_ENABLED: ContextVar[bool] = ContextVar("local_shell_mcp_audit_enabled", default=True)
 _AUDIT_ARCHIVE_ENABLED: ContextVar[bool] = ContextVar(
@@ -354,7 +355,7 @@ def _prune_payload_store(log_path: Path) -> bool:
     prune_before = time.time() - _AUDIT_PAYLOAD_PRUNE_GRACE_S
     complete = True
     for payload in directory.glob("*.json.gz"):
-        digest = payload.name.removesuffix(".json.gz")
+        digest = remove_suffix(payload.name, ".json.gz")
         if digest in referenced:
             continue
         try:
@@ -941,12 +942,9 @@ def _write_file_archive(
         descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         from . import audit_archive_codec
 
-        with (
-            os.fdopen(descriptor, "wb") as destination,
-            audit_archive_codec.stream_writer(
-                destination, level=_AUDIT_ARCHIVE_ZSTD_LEVEL
-            ) as compressor,
-        ):
+        with os.fdopen(descriptor, "wb") as destination, audit_archive_codec.stream_writer(
+            destination, level=_AUDIT_ARCHIVE_ZSTD_LEVEL
+        ) as compressor:
             for index in indexes:
                 raw_line, record, _payload_ids = parsed[index]
                 encoded, remaining_payload_bytes = _encode_archive_line_with_budget(
@@ -1144,7 +1142,7 @@ def _enforce_state_audit_storage_limit(
         for key in store.list_keys(prefix):
             if not key.endswith(".json.gz"):
                 continue
-            digest = key.removeprefix(prefix).removesuffix(".json.gz")
+            digest = remove_suffix(remove_prefix(key, prefix), ".json.gz")
             if digest not in all_referenced:
                 store.delete(key)
                 continue
