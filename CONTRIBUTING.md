@@ -78,6 +78,23 @@ Before requesting review:
 - [ ] README/docs/config examples are updated when user-facing behavior changes.
 - [ ] No secrets, credentials, local tunnel tokens, or generated artifacts are committed.
 
+## CI job selection
+
+CI runs on every pull request and push to main. The change plan in
+`scripts/ci_plan.py` selects test groups from the changed paths:
+
+- Documentation-only changes run the translation check and strict MkDocs build.
+- Changes isolated to the npm launcher run its tests and package inspection.
+- Core source/UI changes run the core test and packaging matrices; independent
+  tmux, release-matrix, npm launcher, and VS Code checks are omitted.
+- Test changes run all code checks. Mixed changes combine their requirements.
+- CI, shared build/dependency files, or unrecognized paths run the complete
+  suite. Manual CI dispatch also runs every job.
+
+Keep the change plan and its tests up to date when introducing new workflows,
+shared dependencies, or source locations. The required aggregate check accepts
+only skips explicitly selected by the change plan.
+
 ## Release workflow (maintainers)
 
 After merging the version bump, run **Actions → Release → Run workflow** on
