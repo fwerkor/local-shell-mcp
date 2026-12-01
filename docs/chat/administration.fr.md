@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 20bb37698b7a4e8ddab14868c4fd3d416b93739a06f32d1a3f46e3941963c27f -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Gestion et résolution des problèmes
 
@@ -34,6 +34,8 @@ Le rollback ne consiste pas simplement en modifiant le fichier binaire, lorsque 
 | Le modèle manque. | Configuration du canal, découverte des modèles, identifiant du modèle, autorisation de l’accès à l’interface |
 | Résultat HTTP 401/403 du fournisseur | Clé/ compte API, autorisations du fournisseur, canal et protocole sélectionnés |
 | HTTP 429 | Limites de taux/quotas en amont, demandes simultanées, statut de l’accord/du plan |
+| Le canal Antigravity ne s'autorise pas | Le port 51121 est libre, le navigateur a renvoyé exactement le rappel enregistré et le compte est provisionné pour le service |
+| Antigravity n'affiche aucun modèle | Les droits du compte Google lui-même ; réautorisez ou utilisez un autre compte plutôt que de modifier la liste des modèles |
 | HTTP 400/413/422 | Demander des informations concernant la compatibilité, la taille des données entrées/contextuales, les limites liées aux attaches, ainsi que les paramètres du modèle. |
 | Erreur HTTP 5xx ou échec de la connexion. | Santé du fournisseur, réseau, capacité de service du modèle, temps d’attente des proxy. |
 | La diffusion de l’output s’arrête. | Réconnexion/redémarrage ; vérification de l’état de la génération et des erreurs détaillées. |

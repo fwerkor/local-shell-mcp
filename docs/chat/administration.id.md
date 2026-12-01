@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 20bb37698b7a4e8ddab14868c4fd3d416b93739a06f32d1a3f46e3941963c27f -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Pembuatan administrasi dan penanganan masalah yang muncul
 
@@ -34,6 +34,8 @@ Rollback bukan sekadar mengubah struktur biner dari data basis data yang telah b
 | Model yang hilang. | Konfigurasi saluran komunikasi, identitas model, otorisasi akun. |
 | Keterlambatan atau kesalahan dari pihak penyedia layanan (HTTP 401/403). | Kata kunci API/akun, izin yang dimiliki oleh penyedia layanan, saluran komunikasi yang dipilih, dan protokol yang digunakan. |
 | HTTP 429 | Batasan kecepatan/kuota dari pihak penyedia layanan, jumlah permintaan yang terjadi secara bersamaan, status akun/plan yang digunakan. |
+| Kanal Antigravity gagal diotorisasi | Port 51121 bebas, browser mengembalikan callback terdaftar dengan tepat, dan akun sudah disediakan untuk layanan |
+| Antigravity tidak menampilkan model | Hak akun Google itu sendiri; otorisasi ulang atau gunakan akun lain alih-alih menyunting daftar model |
 | HTTP 400/413/422 | Kompatibilitas permintaan, ukuran input/konteks, batasan pada attachment, parameter model. |
 | HTTP 5xx atau timeout. | Kondisi penyedia layanan, jaringan, kapasitas model penyedia layanan, serta batas waktu proxy. |
 | Output berhenti ditransmisikan. | Proses konectasi ulang diperlukan; periksa status generasi dan informasi kesalahan yang terjadi. |

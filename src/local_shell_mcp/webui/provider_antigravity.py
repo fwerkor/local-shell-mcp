@@ -11,6 +11,7 @@ Streaming and tool calls go through one request path on purpose: the account
 token, the project id and the ``thoughtSignature`` round-trip have to be resolved
 identically whether or not the caller declared tools.
 """
+
 from __future__ import annotations
 
 import json
@@ -62,17 +63,27 @@ def endpoints(base_url: str) -> tuple[str, ...]:
 
 
 def _headers(token: str) -> dict[str, str]:
-    return {"accept": "text/event-stream", "content-type": "application/json",
-            "user-agent": USER_AGENT, "authorization": "Bearer " + token,
-            "x-goog-api-client": "gl-python/3.12.0 gccl/1.5.5"}
+    return {
+        "accept": "text/event-stream",
+        "content-type": "application/json",
+        "user-agent": USER_AGENT,
+        "authorization": "Bearer " + token,
+        "x-goog-api-client": "gl-python/3.12.0 gccl/1.5.5",
+    }
 
 
 def _project(value: object) -> str | None:
     """Read the project id the gateway reports; never invent one."""
     if not isinstance(value, dict):
         return None
-    for key in ("antigravityProjectId", "projectId", "backendProjectId",
-                "userDefinedCloudaicompanionProject", "cloudaicompanionProject", "project"):
+    for key in (
+        "antigravityProjectId",
+        "projectId",
+        "backendProjectId",
+        "userDefinedCloudaicompanionProject",
+        "cloudaicompanionProject",
+        "project",
+    ):
         candidate = value.get(key)
         if isinstance(candidate, dict):
             candidate = candidate.get("id")
@@ -87,8 +98,11 @@ async def resolve_project(client, token: str, base_url: str) -> str | None:
 
     for endpoint in endpoints(base_url):
         try:
-            response = await client.post(endpoint + LOAD_CODE_ASSIST_PATH, headers=_headers(token),
-                                         json={"metadata": {"ideType": "ANTIGRAVITY"}})
+            response = await client.post(
+                endpoint + LOAD_CODE_ASSIST_PATH,
+                headers=_headers(token),
+                json={"metadata": {"ideType": "ANTIGRAVITY"}},
+            )
         except httpx.HTTPError:
             continue
         if response.status_code != 200:
@@ -102,8 +116,15 @@ async def resolve_project(client, token: str, base_url: str) -> str | None:
     return None
 
 
-def request_body(history: list[dict], instructions: str, *, tools: list[dict] | None,
-                 max_tokens: int | None, temperature: float | None, top_p: float | None) -> dict:
+def request_body(
+    history: list[dict],
+    instructions: str,
+    *,
+    tools: list[dict] | None,
+    max_tokens: int | None,
+    temperature: float | None,
+    top_p: float | None,
+) -> dict:
     """Build the Antigravity envelope around the shared Gemini conversation DTO."""
     request: dict[str, Any] = {"contents": history}
     if instructions:
@@ -121,10 +142,18 @@ def request_body(history: list[dict], instructions: str, *, tools: list[dict] | 
     if generation:
         request["generationConfig"] = generation
     if tools:
-        request["tools"] = [{"functionDeclarations": [
-            {"name": tool["function"]["name"],
-             "description": tool["function"].get("description", ""),
-             "parametersJsonSchema": tool["function"]["parameters"]} for tool in tools]}]
+        request["tools"] = [
+            {
+                "functionDeclarations": [
+                    {
+                        "name": tool["function"]["name"],
+                        "description": tool["function"].get("description", ""),
+                        "parametersJsonSchema": tool["function"]["parameters"],
+                    }
+                    for tool in tools
+                ]
+            }
+        ]
         request["toolConfig"] = {"functionCallingConfig": {"mode": "AUTO"}}
     return request
 
@@ -133,9 +162,14 @@ def envelope(project: str, model: str, request: dict, *, tool: bool) -> dict:
     """Wrap the request the way the Antigravity runtime does."""
     step = max(1, len(request.get("contents") or []))
     request["sessionId"] = secrets.token_urlsafe(18)
-    return {"project": project, "model": model, "request": request,
-            "requestType": "agent" if tool else "generate",
-            "userAgent": "antigravity", "requestId": f"{step}-{secrets.token_hex(8)}"}
+    return {
+        "project": project,
+        "model": model,
+        "request": request,
+        "requestType": "agent" if tool else "generate",
+        "userAgent": "antigravity",
+        "requestId": f"{step}-{secrets.token_hex(8)}",
+    }
 
 
 def _chunk(frame: dict) -> dict:
@@ -162,10 +196,16 @@ async def _failure(response, body: bytes) -> Exception:
     return ProviderStreamError("http_" + str(response.status_code), credentials=credentials)
 
 
-async def stream(config: ProviderConfig, messages: list[dict], *, tools: list[dict] | None = None,
-                 max_tokens: int | None = None, temperature: float | None = None,
-                 top_p: float | None = None, emit_finish_reason: bool = False
-                 ) -> AsyncIterator[str | ModelToolCall | ModelUsage | ModelFinish | ModelThought]:
+async def stream(
+    config: ProviderConfig,
+    messages: list[dict],
+    *,
+    tools: list[dict] | None = None,
+    max_tokens: int | None = None,
+    temperature: float | None = None,
+    top_p: float | None = None,
+    emit_finish_reason: bool = False,
+) -> AsyncIterator[str | ModelToolCall | ModelUsage | ModelFinish | ModelThought]:
     """Stream text, reasoning and native tool calls from an authorized account."""
     import httpx
 
@@ -190,16 +230,26 @@ async def stream(config: ProviderConfig, messages: list[dict], *, tools: list[di
         project = await resolve_project(client, token, base)
         if not project:
             raise ProviderStreamError("account_not_provisioned", credentials=(token,))
-        body = envelope(project, config.model,
-                        request_body(history, instructions, tools=tools, max_tokens=max_tokens,
-                                     temperature=temperature, top_p=top_p),
-                        tool=bool(tools))
+        body = envelope(
+            project,
+            config.model,
+            request_body(
+                history,
+                instructions,
+                tools=tools,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                top_p=top_p,
+            ),
+            tool=bool(tools),
+        )
         for attempt in range(2):
             response = await _open(client, config, body, token, base)
             if response.status_code == 401 and not attempt:
                 await response.aclose()
-                token = await access_token(database, config.account_channel, config.account_id,
-                                           rejected=token)
+                token = await access_token(
+                    database, config.account_channel, config.account_id, rejected=token
+                )
                 continue
             break
         try:
@@ -214,8 +264,9 @@ async def stream(config: ProviderConfig, messages: list[dict], *, tools: list[di
                 if _error(event) is not None:
                     if image_input_rejected(json.dumps(event)):
                         raise UnsupportedImageInput("Provider does not support image input")
-                    raise ProviderStreamError.from_event(event, response=response,
-                                                         credentials=(token,))
+                    raise ProviderStreamError.from_event(
+                        event, response=response, credentials=(token,)
+                    )
                 payload = _chunk(event)
                 usage = _usage_frame("google", payload, usage)
                 for candidate in payload.get("candidates") or []:
@@ -237,8 +288,12 @@ async def stream(config: ProviderConfig, messages: list[dict], *, tools: list[di
                                 "id": "call_" + secrets.token_hex(12),
                                 "name": function.get("name"),
                                 "arguments": function.get("args", {}),
-                                "metadata": ({"thoughtSignature": part["thoughtSignature"]}
-                                             if part.get("thoughtSignature") else None)}
+                                "metadata": (
+                                    {"thoughtSignature": part["thoughtSignature"]}
+                                    if part.get("thoughtSignature")
+                                    else None
+                                ),
+                            }
         finally:
             await response.aclose()
     for item in pending.values():
@@ -257,7 +312,8 @@ async def _open(client, config: ProviderConfig, body: dict, token: str, base: st
     for host in endpoints(base):
         response = await client.send(
             client.build_request("POST", host + STREAM_PATH, json=body, headers=_headers(token)),
-            stream=True)
+            stream=True,
+        )
         if response.status_code < 500:
             return response
         await response.aclose()
@@ -281,8 +337,9 @@ async def fetch_models(client, token: str, base_url: str) -> dict:
     merged: dict[str, dict] = {}
     for endpoint in endpoints(base_url):
         try:
-            response = await client.post(endpoint + MODELS_PATH, headers=_headers(token),
-                                         json={"project": project})
+            response = await client.post(
+                endpoint + MODELS_PATH, headers=_headers(token), json={"project": project}
+            )
         except httpx.HTTPError:
             continue
         if response.status_code != 200:
@@ -301,15 +358,26 @@ async def fetch_models(client, token: str, base_url: str) -> dict:
         if info.get("disabled") is True or info.get("isInternal") is True:
             continue
         models.append(name)
-        context = _limit(info, ("maxInputTokens", "inputTokenLimit", "contextWindow",
-                                "maxContextTokens", "contextWindowTokens"))
+        context = _limit(
+            info,
+            (
+                "maxInputTokens",
+                "inputTokenLimit",
+                "contextWindow",
+                "maxContextTokens",
+                "contextWindowTokens",
+            ),
+        )
         if context:
             contexts[name] = context
         output = _limit(info, ("maxOutputTokens", "outputTokenLimit"))
         if output:
             outputs[name] = output
-    return {"models": sorted(models), "model_contexts": contexts,
-            **({"model_output_limits": outputs} if outputs else {})}
+    return {
+        "models": sorted(models),
+        "model_contexts": contexts,
+        **({"model_output_limits": outputs} if outputs else {}),
+    }
 
 
 def _limit(info: dict, keys: tuple[str, ...]) -> int | None:

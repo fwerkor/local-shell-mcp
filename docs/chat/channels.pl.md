@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 7d434dd8e660a0245660ac7854c2d93a8bf87d85a512ef4a36d16ce1cc1d68fa -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanały i modele
 
@@ -18,6 +18,7 @@ Normalny kanał API ma nazwę, protokół dostarczyciela danych, bazową adresę
 | OpenAI Responses | `https://api.openai.com/v1` | Brama, która umożliwia korzystanie z API „Responses” |
 | Antropiczny rodowity | `https://api.anthropic.com/v1` | API kompatybilne z narzędziami Anthropic |
 | Natywny Google Gemini | `https://generativelanguage.googleapis.com/v1beta` | API kompatybilne z funkcją generowania treści przez Gemini |
+| Google Antigravity (OAuth) | `https://daily-cloudcode-pa.googleapis.com` | Autoryzacja konta Google dla usługi Antigravity |
 
 Należy używać podstawowego adresu URL wymaganego przez dostawcę, zamiast kopiowania pełnego adresu żądania generacji, np. adresu kończącego się na `/chat/completions`. Dostawca twierdzący, że jest kompatybilny z OpenAI, może obsługiwać tylko komponenty typu Chat Completions, a nie odpowiedzi, wywoływanie narzędzi, streamowanie danych, wielokomponentowe wejście lub opcje rozumienia tekstu. Należy wybrać protokół, który rzeczywiście jest obsługiwany przez dostawcę. Przykładowe adresy URL są tylko przykładami, a nie gwarancją bezpłatnego dostępu lub dostępności.
 
@@ -38,6 +39,18 @@ Wbudowany profil OpenAI można konfigurować przed uruchomieniem za pomocą `LOC
 Kanał „Account/Codex” wykorzystuje autoryzację za pomocą aktywowanego konta ChatGPT, a nie zwykłego klucza API. Autoryzacę należy przeprowadzić poprzez zarządzanie kanałami i logowanie się na oficjalnej stronie autoryzacji. W przypadku lokalnego wdrożenia, zwrot danych może zostać zrealizowany automatycznie. Jeśli przeglądarce nie uda się dotrzeć do odbiornika danych, należy kopić całą adresę URL zwrotu danych i wkleić ją do okna dialogowego związanego z autoryzacją. W tym manualnym procesie może wystąpić błąd połączenia na stronie odbiornika danych.
 
 Traktuj URL wywołania zwrotnego jak dane uwierzytelniające: nigdy nie przesyłaj go w rozmowie ani nie publikuj. Controller przechowuje autoryzację na serwerze i w miarę możliwości odnawia dane uwierzytelniające. Ponownie autoryzuj konto po wygaśnięciu lub cofnięciu dostępu. Dostępne modele, limity planu i dozwolone użycie określa nadrzędna usługa konta; LSM nie zapewnia dodatkowego limitu subskrypcji.
+
+## Autoryzacja konta Google Antigravity
+
+**Dodaj kanał → Continue with Antigravity** tworzy kanał Antigravity oparty na koncie Google, a nie na kluczu API. Zaloguj się na własnej stronie autoryzacji Google; LSM nigdy nie prosi o hasło i nie przyjmuje wklejonego tokenu dostępu ani odświeżania. Controller przechowuje autoryzację, odświeża token dostępu po wygaśnięciu i używa istniejącej infrastruktury kanałów: jeden kanał na konto Google, ponowna autoryzacja zastępuje dane logowania, a usunięcie kanału je usuwa.
+
+Kanał nie używa klucza API. Wykrywanie modeli opiera się na katalogu samego konta, więc lista odzwierciedla to, czego to konto naprawdę może używać, i nie jest stała. Modele, limity, ograniczenia szybkości i uprawnienia ustala usługa nadrzędna i mogą się zmienić bez ostrzeżenia; LSM nie dodaje limitu subskrypcji ani nie obchodzi ograniczeń.
+
+> Ten kanał korzysta z Twojego konta Google i przyznanych mu uprawnień Antigravity. Warunki Google, dostępność modeli i limity mogą się zmienić w dowolnym momencie. Upewnij się, że Twoje użycie jest zgodne z obowiązującymi warunkami i zakresem autoryzacji konta. Ryzyko dla konta i limitów wynikające z tej funkcji ponosisz Ty.
+
+Google porównuje URI przekierowania OAuth z zarejestrowaną wartością, dlatego ten przepływ używa stałego wywołania zwrotnego `http://localhost:51121/oauth-callback` zamiast dowolnego portu loopback. Przed rozpoczęciem zamknij inne klienty na tym porcie (na przykład działającą aplikację desktopową Antigravity). Jeśli przeglądarka nie działa na maszynie Controllera, dokończ logowanie w dowolnej przeglądarce i wklej pełny URL wywołania zwrotnego do okna dialogowego; wklejony adres nadal musi dokładnie odpowiadać zarejestrowanemu przekierowaniu. `ANTIGRAVITY_CLIENT_ID` i `ANTIGRAVITY_CLIENT_SECRET` zastępują dołączonego klienta OAuth w instalacjach z własnym klientem.
+
+Kanał używa koperty żądania Antigravity, ale korzysta z własnego Harness LSM: definicje narzędzi, sprawdzanie uprawnień, wykonywanie narzędzi, Skills, pamięć, podagenci, prośby o zatwierdzenie, sesje zaplanowane i kompresja kontekstu działają w LSM. Wywołania narzędzi to natywne wywołania funkcji, a nie symulacja promptem, a podpisy myśli Gemini są odsyłane, dzięki czemu wieloturowe i równoległe użycie narzędzi nadal działa.
 
 ## Oznaczanie modeli i ograniczenia kontekstowe
 

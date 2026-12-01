@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 7d434dd8e660a0245660ac7854c2d93a8bf87d85a512ef4a36d16ce1cc1d68fa -->
 # 渠道與模型
 
 ## 設定渠道
@@ -17,6 +17,7 @@
 | OpenAI Responses | `https://api.openai.com/v1` | 提供 Responses API 的閘道器 |
 | 人為原住民 | `https://api.anthropic.com/v1` | 相容 Anthropic Messages 的 API |
 | 谷歌雙子座原生 | `https://generativelanguage.googleapis.com/v1beta` | 相容 Gemini generateContent 的 API |
+| Google Antigravity (OAuth) | `https://daily-cloudcode-pa.googleapis.com` | 用於存取 Antigravity 服務的 Google 帳戶授權 |
 
 按照提供方要求填寫基礎地址，而不是以 `/chat/completions` 等結尾的完整生成請求 URL。相容 OpenAI 的閘道器不一定支援 Responses、工具呼叫、流式用量、多模態輸入或推理引數。選擇實際受支援的協議。上述地址只是協議示例，並不表示免費或保證可用。
 
@@ -37,6 +38,18 @@
 帳戶/Codex 渠道採用受支援的 ChatGPT 帳戶授權流程，不需要普通 API Key。從渠道管理發起授權，在官方授權頁面登入。本地部署可以自動接收回撥。如果瀏覽器無法訪問 loopback 監聽器，從位址列複製完整回撥 URL，貼上到授權對話方塊。手動流程中 loopback 頁面出現連線失敗是正常的。
 
 回撥 URL 屬於憑證，不應傳送到聊天中或公開分享。Controller 在服務端儲存授權並在可行時重新整理憑證。帳戶失效或授權撤銷後需要重新授權。模型可用性、套餐額度與使用規則取決於上游帳戶服務，LSM 不會提供額外訂閱額度。
+
+## Google Antigravity 帳戶授權
+
+**新增渠道 → 使用 Antigravity 繼續** 會建立一個由 Google 帳戶支援、而非 API Key 的 Antigravity 渠道。在 Google 自己的授權頁面登入；LSM 不會要求您的密碼，也不接受貼上的 access token 或 refresh token。Controller 儲存授權，在 access token 到期時自動重新整理，並沿用既有渠道機制：每個 Google 帳戶對應一個渠道，可重新授權替換憑證，刪除渠道即清除憑證。
+
+本渠道不需要 API Key。模型發現由帳戶自身的目錄驅動，因此模型清單反映該帳戶實際可用的模型，而不是固定清單。模型、額度、速率限制與資格由上游服務決定，可能隨時變更；LSM 不會增加訂閱額度，也不會繞過任何限制。
+
+> 本渠道使用您的 Google 帳戶及相應服務權益。Google 的服務條款、模型可用性及訂閱額度可能發生變化。請確認您的使用方式符合適用條款及帳戶授權範圍。使用本功能產生的帳戶與額度相關風險由使用者自行承擔。
+
+Google 會將 OAuth 回撥 URI 與已註冊值比對，因此本流程使用固定回撥 `http://localhost:51121/oauth-callback`，而非任意 loopback 埠。開始前請關閉佔用該埠的其他用戶端（例如執行中的 Antigravity 桌面應用程式）。如果瀏覽器不在 Controller 所在機器上，可改用任意瀏覽器完成登入，並把完整回撥 URL 貼到對話方塊；貼上的位址仍必須完全等於已註冊的回撥位址。`ANTIGRAVITY_CLIENT_ID` 與 `ANTIGRAVITY_CLIENT_SECRET` 可供自行註冊 OAuth 用戶端的部署覆寫內建值。
+
+本渠道使用 Antigravity 的請求封裝，但沿用 LSM 自身的 Harness：工具定義、權限檢查、工具執行、Skills、記憶、子代理、核准提示、排程工作階段與上下文壓縮全部在 LSM 中執行。工具呼叫是原生函式呼叫，而非以提示詞模擬，並且會帶回 Gemini 的 thought signature，讓多輪與平行工具呼叫持續正常運作。
 
 ## 自動發現模型與上下文長度
 

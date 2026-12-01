@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 20bb37698b7a4e8ddab14868c4fd3d416b93739a06f32d1a3f46e3941963c27f -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Administração e resolução de problemas.
 
@@ -34,6 +34,8 @@ O rollback não consiste simplesmente em alterar o arquivo binário, caso haja m
 | Faltando o modelo. | Configuração do canal, identificação do modelo, ID do modelo, autorização do usuário. |
 | Erro HTTP 401/403 do provedor. | Chave da API/usuário, permissões do provedor, canal selecionado e protocolo. |
 | HTTP 429 | Limites de taxa/quota, solicitações concorrentes, status do usuário/plano. |
+| O canal Antigravity não autoriza | A porta 51121 está livre, o navegador retornou exatamente o callback registrado e a conta está provisionada para o serviço |
+| O Antigravity não mostra modelos | Os direitos da própria conta do Google; reautorize ou use outra conta em vez de editar a lista de modelos |
 | HTTP 400/413/422 | Compatibilidade das solicitações, tamanho dos dados de entrada, limites de anexos, parâmetros do modelo. |
 | Erro HTTP 5xx ou tempo limite de espera. | Estado do provedor, rede, capacidade de serviço do modelo, tempo limite do proxy. |
 | A transmissão de dados é interrompida. | Reconexão/recarregamento; verificação do status da geração e dos erros detalhados. |

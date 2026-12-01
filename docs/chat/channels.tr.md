@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 7d434dd8e660a0245660ac7854c2d93a8bf87d85a512ef4a36d16ce1cc1d68fa -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanallar ve modeller
 
@@ -18,6 +18,7 @@ Normal bir API kanalının adı, sağlayıcı protokolü, temel URL’si, kimlik
 | OpenAI Responses | `https://api.openai.com/v1` | Yanıtları sunan bir ağ |
 | Antropik yerli | `https://api.anthropic.com/v1` | Antropik mesajları destekleyen API’ler |
 | Google Gemini yerlisi | `https://generativelanguage.googleapis.com/v1beta` | Gemini generateContent ile uyumlu API’ler |
+| Google Antigravity (OAuth) | `https://daily-cloudcode-pa.googleapis.com` | Antigravity hizmeti için Google hesap yetkilendirmesi |
 
 Sağlayıcı tarafından gereken temel URL’leri kullanın; `/chat/completions` gibi tam bir istek URL’sini kopyalamayın. OpenAI uyumlu olduğunu iddia eden bir arayüz, Chat Completions’ı destekleyebilir, ancak Response’leri, araç çağrılarını, akış kullanımını, çok modlu girdileri veya akıl yürütme seçeneklerini desteklemeyebilir. Gerçekten hangi protokolü desteklediğini seçin. Örnek URL’ler sadece örneklerdir; bu, ücretsiz erişim veya mevcutluk garantisini içermez.
 
@@ -38,6 +39,18 @@ Güçlendirilmiş OpenAI profili, uygulama başlatılmadan önce `LOCAL_SHELL_MC
 Bu kanal, normal bir API anahtarı yerine, desteklenen ChatGPT hesabı yetkilendirme işlemini kullanır. Yetkilendirme işlemi, kanal yönetimi bölümünden başlar ve resmi yetkilendirme sayfasında oturum açılır. Yerel bir dağıtım durumunda, çağrı döngüsü otomatik olarak tamamlanabilir. Eğer tarayıcı, loopback dinleyicisine ulaşamıyorsa, çağrı döngüsünün tüm URL’sini adres çubuğundan kopyalayıp yetkilendirme dialogına yapıştırın. Bu manuel işlemde, loopback adresinde bir bağlantı sorunu beklenmektedir.
 
 Geri çağırma URL'sini kimlik bilgisi olarak ele alın; asla sohbette göndermeyin veya yayımlamayın. Controller yetkilendirmeyi sunucuda saklar ve mümkün olduğunda kimlik bilgilerini yeniler. Hesabın süresi dolarsa veya erişim iptal edilirse yeniden yetkilendirin. Kullanılabilir modelleri, plan sınırlarını ve izin verilen kullanımı üst hesap hizmeti belirler; LSM ek abonelik kotası sağlamaz.
+
+## Google Antigravity hesap yetkilendirmesi
+
+**Kanal ekle → Continue with Antigravity**, API anahtarı yerine bir Google hesabına dayanan bir Antigravity kanalı oluşturur. Google'ın kendi yetkilendirme sayfasında oturum açın; LSM parolanızı asla istemez ve yapıştırılan erişim veya yenileme belirtecini kabul etmez. Controller yetkilendirmeyi saklar, erişim belirtecini süresi dolduğunda yeniler ve mevcut kanal altyapısını kullanır: her Google hesabı için bir kanal, yeniden yetkilendirme kimlik bilgilerini değiştirir, kanalı silmek onları kaldırır.
+
+Kanal API anahtarı kullanmaz. Model keşfi hesabın kendi kataloğuna dayanır; bu nedenle liste o hesabın gerçekten kullanabileceği modelleri yansıtır ve sabit değildir. Modeller, kota, hız sınırları ve uygunluk upstream hizmet tarafından belirlenir ve haber verilmeden değişebilir; LSM abonelik kotası eklemez veya bir sınırı aşmaya çalışmaz.
+
+> Bu kanal Google hesabınızı ve ona tanınan Antigravity haklarını kullanır. Google'ın koşulları, model kullanılabilirliği ve kota her an değişebilir. Kullanımınızın geçerli koşullara ve hesabınızın yetkilendirme kapsamına uyduğunu doğrulayın. Bu özellikten doğan hesap ve kota riskleri size aittir.
+
+Google, OAuth yönlendirme URI'sini kayıtlı bir değerle karşılaştırır; bu nedenle bu akış rastgele bir loopback bağlantı noktası yerine `http://localhost:51121/oauth-callback` adresinde sabit bir geri çağırma kullanır. Başlamadan önce bu bağlantı noktasını kullanan diğer istemcileri (örneğin çalışan bir Antigravity masaüstü uygulaması) kapatın. Tarayıcınız Controller makinesinde değilse oturum açmayı herhangi bir tarayıcıda tamamlayın ve tam geri çağırma URL'sini iletişim kutusuna yapıştırın; yapıştırılan adres yine de kayıtlı yönlendirmeyle tam olarak eşleşmelidir. `ANTIGRAVITY_CLIENT_ID` ve `ANTIGRAVITY_CLIENT_SECRET`, kendi istemcisini kaydeden kurulumlarda paketlenmiş OAuth istemcisini geçersiz kılar.
+
+Kanal Antigravity istek zarfını kullanır ancak LSM'in kendi Harness'ini yeniden kullanır: araç tanımları, izin denetimleri, araç yürütme, Skills, bellek, alt ajanlar, onay istemleri, zamanlanmış oturumlar ve bağlam sıkıştırma LSM içinde çalışır. Araç çağrıları istemle taklit edilen değil, yerel işlev çağrılarıdır ve Gemini düşünce imzaları geri gönderilir; böylece çok turlu ve paralel araç kullanımı çalışmaya devam eder.
 
 ## Model keşfi ve bağlam sınırları
 

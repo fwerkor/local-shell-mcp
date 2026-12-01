@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 20bb37698b7a4e8ddab14868c4fd3d416b93739a06f32d1a3f46e3941963c27f -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Administración y resolución de problemas.
 
@@ -34,6 +34,8 @@ El rollback no consiste simplemente en cambiar el estado binario de los datos, s
 | El modelo no está disponible. | Configuración del canal, detección de modelos, identificación del modelo, autorización de la cuenta |
 | Respuesta HTTP 401/403 del proveedor | Clave de API/ cuenta, permisos del proveedor, canal y protocolo seleccionados |
 | HTTP 429 | Límites de tarifa/cuotas hacia el flujo de datos en dirección contraria, solicitudes simultáneas, estado del cuenta/plan |
+| El canal Antigravity no se autoriza | El puerto 51121 está libre, el navegador devolvió exactamente el callback registrado y la cuenta está aprovisionada para el servicio |
+| Antigravity no muestra modelos | Los derechos de la propia cuenta de Google; reautorice o use otra cuenta en lugar de editar la lista de modelos |
 | HTTP 400/413/422 | Se solicita información sobre la compatibilidad con otros dispositivos, el tamaño de los datos de entrada/contexto, los límites de archivos adjuntos, y los parámetros del modelo. |
 | Error de tipo 5xx en HTTP o tiempo de espera excesivo. | Estado del proveedor, red, capacidad de servicio del modelo, tiempos de espera en el proxy. |
 | La transmisión de datos se detiene. | Reconnect/reload: se debe inspeccionar el estado de generación y los errores detallados. |

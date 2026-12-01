@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 20bb37698b7a4e8ddab14868c4fd3d416b93739a06f32d1a3f46e3941963c27f -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Yönetim ve sorun giderme
 
@@ -34,6 +34,8 @@ Rollback işlemi, veritabanı migrasyonu sonucunda değişen durumları sadece d
 | Model eksik. | Kanal yapılandırması, model tanımlama, model ID, hesap yetkilendirmesi. |
 | Sunucudan gelen HTTP 401/403 yanıtları. | API anahtarı/hesap, sunucunun izinleri, seçilen kanal ve protokol. |
 | HTTP 429 | Aşırı yük sınırları, eşzamanlı istekler, hesap/plan durumları. |
+| Antigravity kanalı yetkilendirilemiyor | 51121 bağlantı noktası boş, tarayıcı tam olarak kayıtlı geri çağırmayı döndürdü ve hesap hizmet için hazır |
+| Antigravity model göstermiyor | Google hesabının kendi hakları; model listesini düzenlemek yerine yeniden yetkilendirin veya başka bir hesap kullanın |
 | HTTP 400/413/422 | İsteklerin uyumluluğu, girdi/context boyutu, ek belgelerin sınırları, model parametreleri. |
 | HTTP 5xx veya zaman aşımı | Sağlayıcının sağlığı, ağ durumları, modelin hizmet kapasitesi, proxy zaman aşımları |
 | Çıktı akışının durması | Yeniden bağlantı/yeniden yükleme; üretim durumunu ve detaylı hataları incelemek |

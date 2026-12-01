@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 20bb37698b7a4e8ddab14868c4fd3d416b93739a06f32d1a3f46e3941963c27f -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Verwaltung und Fehlerbehebung
 
@@ -34,6 +34,8 @@ Ein Rollback bedeutet nicht einfach, den Binärdateinamen zu ändern – schlie�
 | Das Modell fehlt. | Kanalkonfiguration, Modell-Erkennung, Modell-ID, Accountautorisierung. |
 | HTTP 401/403 von dem Anbieter. | API-Schlüssel/Account, Berechtigungen des Anbieters, ausgewählter Kanal und Protokoll. |
 | HTTP 429 | Upstream-Raten/Quotenbegrenzungen, gleichzeitige Anfragen, Status des Accounts/Plans. |
+| Antigravity-Kanal lässt sich nicht autorisieren | Port 51121 ist frei, der Browser hat genau den registrierten Callback zurückgegeben und das Konto ist für den Dienst bereitgestellt |
+| Antigravity meldet keine Modelle | Die Berechtigungen des Google-Kontos selbst; erneut autorisieren oder ein anderes Konto nutzen, statt die Modellliste zu bearbeiten |
 | HTTP 400/413/422 | Kompatibilität der Anfragen, Größe der Eingaben/Kontext, Begrenzungen bezüglich Anhänge, Modellparameter. |
 | HTTP-5xx-Fehler oder Zeitüberschreitung | Gesundheit des Anbieters, Netzwerkverbindungen, Leistungsfähigkeit der Server, Proxy-Zeitüberschreitungen |
 | Die Ausgabe hört auf zu streamen | Wiederherstellung/Neuinstallation des Systems; Überprüfung des Status der Generierung sowie der detaillierten Fehlerinformationen |

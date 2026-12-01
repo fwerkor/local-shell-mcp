@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 7d434dd8e660a0245660ac7854c2d93a8bf87d85a512ef4a36d16ce1cc1d68fa -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kênh truyền và các mô hình
 
@@ -18,6 +18,7 @@ Một kênh API bình thường sẽ có tên gọi, giao thức truyền dữ l
 | OpenAI Responses | `https://api.openai.com/v1` | Một công cụ giúp truy cập vào API “Responses”. |
 | người bản địa nhân loại | `https://api.anthropic.com/v1` | Các API tương thích với các thông điệp do OpenAI tạo ra. |
 | Google Gemini bản địa | `https://generativelanguage.googleapis.com/v1beta` | Các API tương thích với chức năng tạo nội dung của Gemini. |
+| Google Antigravity (OAuth) | `https://daily-cloudcode-pa.googleapis.com` | Ủy quyền tài khoản Google cho dịch vụ Antigravity |
 
 Hãy sử dụng URL cơ sở mà nhà cung cấp yêu cầu, thay vì sử dụng URL đầy đủ như `/chat/completions`. Những công cụ tự nhận mình tương thích với OpenAI có thể hỗ trợ chức năng tạo nội dung, nhưng không hỗ trợ chức năng trả lời, gọi công cụ, truyền dữ liệu qua nhiều kênh, hoặc chức năng suy luận. Hãy chọn công cụ mà nó thực sự hỗ trợ. Ví dụ về URL chỉ là ví dụ minh họa, không phải là cam kết về khả năng truy cập miễn phí hay tính sẵn có của dịch vụ.
 
@@ -38,6 +39,18 @@ Các thông tin về OpenAI có thể được cấu hình trước khi bắt đ
 Kênh account/Codex sử dụng quy trình xác thực dựa trên tài khoản ChatGPT, thay vì sử dụng chìa khóa API thông thường. Hãy bắt đầu quá trình xác thực từ bảng quản lý kênh, sau đó đăng nhập vào trang xác thực chính thức. Trong trường hợp triển khai trên máy tính cục bộ, quá trình xác thực có thể diễn ra tự động. Nếu trình duyệt không thể truy cập được địa chỉ URL liên quan đến quá trình xác thực, hãy sao chép toàn bộ địa chỉ URL đó vào ô địa chỉ của trình duyệt và nhập vào hộp thoại xác thực. Không mong đợi sự thành công trong quá trình kết nối tại địa chỉ này.
 
 Coi URL callback là thông tin xác thực: không bao giờ gửi nó trong cuộc trò chuyện hoặc công khai. Controller lưu thông tin cấp quyền trên máy chủ và làm mới thông tin xác thực khi có thể. Cấp quyền lại nếu tài khoản hết hạn hoặc quyền truy cập bị thu hồi. Các mô hình khả dụng, giới hạn gói và cách sử dụng được phép do dịch vụ tài khoản thượng nguồn quyết định; LSM không cung cấp thêm hạn mức đăng ký.
+
+## Ủy quyền tài khoản Google Antigravity
+
+**Thêm kênh → Continue with Antigravity** tạo kênh Antigravity dựa trên tài khoản Google thay vì khóa API. Đăng nhập trên trang ủy quyền của chính Google; LSM không bao giờ hỏi mật khẩu và không nhận access token hay refresh token được dán vào. Controller lưu ủy quyền, làm mới access token khi hết hạn và dùng lại hạ tầng kênh hiện có: một kênh cho mỗi tài khoản Google, ủy quyền lại sẽ thay thông tin đăng nhập, xóa kênh sẽ xóa chúng.
+
+Kênh này không dùng khóa API. Việc phát hiện model dựa trên danh mục của chính tài khoản, nên danh sách phản ánh những gì tài khoản đó thực sự được dùng và không phải danh sách cố định. Model, hạn mức, giới hạn tốc độ và điều kiện do dịch vụ thượng nguồn quyết định và có thể thay đổi bất cứ lúc nào; LSM không thêm hạn mức thuê bao và không lách giới hạn.
+
+> Kênh này dùng tài khoản Google của bạn và các quyền Antigravity được cấp cho tài khoản đó. Điều khoản của Google, khả năng cung cấp model và hạn mức có thể thay đổi bất cứ lúc nào. Hãy xác nhận việc sử dụng của bạn tuân thủ điều khoản áp dụng và phạm vi ủy quyền của tài khoản. Rủi ro về tài khoản và hạn mức phát sinh từ tính năng này do bạn tự chịu.
+
+Google đối chiếu URI chuyển hướng OAuth với giá trị đã đăng ký, nên luồng này dùng callback cố định tại `http://localhost:51121/oauth-callback` thay vì cổng loopback tùy ý. Hãy đóng các ứng dụng khác đang dùng cổng đó (ví dụ ứng dụng máy tính Antigravity đang chạy) trước khi bắt đầu. Nếu trình duyệt không ở trên máy Controller, hãy hoàn tất đăng nhập bằng bất kỳ trình duyệt nào rồi dán URL callback đầy đủ vào hộp thoại; địa chỉ dán vào vẫn phải trùng khớp chính xác với chuyển hướng đã đăng ký. `ANTIGRAVITY_CLIENT_ID` và `ANTIGRAVITY_CLIENT_SECRET` thay thế OAuth client đi kèm cho các triển khai tự đăng ký client.
+
+Kênh dùng phong bì yêu cầu của Antigravity nhưng tái sử dụng Harness của chính LSM: định nghĩa công cụ, kiểm tra quyền, thực thi công cụ, Skills, bộ nhớ, subagent, yêu cầu phê duyệt, phiên theo lịch và nén ngữ cảnh đều chạy trong LSM. Lệnh gọi công cụ là gọi hàm gốc, không phải mô phỏng bằng prompt, và chữ ký suy nghĩ của Gemini được gửi lại để việc dùng công cụ nhiều lượt và song song tiếp tục hoạt động.
 
 ## Mô hình khám phá và các giới hạn liên quan đến bối cảnh
 

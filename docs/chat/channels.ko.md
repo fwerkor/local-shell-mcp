@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 7d434dd8e660a0245660ac7854c2d93a8bf87d85a512ef4a36d16ce1cc1d68fa -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # 채널과 모델들
 
@@ -18,6 +18,7 @@
 | OpenAI Responses | `https://api.openai.com/v1` | Responses API를 노출시키는 게이트웨이입니다. |
 | 인류 원주민 | `https://api.anthropic.com/v1` | 인간주의적 메시지와 호환되는 API들 |
 | Google Gemini 네이티브 | `https://generativelanguage.googleapis.com/v1beta` | Gemini는 Content와 호환되는 API를 제공합니다. |
+| Google Antigravity (OAuth) | `https://daily-cloudcode-pa.googleapis.com` | Antigravity 서비스를 위한 Google 계정 인증 |
 
 프로바이더가 요구하는 기본 URL을 사용해야 합니다. `/chat/completions`와 같은 전체 요청 URL를 그대로 붙여넣는 것은 피해야 합니다. OpenAI 호환성을 주장하는 게이트웨이는 Chat Completions는 지원할 수 있지만, Response나 도구의 사용, 다중 입력 처리, 추론 기능 등은 지원하지 않을 수도 있습니다. 따라서 실제로 어떤 프로토콜을 지원하는지 확인해야 합니다. 예시된 URL들은 프로토콜의 예시일 뿐이며, 무료로 접근할 수 있거나 항상 사용 가능하다는 보장은 없습니다.
 
@@ -38,6 +39,18 @@ OpenAI와 호환되는 서버가 Controller 자체에서 수신을 받도록 하
 이 채널에서는 일반적인 API 키 대신, 지원되는 ChatGPT 계정 인증 방식을 사용합니다. 채널 관리 메뉴에서 인증을 시작한 후, 공식 인증 페이지에 로그인하세요. 로컬 배포의 경우, 콜백 과정이 자동으로 완료될 수 있습니다. 만약 브라우저가 리플링크리스너에 접속할 수 없다면, 브라우저의 주소 표시줄에서 전체 콜백 URL을 복사하여 인증 대화상자에 붙여넣으세요. 이 수동적인 인증 방식에서는 리플링크 주소에서 연결 실패가 발생할 가능성이 있습니다.
 
 콜백 URL은 자격 증명으로 취급하고 채팅에 보내거나 공개하지 마세요. Controller는 서버에 인증 정보를 저장하고 가능한 경우 자격 증명을 갱신합니다. 계정이 만료되거나 접근 권한이 취소되면 다시 인증하세요. 사용 가능한 모델, 요금제 제한 및 허용된 사용 방식은 상위 계정 서비스에서 결정하며 LSM은 추가 구독 할당량을 제공하지 않습니다.
+
+## Google Antigravity 계정 인증
+
+**채널 추가 → Continue with Antigravity**는 API 키 대신 Google 계정으로 동작하는 Antigravity 채널을 만듭니다. Google 자체 인증 페이지에서 로그인하세요. LSM은 비밀번호를 묻지 않으며 붙여넣은 액세스 토큰이나 갱신 토큰도 받지 않습니다. Controller는 인증을 저장하고 액세스 토큰이 만료되면 갱신하며 기존 채널 구조를 그대로 사용합니다. Google 계정당 하나의 채널, 재인증 시 자격 증명 교체, 채널 삭제 시 자격 증명도 삭제됩니다.
+
+이 채널에는 API 키가 필요하지 않습니다. 모델 탐색은 계정 자체의 카탈로그를 따르므로 모델 목록은 해당 계정이 실제로 사용할 수 있는 항목을 반영하며 고정 목록이 아닙니다. 모델, 할당량, 속도 제한, 자격 여부는 업스트림 서비스가 결정하며 예고 없이 변경될 수 있습니다. LSM은 구독 할당량을 추가하거나 제한을 우회하지 않습니다.
+
+> 이 채널은 Google 계정과 그에 부여된 Antigravity 권한을 사용합니다. Google의 약관, 모델 가용성, 할당량은 언제든지 바뀔 수 있습니다. 사용 방식이 적용 약관과 계정 인증 범위에 부합하는지 확인하세요. 이 기능으로 발생하는 계정과 할당량 관련 위험은 사용자가 부담합니다.
+
+Google은 OAuth 리디렉션 URI를 등록된 값과 대조하므로 이 흐름은 임의의 루프백 포트 대신 `http://localhost:51121/oauth-callback` 고정 콜백을 사용합니다. 시작하기 전에 해당 포트를 사용하는 다른 클라이언트(예: 실행 중인 Antigravity 데스크톱 앱)를 닫으세요. 브라우저가 Controller 머신에 없으면 아무 브라우저에서 로그인을 마치고 전체 콜백 URL을 대화 상자에 붙여넣으세요. 붙여넣은 주소는 여전히 등록된 리디렉션과 정확히 같아야 합니다. `ANTIGRAVITY_CLIENT_ID`와 `ANTIGRAVITY_CLIENT_SECRET`은 자체 클라이언트를 등록한 배포에서 번들 OAuth 클라이언트를 대체합니다.
+
+채널은 Antigravity 요청 봉투를 사용하지만 LSM 자체 Harness를 재사용합니다. 도구 정의, 권한 검사, 도구 실행, Skills, 메모리, 서브에이전트, 승인 프롬프트, 예약 세션, 컨텍스트 압축이 모두 LSM에서 실행됩니다. 도구 호출은 프롬프트로 흉내 낸 것이 아니라 네이티브 함수 호출이며, Gemini 생각 서명을 되돌려 보내므로 여러 턴과 병렬 도구 사용이 계속 동작합니다.
 
 ## 모델 발견 및 맥락의 제한
 

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 7d434dd8e660a0245660ac7854c2d93a8bf87d85a512ef4a36d16ce1cc1d68fa -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanal-kanal dan model-modelnya
 
@@ -18,6 +18,7 @@ Saluran API yang normal memiliki nama, protokol penyedia layanan, URL dasar, kre
 | OpenAI Responses | `https://api.openai.com/v1` | Sebuah gateway yang digunakan untuk mengakses API Responses. |
 | Penduduk asli antropis | `https://api.anthropic.com/v1` | API yang kompatibel dengan Anthropic Messages. |
 | Asli Google Gemini | `https://generativelanguage.googleapis.com/v1beta` | API yang kompatibel dengan Gemini generateContent. |
+| Google Antigravity (OAuth) | `https://daily-cloudcode-pa.googleapis.com` | Otorisasi akun Google untuk layanan Antigravity |
 
 Gunakan URL dasar yang diperlukan oleh penyedia layanan tersebut, bukan URL lengkap seperti `/chat/completions`. Penyedia layanan yang mengklaim kompatibilitas dengan OpenAI mungkin hanya mendukung Chat Completions, tetapi tidak mendukung Response, panggilan alat, penggunaan streaming, input multimodal, atau opsi penalaran. Pilihlah protokol yang benar-benar didukung oleh penyedia layanan tersebut. Contoh URL merupakan contoh protokol saja, bukan jaminan bahwa akses tersebut gratis atau tersedia.
 
@@ -38,6 +39,18 @@ Profil yang disertakan dalam OpenAI dapat dikonfigurasi sebelum aplikasi dijalan
 Kanal/Codex menggunakan proses otentikasi yang berbasis pada akun ChatGPT yang didukung, bukan kunci API biasa. Proses otentikasi dapat dilakukan melalui pengelolaan kanal tersebut, dan login dilakukan di halaman otentikasi resmi. Dalam konteks penyebaran lokal, proses callback dapat dilakukan secara otomatis. Jika browser tidak dapat terhubung ke listener yang digunakan untuk proses otentikasi, maka URL callback tersebut perlu dikopykan dari bar alamat browser dan dimasukkan ke dalam dialog otentikasi. Kegagalan koneksi di alamat loopback merupakan hal yang wajar dalam proses otentikasi ini.
 
 Perlakukan URL callback sebagai kredensial: jangan pernah mengirimkannya di chat atau memublikasikannya. Controller menyimpan otorisasi di server dan memperbarui kredensial jika memungkinkan. Lakukan otorisasi ulang jika akun kedaluwarsa atau akses dicabut. Model yang tersedia, batas paket, dan penggunaan yang diizinkan ditentukan layanan akun hulu; LSM tidak menyediakan kuota langganan tambahan.
+
+## Otorisasi akun Google Antigravity
+
+**Tambah kanal → Continue with Antigravity** membuat kanal Antigravity yang didukung akun Google, bukan kunci API. Masuk di halaman otorisasi milik Google; LSM tidak pernah meminta kata sandi Anda dan tidak menerima token akses atau refresh yang ditempel. Controller menyimpan otorisasi, memperbarui token akses saat kedaluwarsa, dan memakai infrastruktur kanal yang sudah ada: satu kanal per akun Google, otorisasi ulang mengganti kredensial, dan menghapus kanal menghapusnya.
+
+Kanal ini tidak memakai kunci API. Penemuan model mengikuti katalog akun itu sendiri, sehingga daftar model mencerminkan apa yang benar-benar boleh dipakai akun tersebut dan bukan daftar tetap. Model, kuota, batas laju, dan kelayakan ditentukan layanan upstream dan dapat berubah sewaktu-waktu; LSM tidak menambah kuota langganan atau mengakali batas.
+
+> Kanal ini memakai akun Google Anda dan hak Antigravity yang diberikan padanya. Ketentuan Google, ketersediaan model, dan kuota dapat berubah kapan saja. Pastikan penggunaan Anda sesuai dengan ketentuan yang berlaku dan cakupan otorisasi akun. Risiko akun dan kuota akibat fitur ini ditanggung Anda.
+
+Google mencocokkan URI pengalihan OAuth dengan nilai terdaftar, sehingga alur ini memakai callback tetap di `http://localhost:51121/oauth-callback` alih-alih port loopback sembarang. Tutup klien lain pada port itu (misalnya aplikasi desktop Antigravity yang berjalan) sebelum memulai. Jika browser Anda bukan di mesin Controller, selesaikan masuk di browser mana pun dan tempel URL callback lengkap ke dialog; alamat yang ditempel tetap harus persis sama dengan pengalihan terdaftar. `ANTIGRAVITY_CLIENT_ID` dan `ANTIGRAVITY_CLIENT_SECRET` menggantikan klien OAuth bawaan untuk penerapan yang mendaftarkan kliennya sendiri.
+
+Kanal ini memakai amplop permintaan Antigravity tetapi memakai kembali Harness milik LSM: definisi alat, pemeriksaan izin, eksekusi alat, Skills, memori, subagen, permintaan persetujuan, sesi terjadwal, dan pemadatan konteks semuanya berjalan di LSM. Pemanggilan alat adalah pemanggilan fungsi native, bukan simulasi lewat prompt, dan tanda tangan pemikiran Gemini dikirim balik agar penggunaan alat multiturn dan paralel tetap berjalan.
 
 ## Penemuan model dan batasan konteks
 

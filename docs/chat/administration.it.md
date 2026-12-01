@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 20bb37698b7a4e8ddab14868c4fd3d416b93739a06f32d1a3f46e3941963c27f -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Amministrazione e risoluzione dei problemi
 
@@ -34,6 +34,8 @@ Il rollback non consiste semplicemente nel modificare il file binario, se una mi
 | Il modello non è presente. | Configurazione del canale, scoperta dei modelli, identificazione dei modelli, autorizzazione dell’account |
 | HTTP 401/403 da parte del fornitore | Chiave/account API, permessi del fornitore, canale selezionato e protocollo utilizzato |
 | HTTP 429 | Limiti di velocità/quotazioni in direzione opposta, richieste simultanee, stato dell’account/piano |
+| Il canale Antigravity non si autorizza | La porta 51121 è libera, il browser ha restituito esattamente il callback registrato e l'account è provisionato per il servizio |
+| Antigravity non mostra modelli | I diritti dell'account Google stesso; riautorizza o usa un altro account invece di modificare l'elenco dei modelli |
 | HTTP 400/413/422 | Si richiede la compatibilità con i diversi formati di input, le dimensioni del contesto in cui il sistema opera, nonché i limiti legati alle dimensioni degli allegati. Inoltre, sono necessari i parametri specifici del modello utilizzato. |
 | Errore HTTP 5xx o timeout. | Condizioni legate alla salute del provider, rete, capacità di elaborazione dei dati, timeout dei proxy. |
 | La trasmissione dei dati si interrompe. | Necessario ripristinare la connessione; verificare lo stato della generazione dei dati e gli errori riscontrati. |

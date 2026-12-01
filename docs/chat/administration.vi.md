@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 20bb37698b7a4e8ddab14868c4fd3d416b93739a06f32d1a3f46e3941963c27f -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Quản lý và khắc phục sự cố
 
@@ -34,6 +34,8 @@ Việc rollback không chỉ đơn thuần là thay đổi cấu hình của cơ
 | Thiếu model cần thiết. | Cấu hình kênh truyền thông, ID của model, quyền truy cập tài khoản. |
 | Lỗi HTTP 401/403 từ nhà cung cấp dịch vụ. | Chìa khóa API/tài khoản, quyền truy cập của nhà cung cấp dịch vụ, kênh và giao thức được chọn. |
 | HTTP 429 | Hạn chế về tốc độ truyền dữ liệu, số lượng yêu cầu đồng thời, trạng thái tài khoản/chi phí. |
+| Kênh Antigravity không ủy quyền được | Cổng 51121 còn trống, trình duyệt trả về đúng callback đã đăng ký và tài khoản đã được cấp cho dịch vụ |
+| Antigravity không hiển thị model | Quyền của chính tài khoản Google; hãy ủy quyền lại hoặc dùng tài khoản khác thay vì sửa danh sách model |
 | HTTP 400/413/422 | Tính tương thích của các yêu cầu, kích thước dữ liệu đầu vào, giới hạn về số lượng tệp đính kèm, các tham số của model. |
 | Lỗi HTTP 5xx hoặc thời gian chờ quá dài. | Tình trạng sức khỏe của nhà cung cấp dịch vụ, mạng, khả năng phục vụ của hệ thống, thời gian chờ của proxy. |
 | Việc truyền dữ liệu bị ngừng lại. | Cần kết nối lại hoặc khôi phục lại trạng thái ban đầu; kiểm tra tình trạng phát sinh lỗi và thông tin chi tiết về lỗi đó. |

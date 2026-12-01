@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 20bb37698b7a4e8ddab14868c4fd3d416b93739a06f32d1a3f46e3941963c27f -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Administracja i rozwiązywanie problemów
 
@@ -34,6 +34,8 @@ Rollback nie polega jedynie na zmianie binarnego pliku, jeśli migracja bazy dan
 | Brak modelu. | Konfiguracja kanału, identyfikacja modelu, identyfikator modelu, autoryzacja konta. |
 | Błąd HTTP 401/403 od dostawcy usług. | Klucz API/konto, uprawnienia dostawcy, wybrany kanał i protokół. |
 | HTTP 429 | Ograniczenia w przepływie danych, liczba jednocześnie realizowanych żądań, status konta/planu. |
+| Kanał Antigravity nie autoryzuje się | Port 51121 jest wolny, przeglądarka zwróciła dokładnie zarejestrowane wywołanie zwrotne, a konto jest przygotowane dla usługi |
+| Antigravity nie pokazuje modeli | Uprawnienia samego konta Google; autoryzuj ponownie lub użyj innego konta zamiast edytować listę modeli |
 | HTTP 400/413/422 | Kompatybilność żądań, rozmiar wejściowych danych, ograniczenia dotyczące załączników, parametry modelu. |
 | Błąd HTTP 5xx lub przerwanie czasu wykonania zadania | Stan dostawcy, sieć, możliwości serwowania danych, przerwy w działaniu proxy’ów |
 | Przerwanie streamingu wyjściowego | Ponowne połączenie z dostawcą; sprawdzenie statusu generowania danych oraz szczegółowych informacji o błędzie |
