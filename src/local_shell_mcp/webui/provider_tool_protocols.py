@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator
 
 from .approval_runtime import truncate_approval_result
 from .provider_errors import ProviderStreamError
+from .provider_plugins.runtime import client_options
 from .providers import (
     ModelFinish,
     ModelThought,
@@ -221,7 +222,7 @@ async def stream_native_tools(config: ProviderConfig, messages: list[dict], *, t
     finish_reason = None
     apply_model_cache_options(config, body)
     timeout = httpx.Timeout(connect=20, read=config.timeout_s, write=30, pool=10)
-    async with httpx.AsyncClient(timeout=timeout) as client, client.stream(
+    async with httpx.AsyncClient(timeout=timeout, **client_options(config)) as client, client.stream(
         "POST", config.url, headers=headers, json=body,
     ) as response:
         await check_image_response(response)

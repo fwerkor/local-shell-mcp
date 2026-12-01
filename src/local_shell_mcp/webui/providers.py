@@ -17,6 +17,7 @@ from urllib.parse import quote, urlsplit
 from local_shell_mcp import __version__
 
 from .provider_errors import ProviderStreamError
+from .provider_plugins.runtime import client_options
 
 MODEL_USER_AGENT = f"local-shell-mcp/{__version__}"
 
@@ -38,6 +39,7 @@ class ProviderConfig:
     virtual_failures: dict[tuple[str, str], tuple[float, Exception]] = field(default_factory=dict, repr=False, compare=False)
     session_id: str | None = None
     max_output_tokens: int | None = None
+    plugin: dict | None = field(default=None, repr=False, compare=False)
 
 
 def bind_model_session(config: ProviderConfig, conversation_id: str, namespace: str = "") -> ProviderConfig:
@@ -147,30 +149,39 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
         return ProviderConfig(kind, name, "", "", sampling=(value.get("model_sampling") or {}).get(name, {}),
                               virtual_channel=value["name"], max_output_tokens=min(output_limits, default=None))
     token, base = value.get("api_key", ""), value["base_url"]
+    plugin = value.get("provider_plugin")
     if not model and not value["models"]:
         raise ValueError("No available models in this channel")
     name = model or value["models"][0]
+    binding = None
+    wire_name = name
+    if plugin:
+        if name not in plugin["models"]:
+            raise ValueError("Model is not available in the provider plugin")
+        wire_name = plugin["models"][name]
+        binding = {"plugin": plugin["plugin"], "provider": plugin["provider"],
+                   "auth": plugin["auth"], "wire_model": wire_name}
     if kind in {"openai", "openai-responses"}:
-        if not token and not value.get("oauth_id") and urlsplit(base).hostname not in {"localhost", "127.0.0.1", "::1"}:
+        if not token and not binding and not value.get("oauth_id") and urlsplit(base).hostname not in {"localhost", "127.0.0.1", "::1"}:
             raise ValueError("An OpenAI-compatible model API key is required")
         url = _require_https_or_loopback(base.rstrip("/") + ("/responses" if kind == "openai-responses" else "/chat/completions"))
     elif kind == "anthropic":
-        if not token:
+        if not token and not binding:
             raise ValueError("ANTHROPIC_API_KEY is required")
         url = _require_https_or_loopback(base.rstrip("/") + "/messages")
     elif kind == "google":
-        if not token:
+        if not token and not binding:
             raise ValueError("GOOGLE_KEY or GOOGLE_API_KEY is required")
-        if any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for char in name):
+        if any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for char in wire_name):
             raise ValueError("Unsupported Gemini model identifier")
-        url = _require_https_or_loopback(base.rstrip("/") + f"/models/{quote(name)}:streamGenerateContent?alt=sse")
+        url = _require_https_or_loopback(base.rstrip("/") + f"/models/{quote(wire_name)}:streamGenerateContent?alt=sse")
     else:
         raise ValueError("Unsupported model provider")
     return ProviderConfig(kind, name, url, token,
                           sampling=(value.get('model_sampling') or {}).get(name, {}),
                           account_channel=value.get('name') if value.get('oauth_id') else None,
                           account_id=value.get('oauth_id'), auth_method=value.get('auth_method'),
-                          max_output_tokens=(value.get('model_output_limits') or {}).get(name))
+                          max_output_tokens=(value.get('model_output_limits') or {}).get(name), plugin=binding)
 
 
 async def _data_frames(response) -> AsyncIterator[str]:
@@ -455,7 +466,7 @@ async def stream_model(
     usage_snapshot = None
     finish_reason = None
     async with (
-        httpx.AsyncClient(timeout=timeout) as http,
+        httpx.AsyncClient(timeout=timeout, **client_options(config)) as http,
         _provider_stream(http, config.url, body=body, headers=headers) as response,
     ):
         async for frame in _data_frames(response):
@@ -603,7 +614,7 @@ async def stream_model_with_tools(
     pending: dict[int, dict[str, str]] = {}
     usage_snapshot = None
     async with (
-        httpx.AsyncClient(timeout=timeout) as client,
+        httpx.AsyncClient(timeout=timeout, **client_options(config)) as client,
         _provider_stream(client, config.url, body=body, headers=headers) as response,
     ):
         async for frame in _data_frames(response):

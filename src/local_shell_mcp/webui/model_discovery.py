@@ -232,6 +232,8 @@ async def discover_models(request):
         channel = body.get('existing_channel')
         if token is None and channel is not None:
             saved = profile(channel)
+            if saved.get("provider_plugin"):
+                raise ValueError("Plugin models are discovered through the plugin")
             if saved.get("oauth_id"):
                 if (saved["provider"], saved["base_url"]) != (kind, base):
                     raise ValueError("Account credentials are bound to the original API endpoint")

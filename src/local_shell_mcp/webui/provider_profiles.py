@@ -93,7 +93,7 @@ def configured(value: dict) -> bool:
         from .virtual_channels import physical_members
         return any(configured(stored) for model in value["models"]
                    for _, stored in physical_members(value, model))
-    return bool(value["models"] and (value.get("api_key") or (value.get("oauth_id") and not value.get("oauth_error")) or (
+    return bool(value["models"] and (value.get("provider_plugin") or value.get("api_key") or (value.get("oauth_id") and not value.get("oauth_error")) or (
         value["provider"] in {"openai", "openai-responses"} and urlsplit(value["base_url"]).hostname in {"127.0.0.1", "localhost", "::1"})))
 
 
@@ -111,6 +111,7 @@ def _redact(value: dict) -> dict:
             "model_sync_at": value.get("model_sync_at"),
             "model_sync_error": value.get("model_sync_error"),
             "configured": configured(value),
+            **({"provider_plugin": value["provider_plugin"]["plugin"]} if value.get("provider_plugin") else {}),
             **({k: value[k] for k in ("routes", "strategy", "session_affinity")} if value["provider"] == "virtual" else {}),
             **({"auth_method": value["auth_method"], "oauth_error": value.get("oauth_error")}
                if value.get("oauth_id") else {})}
@@ -394,6 +395,11 @@ async def provider_profiles(request):
             value["api_key"] is not None or value["base_url"] != saved["base_url"] or value["provider"] != saved["provider"]
         ):
             raise HTTPException(400, detail="Account channel authentication and endpoint cannot be changed")
+        if isinstance(saved, dict) and saved.get("provider_plugin") and (
+                value["api_key"] is not None or value["base_url"] != saved["base_url"]
+                or value["provider"] != saved["provider"] or value["auto_discover"]
+                or set(value["models"]) - set(saved["provider_plugin"]["models"])):
+            raise HTTPException(400, detail="Plugin channel authentication, endpoint and model source cannot be changed")
         if value["auto_discover"]:
             from .model_discovery import prepare_auto_save
 
@@ -433,6 +439,13 @@ async def provider_profiles(request):
                     raise HTTPException(400, detail="Account channel authentication and endpoint cannot be changed")
                 for field in ("auth_method", "oauth_id", "oauth_credentials", "oauth_error"):
                     value[field] = previous[field]
+            if previous.get("provider_plugin"):
+                if (value["api_key"] is not None or value["base_url"] != previous["base_url"]
+                        or value["provider"] != previous["provider"] or value["auto_discover"]
+                        or set(value["models"]) - set(previous["provider_plugin"]["models"])):
+                    raise HTTPException(400, detail="Plugin channel authentication, endpoint and model source cannot be changed")
+                value["provider_plugin"] = previous["provider_plugin"]
+                value["model_output_limits"] = previous.get("model_output_limits", {})
             if value["api_key"] is None:
                 value["api_key"] = previous.get("api_key", "")
             if value["model_sampling"] is None:

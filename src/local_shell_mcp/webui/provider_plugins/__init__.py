@@ -1,4 +1,4 @@
-"""Provider plugin metadata boundary (not yet enabled in the channel API)."""
+"""Provider plugin metadata and protocol boundary."""
 from __future__ import annotations
 
 from urllib.parse import urlsplit

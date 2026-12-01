@@ -22,12 +22,12 @@ function methods(hooks) {
   })).filter(method => ['api', 'oauth'].includes(method.type));
 }
 
-function modelCatalog(id) {
+function modelCatalog(id, catalog, baseURL) {
   const provider = config.provider[id] ?? {};
-  const models = Object.entries(provider.models ?? {}).map(([key, model]) => ({
+  const models = Object.entries(catalog ?? provider.models ?? {}).map(([key, model]) => ({
     id: key, apiId: text(model.api?.id, text(model.id, key)), name: text(model.name, key),
     npm: text(model.api?.npm, text(model.provider?.npm, text(provider.npm))),
-    api: text(model.api?.url, text(model.provider?.api, text(provider.api))),
+    api: text(baseURL, text(model.api?.url, text(model.provider?.api, text(provider.api)))),
     context: model.limit?.context,
     output: model.limit?.output,
     status: model.status,
@@ -49,7 +49,7 @@ async function init({ entry }) {
       providers.set(id, hooks);
     }
   }
-  return [...providers.keys()].map(modelCatalog);
+  return [...providers.keys()].map(id => modelCatalog(id));
 }
 
 function getPrompts({ provider, method }) {
@@ -68,7 +68,7 @@ async function visible(prompt, answers) {
   return typeof prompt.condition !== 'function' || Boolean(await prompt.condition(answers));
 }
 
-async function nextPrompt(params) {
+async function nextPrompt(params, collect = false) {
   const input = params.answers ?? {};
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail();
   const answers = Object.create(null);
@@ -94,19 +94,107 @@ async function nextPrompt(params) {
     }
     answers[prompt.key] = answer;
   }
-  return { complete: true };
+  return collect ? { complete: true, answers } : { complete: true };
 }
 
-const handlers = { init, providers: () => [...providers.keys()].map(modelCatalog), prompt: nextPrompt, validate: nextPrompt };
+function apiAuth(params) {
+  const auth = params.auth;
+  if (auth?.type !== 'api' || typeof auth.key !== 'string' || !auth.key || auth.key.length > 16384) fail();
+  if (!providers.has(params.provider)) fail();
+  return auth;
+}
+
+async function apiKey(params) {
+  const selected = providers.get(params.provider)?.auth?.methods?.[params.method];
+  if (selected?.type !== 'api') fail();
+  const completed = await nextPrompt(params, true);
+  if (!completed.complete) fail();
+  if (typeof params.key !== 'string' || !params.key || params.key.length > 16384) fail();
+  // Plugins may validate/exchange a key, but this path only accepts API-key auth.
+  const result = selected.authorize
+    ? await selected.authorize({...completed.answers, key: params.key})
+    : {type: 'success', key: params.key, metadata: completed.answers};
+  if (result?.type !== 'success' || typeof result.key !== 'string' || !result.key || result.provider) fail();
+  return {type: 'api', key: result.key, metadata: result.metadata ?? completed.answers};
+}
+
+async function loaded(params) {
+  const auth = apiAuth(params);
+  const hooks = providers.get(params.provider);
+  const provider = config.provider[params.provider] ?? {};
+  const options = await hooks.auth.loader?.(async () => auth, provider) ?? {};
+  return {auth, hooks, provider, options};
+}
+
+async function discover(params) {
+  const {auth, hooks, provider, options} = await loaded(params);
+  const models = await hooks.provider?.models?.(provider, {auth});
+  return modelCatalog(params.provider, models, options.baseURL);
+}
+
+async function usage(params) {
+  const auth = apiAuth(params);
+  const hook = providers.get(params.provider).auth.usage;
+  return hook ? await hook(async () => auth) : null;
+}
+
+function endpoint(value) {
+  const url = new URL(value);
+  if (url.username || url.password || url.hash || (url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) fail();
+  return url;
+}
+
+async function streamFetch(params, id) {
+  const {auth, options} = await loaded(params);
+  const url = endpoint(params.url);
+  // The catalog endpoint is authoritative. If the loader changes it, require
+  // explicit model refresh instead of forwarding a key to an unexpected URL.
+  if (options.baseURL) {
+    const base = endpoint(options.baseURL);
+    if (base.origin !== url.origin || !url.pathname.startsWith(base.pathname.replace(/\/$/, '') + '/')) fail();
+  }
+  if (params.httpMethod !== 'POST') fail();
+  const headers = new Headers(params.headers);
+  for (const name of ['host', 'content-length', 'connection', 'transfer-encoding', 'accept-encoding']) headers.delete(name);
+  const key = options.apiKey ?? auth.key;
+  for (const name of ['authorization', 'x-api-key', 'x-goog-api-key']) headers.delete(name);
+  const keyHeader = params.protocol === 'anthropic' ? 'x-api-key' :
+    params.protocol === 'google' ? 'x-goog-api-key' : 'authorization';
+  headers.set(keyHeader, keyHeader === 'authorization' ? 'Bearer ' + key : key);
+  for (const [name, value] of new Headers(options.headers)) headers.set(name, value);
+  const body = JSON.parse(params.body);
+  if (params.protocol !== 'google') body.model = params.wireModel;
+  const response = await (options.fetch ?? globalThis.fetch)(url.href, {
+    method: 'POST', headers, body: JSON.stringify(body), redirect: 'error',
+  });
+  if (!(response instanceof Response)) fail();
+  await frame({id, event: 'head', status: response.status, headers: [...response.headers]});
+  if (response.body) {
+    for await (const chunk of response.body) {
+      // Bound line size and honor pipe backpressure.
+      for (let start = 0; start < chunk.byteLength; start += 32768) {
+        await frame({id, event: 'chunk', data: Buffer.from(chunk.subarray(start, start + 32768)).toString('base64')});
+      }
+    }
+  }
+  return null;
+}
+
+function frame(value) {
+  return new Promise((resolve, reject) => send(JSON.stringify(value) + '\n', error => error ? reject(error) : resolve()));
+}
+
+const handlers = { init, providers: () => [...providers.keys()].map(id => modelCatalog(id)), prompt: nextPrompt, validate: nextPrompt, apiKey, discover, usage, fetch: streamFetch };
 for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   let id = null;
   try {
     const request = JSON.parse(line);
     id = request.id ?? null;
     if (!Object.hasOwn(handlers, request.method)) fail();
-    const result = await handlers[request.method](request.params ?? {});
-    send(JSON.stringify({ id, result }) + '\n');
+    const result = request.method === 'fetch' ? await streamFetch(request.params ?? {}, id) : await handlers[request.method](request.params ?? {});
+    await frame({ id, result });
   } catch {
-    send(JSON.stringify({ id, error: { message: 'Provider plugin metadata operation failed' } }) + '\n');
+    await frame({ id, error: { message: 'Provider plugin operation failed' } });
   }
 }

@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from .approval_runtime import truncate_approval_result
 from .mcp_projection import HARD_MAX_TOOL_RESULT_CHARS, project_artifact_messages
 from .provider_errors import ResponsesStreamError as ResponsesStreamError
+from .provider_plugins.runtime import client_options
 from .providers import (
     ModelFinish,
     ModelThought,
@@ -236,7 +237,7 @@ async def stream_responses(config: ProviderConfig, messages: list[dict], *, tool
     seen_text: dict[int, str] = {}
     terminal = None
     async with (
-        httpx.AsyncClient(timeout=timeout) as client,
+        httpx.AsyncClient(timeout=timeout, **client_options(config)) as client,
         _response_stream(client, config, body, headers) as response,
     ):
         await check_image_response(response)

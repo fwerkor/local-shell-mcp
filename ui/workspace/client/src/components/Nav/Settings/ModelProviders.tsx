@@ -5,6 +5,7 @@ import useLocalize from '~/hooks/useLocalize';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiBaseUrl, request, QueryKeys } from 'librechat-data-provider';
+import ProviderPluginDialog from './ProviderPluginDialog';
 import SamplingFields, { samplingDraft, parseSampling } from '~/components/Endpoints/SamplingFields';
 import type { Sampling, SamplingDraft } from '~/components/Endpoints/SamplingFields';
 
@@ -32,6 +33,7 @@ type Profile = {
   configured: boolean;
   auth_method?: string;
   oauth_error?: string | null;
+  provider_plugin?: string;
   source: Source;
   routes?: Record<string, Member[]>;
   strategy?: string;
@@ -89,6 +91,8 @@ export default function ModelProviders() {
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [addMenu, setAddMenu] = useState(false);
+  const [plugins, setPlugins] = useState<string[]>([]);
+  const [pluginDialog, setPluginDialog] = useState(false);
   const addMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (addMenu) {
@@ -110,6 +114,14 @@ export default function ModelProviders() {
   const [previewError, setPreviewError] = useState('');
   const [previewRevision, setPreviewRevision] = useState(0);
   const url = apiBaseUrl() + '/api/lsm/providers';
+  useEffect(() => {
+    if (!addMenu) return;
+    let live = true;
+    void request.get<{ plugins: string[] }>(url + '/plugins').then((data) => {
+      if (live) setPlugins(Array.isArray(data?.plugins) ? data.plugins : []);
+    }).catch(() => { if (live) setPlugins([]); });
+    return () => { live = false; };
+  }, [addMenu, url]);
   const channels = profiles.filter((profile) => profile.source !== 'default');
   const isVirtual = draft.provider === 'virtual';
   const draftModels = isVirtual ? draft.virtualModels.map((model) => model.model.trim()).filter(Boolean) : [...new Set(draft.models.split(/[\n,]/).map((model) => model.trim()).filter(Boolean))];
@@ -463,6 +475,8 @@ export default function ModelProviders() {
           aria-label={localize('com_lsm_channel_add')} aria-expanded={addMenu} aria-haspopup="menu" className={button}>{localize('com_lsm_channel_add')} ▾</button>
         {addMenu && <div ref={addMenuRef} role="menu" aria-label={localize('com_lsm_channel_add')} className="mt-1 w-max min-w-0 max-w-full rounded-lg border border-border-medium bg-surface-primary p-1 shadow-lg">
           <button role="menuitem" type="button" onClick={() => beginAdd()} className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize('com_lsm_channel_manual_config')}</button>
+          {plugins.length > 0 && <button role="menuitem" type="button" onClick={() => { setAddMenu(false); setPluginDialog(true); }}
+            className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">OpenCode · {localize('com_lsm_channel_provider')}</button>}
           {accountMethods.map((method) => <button role="menuitem" type="button" key={method.id}
             onClick={() => selectAccount(method)} className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize(method.label)}</button>)}
           <button role="menuitem" type="button" onClick={() => beginAdd(true)}
@@ -478,6 +492,7 @@ export default function ModelProviders() {
           <div className="min-w-0 flex-1">
             <p className="break-words font-medium text-text-primary">{channelLabel(profile)}</p>
             <p className="text-xs text-text-secondary">{protocolLabel(profile.provider)} · {localize('com_lsm_channel_model_count', { count: profile.models.length })}
+              {profile.provider_plugin && ' · OpenCode: ' + profile.provider_plugin}
               {profile.auth_method && ' · ' + localize('com_lsm_channel_oauth_account', { name: accountMethods.find((method) => method.id === profile.auth_method)?.defaultName ?? profile.auth_method })}
               {profile.source === 'environment'  ? localize('com_lsm_channel_environment') : ''}
               {profile.source === 'saved' ? localize('com_lsm_channel_legacy') : ''}
@@ -489,6 +504,10 @@ export default function ModelProviders() {
             </p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {profile.provider_plugin && <button type="button" className={button} disabled={busy || editor != null}
+              onClick={() => { setBusy(true); setError(''); void request.post(url + '/plugins', { action: 'refresh', name: profile.name })
+                .then(() => refresh()).catch((reason) => setError(errorMessage(reason))).finally(() => setBusy(false)); }}
+              aria-label={localize('com_lsm_channel_refresh_name', { name: channelLabel(profile) })}>{localize('com_ui_refresh')}</button>}
             {profile.auto_discover && <button type="button" className={button} disabled={busy || editor != null}
               onClick={() => void refreshSaved(profile)} aria-label={localize('com_lsm_channel_refresh_name', { name: channelLabel(profile) })}>{localize('com_ui_refresh')}</button>}
             {accountMethods.filter((method) => method.id === profile.auth_method).map((method) =>
@@ -513,6 +532,8 @@ export default function ModelProviders() {
         </li>)}
       </ul> : <p className="rounded-lg border border-dashed border-border-medium p-5 text-sm text-text-secondary">{localize('com_lsm_channel_empty')}</p>
     )}
+    {pluginDialog && <ProviderPluginDialog url={url + '/plugins'} plugins={plugins}
+      onClose={() => setPluginDialog(false)} onSaved={async () => { await refresh(); setPluginDialog(false); setSuccess(localize('com_lsm_channel_saved')); }} />}
     {authorization && (authorization.manual ?
       <div role="dialog" aria-modal="true" aria-label={localize('com_lsm_channel_oauth_connect')} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
         <section className="max-h-full w-full max-w-md space-y-4 overflow-y-auto rounded-xl border border-border-medium bg-surface-primary p-5 text-sm text-text-primary shadow-lg">
@@ -638,9 +659,9 @@ export default function ModelProviders() {
                   </select>
                 </label>
                 <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_base_url')}</span>
-                  <input aria-label={localize('com_lsm_channel_model_base_url')} className={input} value={draft.base} disabled={Boolean(original?.auth_method)} onChange={(event) => setDraft({ ...draft, base: event.target.value })} required />
+                  <input aria-label={localize('com_lsm_channel_model_base_url')} className={input} value={draft.base} disabled={Boolean(original?.auth_method || original?.provider_plugin)} onChange={(event) => setDraft({ ...draft, base: event.target.value })} required />
                 </label>
-                {original?.auth_method ? <div className="space-y-1 text-sm text-text-primary">
+                {original?.provider_plugin ? <p className="text-text-secondary">OpenCode: {original.provider_plugin}</p> : original?.auth_method ? <div className="space-y-1 text-sm text-text-primary">
                   <span>{localize('com_lsm_channel_oauth_authorization')}</span>
                   <p className="text-text-secondary">{original.oauth_error ? localize('com_lsm_channel_oauth_required') : localize('com_lsm_channel_oauth_auto_refresh')}</p>
                 </div> : <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_key')}</span>
@@ -650,7 +671,7 @@ export default function ModelProviders() {
                   <label className="flex items-center justify-between gap-3 text-sm font-medium text-text-primary">
                     <span>{localize('com_lsm_channel_discover_toggle')}</span>
                     <input type="checkbox" role="switch" aria-label={localize('com_lsm_channel_discover_toggle')}
-                      checked={draft.autoDiscover} onChange={(event) => toggleDiscovery(event.target.checked)} />
+                      checked={draft.autoDiscover} disabled={Boolean(original?.provider_plugin)} onChange={(event) => toggleDiscovery(event.target.checked)} />
                   </label>
                   {draft.autoDiscover ? <>
                     <div className="flex flex-wrap items-center justify-between gap-2">

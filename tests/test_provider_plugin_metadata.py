@@ -1,9 +1,9 @@
 """Exercise the real JavaScript metadata adapter against an offline fixture."""
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / 'src/local_shell_mcp/webui/provider_plugins/host.mjs'
@@ -72,3 +72,48 @@ class ModelChannelMetadataTest(unittest.TestCase):
                         {'api': 'http://example.org/v1'}, {'api': 'https://example.org/v1?key=secret'}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 model_channel_metadata({**base, **changes})
+
+
+@unittest.skipUnless(RUNTIME, 'requires Bun or Node')
+class PluginRuntimeTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        import os
+        import tempfile
+        from unittest.mock import patch
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        manifest = Path(directory) / 'plugins.json'
+        manifest.write_text(json.dumps({'acme': str(FIXTURE)}))
+        self.enterContext(patch.dict(os.environ, {
+            'LOCAL_SHELL_MCP_PROVIDER_PLUGIN_MANIFEST': str(manifest),
+            'LOCAL_SHELL_MCP_PROVIDER_PLUGIN_BUN': RUNTIME,
+        }))
+
+    async def test_auth_discovery_and_stream(self):
+        from local_shell_mcp.webui.provider_plugins.runtime import open_plugin
+        from local_shell_mcp.webui.providers import ModelUsage, ProviderConfig, stream_model
+        async with open_plugin('acme') as (host, _):
+            auth = await host.call('apiKey', {
+                'provider': 'acme', 'method': 0, 'answers': {'region': 'local'},
+                'key': 'fixture-secret',
+            })
+            self.assertEqual(auth, {'type': 'api', 'key': 'fixture-secret', 'metadata': {'region': 'local'}})
+            catalog = await host.call('discover', {'provider': 'acme', 'auth': auth})
+            self.assertEqual(catalog['models'][0]['apiId'], 'wire-coder')
+            self.assertEqual(await host.call('usage', {'provider': 'acme', 'auth': auth}),
+                             {'used': 3, 'total': 100})
+        config = ProviderConfig('openai', 'coder', 'https://api.acme.example/v1/chat/completions',
+                                'fixture-secret', plugin={
+                                    'plugin': 'acme', 'provider': 'acme', 'auth': auth,
+                                    'wire_model': 'wire-coder',
+                                })
+        events = [event async for event in stream_model(config, [{'role': 'user', 'content': 'test'}])]
+        self.assertEqual(''.join(event for event in events if isinstance(event, str)), 'hello world')
+        usage = next(event for event in events if isinstance(event, ModelUsage))
+        self.assertIsNotNone(usage)
+        self.assertNotIn("plugin=", repr(config))
+
+    async def test_unapproved_plugin_rejected(self):
+        from local_shell_mcp.webui.provider_plugins.runtime import PluginError, open_plugin
+        with self.assertRaises(PluginError):
+            async with open_plugin('not-approved'):
+                self.fail('unapproved entry executed')
