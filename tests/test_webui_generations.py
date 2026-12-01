@@ -283,10 +283,18 @@ async def test_live_compaction_http_is_owner_scoped_and_obeys_settings(database,
             'text': '',
             'compact': True,
         })
-        assert (await client.get(url, params=query, headers=alice)).json() == {'active': True}
+        manual_receipt = {'runId': manual.run_id, 'requestId': 'manual'}
+        assert (await client.get(url, params=query, headers=alice)).json() == {
+            'active': True, 'receipt': manual_receipt}
+        assert (await client.get(f"{url}/{manual.run_id}/manual", headers=alice)).json() == {'status': 'pending'}
         assert (await client.get(url, params=query, headers=bob)).json() == {'active': False}
         assert (await client.post(url, json=body, headers=alice)).status_code == 409
+        assert (await client.post(url, json={**body, 'parentMessageId': run.response_message_id},
+                                  headers=alice)).json() == manual_receipt
+        assert (await client.post(url, json={**body, 'parentMessageId': run.response_message_id},
+                                  headers=bob)).status_code == 404
         assert store.finish('alice', manual.run_id, status='error', text='')
+        assert (await client.get(f"{url}/{manual.run_id}/manual", headers=alice)).json() == {'status': 'failed'}
         assert (await client.get(url, params=query, headers=alice)).json() == {'active': False}
 
 

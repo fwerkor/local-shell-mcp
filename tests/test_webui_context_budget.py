@@ -929,3 +929,40 @@ async def test_summary_retries_same_history_using_provider_context_counts(ctx):
     assert limits.context_limit == 10000
     assert attempts[-1] <= 9500 - actual
     assert store.token_calibration('a', run.run_id, profile.provider, profile.model).cumulative_provider_reported == actual
+
+
+@pytest.mark.asyncio
+async def test_fragmented_summary_excludes_host_only_tool_results(ctx):
+    from local_shell_mcp.webui.compaction import (
+        DEFAULT_SUMMARIZATION_PROMPT,
+        DEFAULT_UPDATE_SUMMARIZATION_PROMPT,
+    )
+    from local_shell_mcp.webui.context_budget import SummaryRequestLimits
+    from local_shell_mcp.webui.providers import ModelFinish
+    db, store, _, profile = ctx
+    run, _ = store.begin('a', {'text': 'Summarize'})
+    history = [
+        {'role': 'assistant', 'content': '', 'tool_calls': [
+            {'id': 'call_1', 'type': 'function', 'function': {'name': 'read', 'arguments': '{}'}}]},
+        {'role': 'tool', 'tool_call_id': 'call_1', 'content': 'VISIBLE_RESULT',
+         'raw_result': {'content': 'HOST_ONLY_RESULT ' * 30000}, 'is_error': False},
+    ]
+    fragments = []
+
+    async def summarize(_profile, messages, **kwargs):
+        fragments.append(messages[0]['content'])
+        yield 'Checkpoint.'
+        yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop, profile=profile)
+    assert await runner._summarize_fragments(
+        profile, history, prior='', limits=SummaryRequestLimits(10000),
+        prompt=DEFAULT_SUMMARIZATION_PROMPT,
+        update_prompt=DEFAULT_UPDATE_SUMMARIZATION_PROMPT,
+    ) == 'Checkpoint.'
+    combined = ''.join(fragments)
+    assert 'VISIBLE_RESULT' in combined
+    assert 'HOST_ONLY_RESULT' not in combined
+    assert '"raw_result"' not in combined
+    assert len(fragments) <= 3

@@ -779,8 +779,11 @@ async def resume_oauth_callback(owner: str, run_id: str, action_id: str,
 
 
 async def start_generation(request: Request):
+    return await _admit_generation(request, await _body(request))
+
+
+async def _admit_generation(request: Request, payload: dict, *, compaction_receipt=False):
     owner = _owner(request)
-    payload = await _body(request)
     payload = dict(payload)
     if "projectId" not in payload and "chatProjectId" in payload:
         payload["projectId"] = payload["chatProjectId"]
@@ -847,6 +850,8 @@ async def start_generation(request: Request):
         profile = provider_config(kind, model)
         result, fresh = _generation_store().begin(owner, payload, agent, protocol_version=protocol)
     except GenerationConflict as exc:
+        if compaction_receipt:
+            return _active_compaction_receipt(owner, exc.existing)
         return JSONResponse(_generation_body(exc.existing, status="replaced",
                                                protocol_version=min(protocol, exc.existing.protocol_version)),
                             status_code=409, headers=_generator_headers(min(protocol, exc.existing.protocol_version)))
@@ -865,6 +870,8 @@ async def start_generation(request: Request):
                           artifacts_mode=artifact_mode(payload, agent),
                           granted_scopes=frozenset(scopes), grant_expires=grant_expires,
                           webui_cookie=getattr(request.state, "_lsm_webui_grant_cookie", None))
+    if compaction_receipt:
+        return JSONResponse({'runId': result.run_id, 'requestId': 'manual'}, status_code=202)
     return JSONResponse(_generation_body(result, status="stream" if fresh else "resumed",
                                          resumed=not fresh, protocol_version=protocol), status_code=202,
                         headers=_generator_headers(protocol))
@@ -1012,6 +1019,17 @@ async def active_generations(request: Request):
                          "generationProtocolVersion": protocol}, headers=_generator_headers(protocol))
 
 
+def _active_compaction_receipt(owner: str, generation: Generation):
+    store = _generation_store()
+    if store.manual_compaction(owner, generation.run_id):
+        return JSONResponse({'runId': generation.run_id, 'requestId': 'manual'}, status_code=202)
+    try:
+        receipt = store.request_live_compaction(owner, generation.conversation_id)
+    except ValueError as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
+    return JSONResponse(receipt, status_code=202)
+
+
 async def request_live_compaction(request: Request):
     from .storage import WorkspaceRepository
 
@@ -1024,6 +1042,26 @@ async def request_live_compaction(request: Request):
     config = (WorkspaceRepository(database).setting(owner, 'endpoints', {}) or {}).get('summarization')
     if isinstance(config, dict) and config.get('enabled') is False:
         raise HTTPException(403, detail='Compaction is disabled')
+    if 'parentMessageId' in body:
+        # The caller explicitly permits an independent summary when idle.
+        # Admission must use the persisted conversation/agent, not the
+        # browser's potentially stale submitting flag or model selection.
+        conversation = WorkspaceRepository(database).conversation(owner, conversation_id)
+        if conversation is None:
+            raise HTTPException(404, detail='Conversation not found')
+        current = GenerationStore(database).latest(owner, conversation_id)
+        if current is not None and current.status in {'running', 'requires_action'}:
+            return _active_compaction_receipt(owner, current)
+        anchor = body['parentMessageId']
+        if not isinstance(anchor, str) or not anchor:
+            raise HTTPException(400, detail='Compaction requires an existing message')
+        payload = {
+            'conversationId': conversation_id, 'parentMessageId': anchor,
+            'compact': True, 'text': '', 'endpoint': conversation.get('endpoint') or 'agents',
+            'model': conversation.get('model'), 'agent_id': conversation.get('agent_id'),
+            'clientRequestId': body.get('clientRequestId'),
+        }
+        return await _admit_generation(request, payload, compaction_receipt=True)
     try:
         receipt = GenerationStore(database).request_live_compaction(owner, conversation_id)
     except ValueError as exc:

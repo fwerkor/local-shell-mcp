@@ -1397,19 +1397,29 @@ class AgentRunner:
         )
         from .content_filters import inspect_content, model_message_fragments
         from .context_budget import message_token_count, summary_generation_budget
-        from .storage import WorkspaceRepository
-        from .tokenizer import count_tokens
 
         # Preserve the original records in order, including the semantic index.
         # An image is not a text fragment; never silently replace it with base64.
+        from .mcp_projection import project_artifact_messages
+        from .storage import WorkspaceRepository
+        from .tokenizer import count_tokens
+
         records = []
-        for message in messages:
+        for message in project_artifact_messages(messages, profile.provider):
             content = message.get('content')
             if isinstance(content, str) and content.startswith('<summary>\n') and message.get('role') == 'system':
                 continue
             if content is not None and not isinstance(content, str):
                 raise _SummaryResponseError('Fragmented compaction requires text-only history')
-            records.append(json.dumps(message, ensure_ascii=False, default=str))
+            # ToolMessage.raw_result, artifact payloads and checkpoint metadata
+            # are host-only; content already contains the model-visible result.
+            # Serializing them here duplicated large tool results and could
+            # expose data that the normal provider projection deliberately omits.
+            record = {key: message[key] for key in (
+                'role', 'content', 'name', 'tool_call_id', 'tool_calls',
+                'function_call', 'reasoning_content', 'thinking', 'reasoning',
+            ) if key in message}
+            records.append(json.dumps(record, ensure_ascii=False, separators=(',', ':'), default=str))
         if semantic_appendix:
             records.append(semantic_appendix.encode('utf-8', 'backslashreplace').decode('utf-8'))
         source = '\n'.join(records)

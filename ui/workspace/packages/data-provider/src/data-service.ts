@@ -1601,8 +1601,16 @@ export function getActiveCompaction(
   );
 }
 
-export function requestLiveCompaction(conversationId: string): Promise<LiveCompactionReceipt> {
-  return request.post(endpoints.liveCompaction(), { conversationId });
+export function requestLiveCompaction(
+  conversationId: string,
+  parentMessageId?: string | null,
+  clientRequestId?: string,
+): Promise<LiveCompactionReceipt> {
+  return request.post(endpoints.liveCompaction(), {
+    conversationId,
+    parentMessageId,
+    clientRequestId,
+  });
 }
 
 export function getLiveCompactionStatus(

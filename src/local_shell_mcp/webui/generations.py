@@ -1383,7 +1383,7 @@ class GenerationStore:
         for row in rows:
             state = json.loads(row['state'])
             if state.get('manualCompaction'):
-                return {'active': True}
+                return {'active': True, 'receipt': {'runId': row['id'], 'requestId': 'manual'}}
             request_id = state.get('liveCompactionRequest')
             if request_id:
                 return {'active': True, 'receipt': {'runId': row['id'], 'requestId': request_id}}
@@ -1397,6 +1397,10 @@ class GenerationStore:
         if row is None:
             raise KeyError('Generation not found')
         state = json.loads(row['state'])
+        if request_id == 'manual' and state.get('manualCompaction'):
+            if row['status'] in {'running', 'requires_action'}:
+                return 'pending'
+            return 'complete' if row['status'] == 'complete' else 'failed'
         result = (state.get('liveCompactionResults') or {}).get(request_id)
         if result:
             return result
