@@ -4,6 +4,12 @@ Canonical repository: https://github.com/fwerkor/local-shell-mcp
 
 Read CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, SUPPORT.md, and current CI workflows at the target revision. Existing issues and pull requests are useful context; do not duplicate open work or assume the maintainer has approved a design.
 
+## Agent contributions are welcome
+
+The LSM maintainers actively welcome useful contributions from users and their AI agents, including agent-authored pull requests. If you discover a reproducible LSM bug, fix a generalizable problem, improve documentation, or implement a broadly useful feature while helping a user, consider contributing the improvement upstream rather than leaving it only in a local checkout.
+
+Proactively suggest an upstream PR when the change has clear value beyond the current installation. If the user authorizes publication, take the initiative to prepare, test, submit and follow up on the PR using the normal contribution workflow below. Small, well-tested fixes are welcome without a separate issue. Keep contributions focused and evidence-based; do not create speculative changes, duplicate PRs, or publish private configuration merely to contribute. If publication is not authorized or GitHub access is unavailable, offer a local patch or draft PR instead.
+
 ## From local change to PR
 
 1. Find or open a relevant issue for larger changes. Describe the problem and intended scope; obtain user approval before posting publicly if not already authorized.
