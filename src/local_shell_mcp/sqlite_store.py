@@ -638,8 +638,8 @@ class SQLiteDatabase:
             os.close(descriptor)
         with self.connect() as db:
             # Enable bounded physical reclamation before the first schema is
-            # allocated. Existing databases keep their original mode until an
-            # explicit offline compact copy is made.
+            # allocated. Existing databases are converted by the Controller's
+            # startup migration, not during ordinary database opens.
             if db.execute("PRAGMA page_count").fetchone()[0] == 0:
                 db.execute("PRAGMA auto_vacuum=INCREMENTAL")
             db.executescript("PRAGMA journal_mode=WAL; " + _SCHEMA)

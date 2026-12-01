@@ -145,6 +145,11 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
             from .webui.subagent_task_host import active_child_generations, recover_subagent_tasks
 
             generation_store = _generation_store()
+            # Perform the one-time legacy database compaction before starting
+            # actors or exposing the Controller to incoming requests.
+            from .webui.checkpoints import migrate_legacy_checkpoint_database
+
+            await asyncio.to_thread(migrate_legacy_checkpoint_database, generation_store.database)
             from .webui.background_tools import recover_background_tools
 
             # Ordinary tool executions may have irreversible effects. An

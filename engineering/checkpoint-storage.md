@@ -17,13 +17,34 @@ the WAL is pinned by a reader.
 
 ## Upgrading an existing large database
 
-Back up the state directory to independent storage before upgrading. Deploy
-the corrected Controller and let its background maintenance reclaim obsolete
-checkpoint rows. On an existing database with auto-vacuum disabled this makes
-the pages reusable, but does not immediately return those pages to the
-filesystem.
+Back up the state directory to independent storage before upgrading. On its
+first HTTP Controller startup with the web workspace enabled, a legacy
+database (auto-vacuum mode NONE) is automatically migrated before requests
+and recovery actors are admitted:
 
-To physically reclaim legacy space:
+1. Retired checkpoints are pruned in bounded transactions, keeping active
+   recovery heads and pending writes. Cleanup pauses if the WAL is pinned or
+   available disk space falls below the maintenance reserve.
+2. The Controller estimates temporary space from the remaining live pages
+   (not the original high-water file size), plus a safety margin. SQLite
+   checkpoints the WAL and acquires an exclusive rollback-journal lock.
+3. SQLite integrity and foreign-key checks run before and after an in-place
+   VACUUM that enables incremental auto-vacuum. SQLite's native transaction
+   protects against interruption; the database inode is never replaced.
+4. WAL mode is restored. The durable auto-vacuum mode in the database header
+   prevents repeating the full migration on subsequent startups.
+
+The first startup can take longer on a severely bloated database. If the
+database is busy, space is insufficient, or validation fails, the Controller
+logs a warning and defers migration to the next startup rather than forcibly
+replacing the database or blocking startup indefinitely. Ordinary checkpoint
+retention and background cleanup remain enabled. Existing incremental or
+full auto-vacuum databases do not need this migration.
+
+### Optional manual compact-copy recovery
+
+If automatic compaction must be deferred or an administrator prefers a
+separately verified compact copy:
 
 1. Stop all Controllers and any other processes accessing the SQLite database.
    Keep the state directory, credentials, attachment files and all other state
@@ -53,6 +74,7 @@ To physically reclaim legacy space:
    the Controller and verify chat history, configuration, workers, and
    resumable generations before removing the old database.
 
-New databases and verified compact copies use incremental auto-vacuum.
-Normal maintenance reclaims bounded batches of unused pages. No automatic
-full vacuum or file replacement is performed during live service.
+New databases, automatically migrated databases and verified compact copies
+use incremental auto-vacuum. Normal maintenance reclaims bounded batches of
+unused pages. No automatic full VACUUM or file replacement is performed
+during live service.
