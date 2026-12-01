@@ -729,3 +729,50 @@ async def test_start_failure_stops_playwright(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="launch failed"):
         await manager.start()
     assert stopped["value"] is True
+
+
+def test_artifact_retention_rejects_oversized_screenshot_and_preserves_newest(tmp_path, monkeypatch):
+    monkeypatch.setattr(browser_sessions, "_MAX_BROWSER_ARTIFACT_BYTES", 10)
+    monkeypatch.setattr(browser_sessions, "_MAX_BROWSER_ARTIFACT_FILES", 3)
+    current = tmp_path / "current.png"
+    current.write_bytes(b"x" * 11)
+    with pytest.raises(ValueError, match="retention byte limit"):
+        BrowserSessionManager._prune_artifacts(tmp_path, current)
+    assert not current.exists()
+
+    current.write_bytes(b"1234")
+    oldest = tmp_path / "old.png"
+    latest = tmp_path / "new.png"
+    oldest.write_bytes(b"1234")
+    latest.write_bytes(b"1234")
+    import os
+
+    os.utime(oldest, (1, 1))
+    os.utime(latest, (2, 2))
+    BrowserSessionManager._prune_artifacts(tmp_path, current)
+    assert current.exists() and latest.exists()
+    assert not oldest.exists()
+
+
+@pytest.mark.asyncio
+async def test_context_creation_failure_closes_launched_browser(tmp_path, monkeypatch, playwright_import_for_mock):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    manager = BrowserSessionManager(tmp_path / ".state")
+    browser = SimpleNamespace(
+        new_context=AsyncMock(side_effect=RuntimeError("context creation failed")),
+        close=AsyncMock(),
+    )
+    playwright = SimpleNamespace(
+        chromium=SimpleNamespace(launch=AsyncMock(return_value=browser)),
+        stop=AsyncMock(),
+    )
+    starter = SimpleNamespace(start=AsyncMock(return_value=playwright))
+    monkeypatch.setattr("playwright.async_api.async_playwright", lambda: starter)
+    with pytest.raises(RuntimeError, match="context creation failed"):
+        await manager.start()
+    browser.close.assert_awaited_once()
+    playwright.stop.assert_awaited_once()
+    assert manager._starting_sessions == 0
+    assert not manager._sessions
