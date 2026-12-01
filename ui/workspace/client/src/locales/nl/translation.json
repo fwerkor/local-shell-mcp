@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Alleen bevestigd API-gebruik; eerdere of niet-gerapporteerde aanroepen kunnen ontbreken.",
   "com_ui_message_turn_delete": "Deze beurt verwijderen",
   "com_ui_message_turn_delete_confirm": "Dit gebruikersbericht en alle bijbehorende antwoorden verwijderen? Latere berichten blijven behouden. Dit kan niet ongedaan worden gemaakt.",
   "com_ui_message_turn_delete_error": "Kon deze beurt niet verwijderen",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Oeps! Er is iets onverwachts gebeurd",
   "com_ui_error_updating_preferences": "Fout bij bijwerken van voorkeuren",
   "com_ui_essentials": "Essentiële zaken",
-  "com_ui_estimated": "Geschat op basis van de berichtgeschiedenis",
   "com_ui_everyone_permission_level": "Machtigingsniveau van iedereen",
   "com_ui_examples": "Voorbeelden",
   "com_ui_exit_full_screen": "Sluit het volledige scherm af",

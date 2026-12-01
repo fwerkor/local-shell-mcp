@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "確認済みの API 使用量のみ。以前の呼び出しや未報告の呼び出しが含まれない場合があります。",
   "com_ui_message_turn_delete": "このターンを削除",
   "com_ui_message_turn_delete_confirm": "このユーザーメッセージとそれに対するすべての返信を削除しますか？以降のメッセージは保持されます。この操作は取り消せません。",
   "com_ui_message_turn_delete_error": "このターンを削除できませんでした",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "予期しない事態が発生しました",
   "com_ui_error_updating_preferences": "環境設定の更新エラー",
   "com_ui_essentials": "基本事項",
-  "com_ui_estimated": "メッセージ履歴から推定",
   "com_ui_everyone_permission_level": "全員の許可レベル",
   "com_ui_examples": "例",
   "com_ui_exit_full_screen": "全画面表示を終了する",

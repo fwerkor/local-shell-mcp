@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Només ús confirmat de l'API; poden faltar crides anteriors o no notificades.",
   "com_ui_message_turn_delete": "Suprimeix aquest torn",
   "com_ui_message_turn_delete_confirm": "Vols suprimir aquest missatge de l'usuari i totes les seves respostes? Es conservaran els missatges posteriors. Aquesta acció no es pot desfer.",
   "com_ui_message_turn_delete_error": "No s'ha pogut suprimir aquest torn",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Ep! Ha passat alguna cosa inesperada",
   "com_ui_error_updating_preferences": "Error en actualitzar les preferències",
   "com_ui_essentials": "Essencials",
-  "com_ui_estimated": "Estimat a partir de l'historial de missatges",
   "com_ui_everyone_permission_level": "Nivell de permís de tothom",
   "com_ui_examples": "Exemples",
   "com_ui_exit_full_screen": "Sortir de la pantalla completa",

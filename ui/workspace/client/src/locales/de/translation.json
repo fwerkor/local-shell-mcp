@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Nur bestätigte API-Nutzung; frühere oder nicht gemeldete Aufrufe können fehlen.",
   "com_ui_message_turn_delete": "Diesen Gesprächsschritt löschen",
   "com_ui_message_turn_delete_confirm": "Diese Nutzernachricht und alle zugehörigen Antworten löschen? Spätere Nachrichten bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
   "com_ui_message_turn_delete_error": "Gesprächsschritt konnte nicht gelöscht werden",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Hoppla! Ein unerwarteter Fehler ist aufgetreten",
   "com_ui_error_updating_preferences": "Fehler beim Aktualisieren der Einstellungen",
   "com_ui_essentials": "Grundlagen",
-  "com_ui_estimated": "Aus dem Nachrichtenverlauf geschätzt",
   "com_ui_everyone_permission_level": "Berechtigungsstufe für Alle",
   "com_ui_examples": "Beispiele",
   "com_ui_exit_full_screen": "Vollbild verlassen",

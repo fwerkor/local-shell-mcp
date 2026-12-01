@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Berre stadfesta API-bruk; tidlegare eller urapporterte kall kan mangle.",
   "com_ui_message_turn_delete": "Slett denne runden",
   "com_ui_message_turn_delete_confirm": "Vil du slette denne brukarmeldinga og alle svara på henne? Seinare meldingar blir tekne vare på. Dette kan ikkje gjerast om.",
   "com_ui_message_turn_delete_error": "Klarte ikkje å slette denne runden",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Oops! Noko uforventa skjedde",
   "com_ui_error_updating_preferences": "Feil ved oppdatering av preferansar.",
   "com_ui_essentials": "Essensielle",
-  "com_ui_estimated": "Estimert frå meldingsloggen",
   "com_ui_everyone_permission_level": "Alle sitt tillatingsnivå",
   "com_ui_examples": "Eksempel",
   "com_ui_exit_full_screen": "Avslutt fullskjerm",
