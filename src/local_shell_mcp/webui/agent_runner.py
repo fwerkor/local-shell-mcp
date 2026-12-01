@@ -1237,7 +1237,11 @@ class AgentRunner:
         return summary
 
     async def _request_summary(self, profile, summary_messages, limits, *, retry=True, retry_capacity=True):
-        from .compaction import rejected_summary_context_usage, rejected_summary_output_limit, summary_capacity_error
+        from .compaction import (
+            rejected_summary_context_usage,
+            rejected_summary_output_limit,
+            summary_capacity_error,
+        )
         from .context_budget import message_token_count
 
         # Partial text is never committed. Capacity adjustments are independent
