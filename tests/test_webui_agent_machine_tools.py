@@ -126,13 +126,16 @@ async def test_machine_acl_enforced_on_dispatch_and_revocation(machine_agent, mo
 async def test_inflight_native_tool_rechecks_agent_acl(machine_agent, monkeypatch):
     _, cid, agents, agent = machine_agent
     started = asyncio.Event()
-    finished = False
+    release = asyncio.Event()
+    cancelled = asyncio.Event()
 
     async def invoke(*args, **kwargs):
-        nonlocal finished
         started.set()
-        await asyncio.sleep(2)
-        finished = True
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
         return '{"ok": true}'
 
     monkeypatch.setattr(registry, "_invoke_registered", invoke)
@@ -140,11 +143,19 @@ async def test_inflight_native_tool_rechecks_agent_acl(machine_agent, monkeypatc
         "local", cid, ModelToolCall("long", "file_read", {"path": "test.txt"}),
         granted_scopes=SCOPES, agent_id=agent["id"],
     ))
-    await asyncio.wait_for(started.wait(), 1)
-    agents.update("local", agent["id"], {"machine_permissions": {"local": "none"}})
-    with pytest.raises(PermissionError, match="Agent has no read"):
-        await asyncio.wait_for(task, 2)
-    assert not finished
+    try:
+        # Keep the invocation in flight until actual ACL revocation cancels it.
+        # The deadlines only guard against a broken test hanging the suite.
+        await asyncio.wait_for(started.wait(), 30)
+        agents.update("local", agent["id"], {"machine_permissions": {"local": "none"}})
+        with pytest.raises(PermissionError, match="Agent has no read"):
+            await asyncio.wait_for(task, 30)
+        assert cancelled.is_set()
+    finally:
+        release.set()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 @pytest.mark.asyncio
