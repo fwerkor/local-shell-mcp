@@ -136,7 +136,7 @@ function ExpandedPanel({
   links: NavLink[];
   expanded?: boolean;
   onCollapse?: () => void;
-  onExpand?: () => void;
+  onExpand?: (fromToggle?: boolean) => void;
   onNavigate?: () => void;
   onLeaveInsights?: () => void;
 }) {
@@ -145,14 +145,14 @@ function ExpandedPanel({
   const { active, setActive } = useActivePanel();
   const effectiveActive = resolveActivePanel(active, links);
   const isInsightsRoute = location.pathname.startsWith('/insights');
-  const isControlRoute = location.pathname.startsWith('/control/');
+  const isControlRoute = location.pathname === '/control' || location.pathname.startsWith('/control/');
   useEffect(() => {
     if (isControlRoute && active !== 'lsm-control') setActive('lsm-control');
     else if (!isControlRoute && active === 'lsm-control') setActive(DEFAULT_PANEL);
   }, [isControlRoute, active, setActive]);
 
   const toggleLabel = expanded ? 'com_nav_close_sidebar' : 'com_nav_open_sidebar';
-  const toggleClick = expanded ? onCollapse : onExpand;
+  const toggleClick = expanded ? onCollapse : () => onExpand?.(true);
   const toggleSidebarHint = useShortcutHint('toggleSidebar', localize(toggleLabel));
   const toggleSidebarAriaKey = useShortcutAriaKey('toggleSidebar');
 

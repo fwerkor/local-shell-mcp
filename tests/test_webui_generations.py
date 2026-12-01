@@ -267,11 +267,27 @@ async def test_live_compaction_http_is_owner_scoped_and_obeys_settings(database,
         receipt = response.json()
         status_url = f"{url}/{receipt['runId']}/{receipt['requestId']}"
         assert (await client.get(status_url, headers=alice)).json() == {'status': 'pending'}
+        query = {'conversationId': run.conversation_id}
+        assert (await client.get(url, params=query, headers=alice)).json() == {
+            'active': True, 'receipt': receipt}
+        assert (await client.get(url, params=query, headers=bob)).json() == {'active': False}
         assert (await client.get(status_url, headers=bob)).status_code == 404
         store.settle_live_compaction('alice', run.run_id, receipt['requestId'], success=True)
         assert (await client.get(status_url, headers=alice)).json() == {'status': 'complete'}
+        assert (await client.get(url, params=query, headers=alice)).json() == {'active': False}
         assert store.finish('alice', run.run_id, status='complete', text='Done')
         assert (await client.post(url, json=body, headers=alice)).status_code == 409
+        manual, _ = store.begin('alice', {
+            'conversationId': run.conversation_id,
+            'parentMessageId': run.response_message_id,
+            'text': '',
+            'compact': True,
+        })
+        assert (await client.get(url, params=query, headers=alice)).json() == {'active': True}
+        assert (await client.get(url, params=query, headers=bob)).json() == {'active': False}
+        assert (await client.post(url, json=body, headers=alice)).status_code == 409
+        assert store.finish('alice', manual.run_id, status='error', text='')
+        assert (await client.get(url, params=query, headers=alice)).json() == {'active': False}
 
 
 @pytest.mark.asyncio
