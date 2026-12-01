@@ -334,3 +334,31 @@ async def test_invalid_ask_user_arguments_are_a_tool_result(runner_parts):
     messages = await obj.run(store.history("local", generation.conversation_id))
     assert messages[-1]["content"] == "Recovered."
     assert store.pending_action("local", generation.run_id) is None
+
+
+@pytest.mark.asyncio
+async def test_native_task_denial_returns_tool_result_and_generation_continues(runner_parts, monkeypatch):
+    from local_shell_mcp.webui import lsm_tool_registry
+
+    _, store, run = runner_parts
+    _repo().save_setting('local', 'agent.machine_policy.conversation.' + run.conversation_id,
+                         {'local': 'write'})
+    seen = []
+
+    async def model(profile, messages, **kwargs):
+        seen.append(messages)
+        if not any(m.get('role') == 'tool' for m in messages):
+            yield ModelToolCall('stale-task', 'job_stop', {'job_id': 'missing-job'})
+        else:
+            assert messages[-1]['tool_call_id'] == 'stale-task'
+            assert 'No operation was dispatched' in messages[-1]['content']
+            yield 'Task unavailable; continuing.'
+
+    async def unexpected_dispatch(*args, **kwargs):
+        pytest.fail('Unknown native task was dispatched')
+
+    monkeypatch.setattr(lsm_tool_registry, '_invoke_registered', unexpected_dispatch)
+    obj = runner(runner_parts, model, scopes={'shell:read', 'shell:write', 'shell:execute'})
+    messages = await obj.run(store.history('local', run.conversation_id))
+    assert messages[-1]['content'] == 'Task unavailable; continuing.'
+    assert len(seen) == 2
