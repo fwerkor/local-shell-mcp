@@ -923,3 +923,37 @@ async def test_plugin_install_oauth_migration_and_cleanup(setup_profiles, monkey
         for name in ("Legacy Account", "Device Account"):
             assert (await client.delete("/api/lsm/providers", headers=_ADMIN, params={"name": name})).status_code == 200
         assert (await call("remove", plugin=plugin))["plugins"] == []
+
+
+@pytest.mark.asyncio
+async def test_plugin_route_validation_and_duplicate_channel(setup_profiles, monkeypatch, tmp_path):
+    import shutil
+    from pathlib import Path
+
+    runtime = shutil.which('bun') or shutil.which('node')
+    if not runtime:
+        pytest.skip('requires Bun or Node')
+    fixture = Path(__file__).resolve().parent / 'fixtures/provider_plugins/acme.mjs'
+    manifest = tmp_path / 'plugins.json'
+    manifest.write_text(json.dumps({'acme': str(fixture)}))
+    monkeypatch.setenv('LOCAL_SHELL_MCP_PROVIDER_PLUGIN_MANIFEST', str(manifest))
+    monkeypatch.setenv('LOCAL_SHELL_MCP_PROVIDER_PLUGIN_BUN', runtime)
+    _, app = setup_profiles
+    path = '/api/lsm/providers/plugins'
+    params = {'plugin': 'acme', 'provider': 'acme', 'method': 0}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='https://lsm.invalid') as client:
+        for invalid in (
+            {'action': 'status'}, {'action': 'remove', 'plugin': 'not-installed'},
+            {'action': 'refresh'}, {'action': 'unknown', 'plugin': 'acme'},
+            {'action': 'prompt', **params, 'method': True},
+            {'action': 'prompt', **params, 'method': 999},
+            {'action': 'prompt', **params, 'provider': 'unknown'},
+            {'action': 'connect', **params},
+            {'action': 'authorize', **params, 'name': 'Fixture'},
+        ):
+            response = await client.post(path, headers=_ADMIN, json=invalid)
+            assert response.status_code == 400, response.text
+        body = {'action': 'connect', **params, 'name': 'Fixture', 'answers': {'region': 'local'}, 'api_key': 'fixture-key'}
+        assert (await client.post(path, headers=_ADMIN, json=body)).status_code == 200
+        assert (await client.post(path, headers=_ADMIN, json=body)).status_code == 409
+        assert (await client.post(path, headers=_ADMIN, json={**body, 'name': 'Missing', 'replace': True})).status_code == 409
