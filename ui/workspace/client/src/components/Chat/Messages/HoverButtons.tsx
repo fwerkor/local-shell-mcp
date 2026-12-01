@@ -115,6 +115,7 @@ const HoverButton = memo(
             size="icon"
             id={id}
             data-testid={dataTestId}
+            data-context-action
             aria-label={title}
             className={buttonStyle}
             onClick={onClick}

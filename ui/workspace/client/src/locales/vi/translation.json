@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "Chuyển đổi tập tin",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
-  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving.",
+  "com_lsm_context_open_link": "Mở liên kết trong thẻ mới",
+  "com_lsm_context_copy_image": "Sao chép địa chỉ hình ảnh",
+  "com_lsm_context_open_image": "Mở hình ảnh trong thẻ mới",
+  "com_lsm_context_copy_page": "Sao chép liên kết trang",
+  "com_lsm_context_copy_selection": "Sao chép văn bản đã chọn"
 }

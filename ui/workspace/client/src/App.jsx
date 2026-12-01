@@ -10,6 +10,7 @@ import { ScreenshotProvider, useApiErrorBoundary } from './hooks';
 import WakeLockManager from '~/components/System/WakeLockManager';
 import QueryDevtoolsGate from '~/components/QueryDevtoolsGate';
 import LanguageSync from '~/components/System/LanguageSync';
+import GlobalContextMenu from '~/components/System/GlobalContextMenu';
 import { getThemeFromEnv } from './utils/getThemeFromEnv';
 import { serverPreferences } from '~/store/serverPreferences';
 import { initializeFontSize } from '~/store/fontSize';
@@ -112,6 +113,7 @@ const App = () => {
                       `_TRANSITION_SUPPORT_UNSTABLE` hooks this app does not use.
                       Worth revisiting once that state has moved to Jotai. */}
                   <RouterProvider router={router} useTransitions={false} />
+                  <GlobalContextMenu />
                   <WakeLockManager />
                   <QueryDevtoolsGate />
                   <Toast />

@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "파일 전환",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
-  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving."
+  "com_lsm_workspace_conflict": "The file changed on the machine. Reopen it before saving.",
+  "com_lsm_context_open_link": "새 탭에서 링크 열기",
+  "com_lsm_context_copy_image": "이미지 주소 복사",
+  "com_lsm_context_open_image": "새 탭에서 이미지 열기",
+  "com_lsm_context_copy_page": "페이지 링크 복사",
+  "com_lsm_context_copy_selection": "선택한 텍스트 복사"
 }
