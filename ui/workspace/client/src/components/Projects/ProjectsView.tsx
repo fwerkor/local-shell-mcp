@@ -96,6 +96,10 @@ function ProjectCard({
 
   return (
     <article
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setIsMenuOpen(true);
+      }}
       className={cn(
         'group/project relative flex min-h-[9.5rem] flex-col rounded-2xl border border-border-light bg-surface-secondary',
         'transition-colors duration-150 ease-out hover:bg-surface-hover',

@@ -2733,7 +2733,7 @@
   "com_lsm_section_terminals_description": "持久 shell 會話",
   "com_lsm_section_desktop": "桌面",
   "com_lsm_section_desktop_description": "遠端圖形會話",
-  "com_lsm_section_sessions": "會議",
+  "com_lsm_section_sessions": "工作階段",
   "com_lsm_section_sessions_description": "邏輯會話和生命週期",
   "com_lsm_section_remotes": "遙控器",
   "com_lsm_section_remotes_description": "互聯員工",
@@ -2775,7 +2775,7 @@
   "com_lsm_delete": "刪除",
   "com_lsm_truncated": "被截斷的",
   "com_lsm_invitation": "邀請函",
-  "com_lsm_new_shell": "新外殼",
+  "com_lsm_new_shell": "新增終端機",
   "com_lsm_invite": "邀請",
   "com_lsm_new_session": "新會話",
   "com_lsm_dismiss": "關閉",
@@ -3118,5 +3118,10 @@
   "com_lsm_workspace_toggle_explorer": "切換檔案樹",
   "com_lsm_workspace_toggle_panel": "切換底部面板",
   "com_lsm_workspace_job_output": "任務輸出",
-  "com_lsm_workspace_conflict": "機器上的檔案已變更，請重新開啟再儲存。"
+  "com_lsm_workspace_conflict": "機器上的檔案已變更，請重新開啟再儲存。",
+  "com_lsm_context_open_link": "在新分頁開啟連結",
+  "com_lsm_context_copy_image": "複製圖片網址",
+  "com_lsm_context_open_image": "在新分頁開啟圖片",
+  "com_lsm_context_copy_page": "複製頁面連結",
+  "com_lsm_context_copy_selection": "複製選取文字"
 }

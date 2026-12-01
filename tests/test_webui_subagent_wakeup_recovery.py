@@ -172,7 +172,7 @@ async def test_queue_waits_for_other_active_generation_and_uses_later_branch(env
 
 
 @pytest.mark.asyncio
-async def test_active_wakeup_lease_is_renewed_and_does_not_dispatch_twice(environment):
+async def test_active_wakeup_lease_is_renewed_and_does_not_dispatch_twice(environment, monkeypatch):
     from local_shell_mcp.webui import generation_routes
     from local_shell_mcp.webui.subagent_wakeup import _OWNED_LEASES, _now
 
@@ -184,10 +184,13 @@ async def test_active_wakeup_lease_is_renewed_and_does_not_dispatch_twice(enviro
         token = conn.execute("SELECT lease_owner FROM subagent_wakeups WHERE task_id=?",
                              (task_id,)).fetchone()[0]
     _OWNED_LEASES[task_id] = (generation.run_id, token)
+    # Exercise a still-valid lease independently of scheduler and disk speed.
+    now = _now()
+    monkeypatch.setattr("local_shell_mcp.webui.subagent_wakeup._now", lambda: now)
     try:
         with db.connect() as conn:
             conn.execute("UPDATE subagent_wakeups SET lease_until=? WHERE task_id=?",
-                         (_now() + 100, task_id))
+                         (now + 100, task_id))
         assert await process_wakeups(db) == 0
         with db.connect() as conn:
             row = conn.execute("SELECT lease_until,status FROM subagent_wakeups WHERE task_id=?",
