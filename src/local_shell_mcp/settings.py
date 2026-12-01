@@ -426,7 +426,7 @@ class _SettingsFields:
     max_jobs: int = 1_000
     max_audit_tail_bytes: int = 1_000_000
     max_audit_log_bytes: int = 20_000_000
-    max_audit_archive_bytes: int = 512_000_000
+    max_audit_archive_bytes: int = 1_000_000_000
     max_tmp_files: int = 500
     max_tmp_bytes: int = 50_000_000
     max_transfer_archive_entries: int = 100_000

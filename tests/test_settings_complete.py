@@ -159,7 +159,7 @@ def test_pydantic_settings_validation_and_copy_paths(tmp_path):
     assert model.command_denylist == []
     assert model.path_denylist == []
     assert model.max_audit_log_bytes == 20_000_000
-    assert model.max_audit_archive_bytes == 512_000_000
+    assert model.max_audit_archive_bytes == 1_000_000_000
     assert settings.Settings(max_audit_archive_bytes=0).max_audit_archive_bytes == 0
     assert model.with_workspace_relative_defaults() is model
 
