@@ -57,6 +57,9 @@ def test_rolling_snapshots_bound_disk_growth_and_keep_pending_writes(tmp_path):
 def test_maintenance_removes_legacy_chains_but_preserves_paused_and_active(tmp_path, monkeypatch):
     db = SQLiteDatabase(tmp_path)
     now = time.time()
+    # Freeze the checkpoint clock before writing the legacy chain. On slow
+    # runners populating the database can otherwise outlive the simulated TTL.
+    monkeypatch.setattr("local_shell_mcp.webui.checkpoints.time.time", lambda: now)
     terminal = int((now - TERMINAL_GRACE_SECONDS - 1) * 1_000_000)
     _run(db, "done", "complete", terminal_at=terminal)
     _run(db, "failed", "error", terminal_at=terminal)
