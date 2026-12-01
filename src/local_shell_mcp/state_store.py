@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .settings import get_settings
+from .worker_compat import remove_prefix
 
 _REDIS_LOCK_TTL_S = 30.0
 _REDIS_LOCK_RENEW_INTERVAL_S = 10.0
@@ -169,10 +170,10 @@ class MemoryStateStore:
         namespace_prefix = f"{self._namespace}:"
         with _MEMORY_GUARD:
             keys = [
-                key.removeprefix(namespace_prefix)
+                remove_prefix(key, namespace_prefix)
                 for key in _MEMORY_VALUES
                 if key.startswith(namespace_prefix)
-                and key.removeprefix(namespace_prefix).startswith(prefix)
+                and remove_prefix(key, namespace_prefix).startswith(prefix)
             ]
         return sorted(keys)
 
@@ -234,7 +235,7 @@ class RedisStateStore:
         for raw in self._client.scan_iter(match=full_prefix + "*"):
             decoded = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
             if decoded.startswith(namespace_prefix):
-                keys.append(decoded.removeprefix(namespace_prefix))
+                keys.append(remove_prefix(decoded, namespace_prefix))
         return sorted(keys)
 
     @contextlib.contextmanager

@@ -49,6 +49,7 @@ _WORKER_PYTHON_FILES = {
     "tmux_helper.py",
     "transfer_ops.py",
     "version.py",
+    "worker_compat.py",
     "gui/__init__.py",
     "desktop_stream.py",
     "gui/base.py",
@@ -168,7 +169,7 @@ while [ "$#" -gt 0 ]; do
 done
 if [ -z "$INVITE" ]; then echo "--invite is required" >&2; exit 2; fi
 if [ -z "$WORKDIR" ]; then WORKDIR="$PWD"; fi
-if ! command -v python3 >/dev/null 2>&1; then echo "python3 is required" >&2; exit 2; fi
+if ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)'; then echo "Python 3.8 or newer is required" >&2; exit 2; fi
 if ! command -v curl >/dev/null 2>&1; then echo "curl is required" >&2; exit 2; fi
 if ! command -v tar >/dev/null 2>&1; then echo "tar is required" >&2; exit 2; fi
 TMPDIR="$(mktemp -d)"
@@ -277,7 +278,7 @@ foreach ($Candidate in $PythonCandidates) {
   if ($null -eq $PythonCommand) { continue }
   $ProbeArgs = @($Candidate.Prefix) + @(
     "-c",
-    "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)"
+    "import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)"
   )
   & $PythonCommand.Source @ProbeArgs
   if ($LASTEXITCODE -eq 0) {
@@ -286,7 +287,7 @@ foreach ($Candidate in $PythonCandidates) {
     break
   }
 }
-if ($null -eq $PythonExe) { throw "Python 3.11 or newer is required" }
+if ($null -eq $PythonExe) { throw "Python 3.8 or newer is required" }
 
 $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("local-shell-mcp-worker-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $TempDir | Out-Null

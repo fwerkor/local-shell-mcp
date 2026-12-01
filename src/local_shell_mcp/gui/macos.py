@@ -10,6 +10,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from ..worker_compat import shutdown_executor, to_thread
 from .base import (
     GUI_MAX_CAPTURE_DIMENSION,
     GUI_MAX_CAPTURE_PIXELS,
@@ -260,10 +261,10 @@ class MacOSGuiBackend:
                         asyncio.shield(future),
                         timeout=_AX_OPERATION_TIMEOUT_S,
                     )
-                except TimeoutError as exc:
+                except (asyncio.TimeoutError, TimeoutError) as exc:  # noqa: UP041
                     if self._executor is executor:
                         self._executor = self._new_executor()
-                    executor.shutdown(wait=False, cancel_futures=True)
+                    shutdown_executor(executor)
                     raise GuiUnavailableError(
                         "macOS Accessibility provider timed out; "
                         "the native AX worker was reset"
@@ -558,7 +559,7 @@ class MacOSGuiBackend:
         if screenshot_path is not None:
             _validate_capture_bounds(record.get("bounds", {}))
             window_number = str(window_id).split(":", 1)[1]
-            result = await asyncio.to_thread(
+            result = await to_thread(
                 subprocess.run,
                 ["/usr/sbin/screencapture", "-x", "-o", "-l", window_number, str(screenshot_path)],
                 capture_output=True,

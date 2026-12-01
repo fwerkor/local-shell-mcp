@@ -15,6 +15,7 @@ from typing import Any
 
 from PIL import Image
 
+from ..worker_compat import remove_prefix, strict_zip, to_thread
 from .base import (
     GUI_MAX_CAPTURE_DIMENSION,
     GUI_MAX_CAPTURE_PIXELS,
@@ -617,7 +618,7 @@ def _focus_kde_wayland_window_sync(
     expected_title = str(window.get("title") or "")
     public_id = str(window.get("id") or "")
     expected_internal_id = (
-        public_id.removeprefix("kwin:").lower()
+        remove_prefix(public_id, "kwin:").lower()
         if public_id.startswith("kwin:")
         else ""
     )
@@ -793,7 +794,7 @@ async def _kde_wayland_refresh_capture(
     env: dict[str, str],
     portal: PortalDesktop,
 ) -> None:
-    await asyncio.to_thread(_focus_kde_wayland_window_sync, target, env)
+    await to_thread(_focus_kde_wayland_window_sync, target, env)
     # Give KWin a compositor turn before forcing a ScreenCast buffer. The
     # embedded cursor nudge is immediately reversed, so the pointer finishes
     # exactly where it started while still generating a fresh video frame.
@@ -855,7 +856,7 @@ async def _capture_kde_pipewire_window(
                 monitor,
                 refresh_after_first_frame=refresh_after_first_frame,
             )
-        await asyncio.to_thread(
+        await to_thread(
             _crop_desktop_capture,
             path,
             bounds,
@@ -955,7 +956,7 @@ def _scaled_axis_offset(
 
     total = 0.0
     ordered = sorted(boundaries)
-    for left, right in zip(ordered, ordered[1:], strict=False):
+    for left, right in zip(ordered, ordered[1:]):  # noqa: B905 - intentionally unequal lengths
         midpoint = (left + right) / 2
         scale = 1.0
         for monitor in relevant:
@@ -1118,7 +1119,7 @@ async def _capture_wayland(
         try:
             await portal_screenshot(path, env)
             if path.is_file():
-                await asyncio.to_thread(
+                await to_thread(
                     _crop_desktop_capture,
                     path,
                     bounds,
@@ -1149,7 +1150,7 @@ async def _capture_wayland(
         geometry = (
             f"{int(bounds['x'])},{int(bounds['y'])} {int(bounds['width'])}x{int(bounds['height'])}"
         )
-        result = await asyncio.to_thread(
+        result = await to_thread(
             subprocess.run,
             [grim, "-g", geometry, str(path)],
             capture_output=True,
@@ -1159,7 +1160,7 @@ async def _capture_wayland(
             env=env,
         )
         if result.returncode == 0 and path.is_file():
-            await asyncio.to_thread(_validate_capture_image_header, path)
+            await to_thread(_validate_capture_image_header, path)
             return "grim-region"
 
     full_capture_commands: list[tuple[str, list[str]]] = []
@@ -1176,7 +1177,7 @@ async def _capture_wayland(
 
     for name, command in full_capture_commands:
         path.unlink(missing_ok=True)
-        result = await asyncio.to_thread(
+        result = await to_thread(
             subprocess.run,
             command,
             capture_output=True,
@@ -1187,7 +1188,7 @@ async def _capture_wayland(
             umask=0o077,
         )
         if result.returncode == 0 and path.is_file():
-            await asyncio.to_thread(_crop_desktop_capture, path, bounds, monitors)
+            await to_thread(_crop_desktop_capture, path, bounds, monitors)
             return name
 
     if kde:
@@ -1202,7 +1203,7 @@ async def _capture_wayland(
     await portal_screenshot(path, env)
     if not path.is_file():
         raise GuiUnavailableError("Wayland screenshot portal did not return an image")
-    await asyncio.to_thread(_crop_desktop_capture, path, bounds, monitors)
+    await to_thread(_crop_desktop_capture, path, bounds, monitors)
     return "xdg-desktop-portal"
 
 
@@ -1375,7 +1376,7 @@ def _x11_pixmap_to_image(
     if len(set(positions)) != 3:
         raise GuiUnavailableError("X11 target visual RGB masks overlap")
     raw_layout = ["X"] * bytes_per_pixel
-    for index, channel in zip(positions, "RGB", strict=True):
+    for index, channel in strict_zip(positions, "RGB"):
         raw_layout[index] = channel
     raw_mode = "".join(raw_layout)
     if raw_mode not in {"RGB", "BGR", "RGBX", "BGRX", "XRGB", "XBGR"}:
@@ -1487,7 +1488,7 @@ async def _capture_x11(
     record: dict[str, Any],
     env: dict[str, str],
 ) -> str:
-    await asyncio.to_thread(_capture_x11_window_sync, path, record, env)
+    await to_thread(_capture_x11_window_sync, path, record, env)
     return "x11-composite"
 
 
@@ -1511,7 +1512,7 @@ class LinuxGuiBackend:
         async with self._env_lock:
             now = time.monotonic()
             if self._env is None or now - self._env_refreshed_at >= self._ENV_REFRESH_S:
-                refreshed = await asyncio.to_thread(_desktop_environment)
+                refreshed = await to_thread(_desktop_environment)
                 if self._env is not None and refreshed != self._env:
                     portal = self._portal
                     self._portal = None
@@ -1556,7 +1557,7 @@ class LinuxGuiBackend:
             raise GuiUnavailableError(
                 "No graphical Linux session was found; DISPLAY/WAYLAND_DISPLAY are unavailable"
             )
-        data = await asyncio.to_thread(self._list_data, env)
+        data = await to_thread(self._list_data, env)
         return {
             "backend": self.name,
             "platform": "linux",
@@ -1591,14 +1592,14 @@ class LinuxGuiBackend:
     ) -> GuiSnapshot:
         env = await self._ensure_env()
         if _is_kde_wayland(env) and window_id.startswith("kwin:"):
-            record = await asyncio.to_thread(self._listed_window, window_id, env)
+            record = await to_thread(self._listed_window, window_id, env)
             if record is None:
                 raise GuiStaleStateError(
                     "KDE Wayland target window is no longer available; call gui_state again"
                 )
             data = {"window": record, "elements": [], "locators": {}}
         else:
-            data = await asyncio.to_thread(
+            data = await to_thread(
                 self._helper,
                 {
                     "command": "snapshot",
@@ -1610,13 +1611,13 @@ class LinuxGuiBackend:
                 env,
             )
             if _is_kde_wayland(env):
-                data = await asyncio.to_thread(
+                data = await to_thread(
                     _correct_kde_wayland_data_geometry,
                     data,
                     env,
                 )
         if _is_kde_wayland(env):
-            authoritative = await asyncio.to_thread(self._listed_window, window_id, env)
+            authoritative = await to_thread(self._listed_window, window_id, env)
             if authoritative is not None:
                 data = {**data, "window": authoritative}
         record = data["window"]
@@ -1648,7 +1649,7 @@ class LinuxGuiBackend:
         capture_backend = None
         session_type = _session_type(env)
         if screenshot_path is not None or capture_in_memory:
-            list_data = await asyncio.to_thread(self._list_data, env)
+            list_data = await to_thread(self._list_data, env)
             monitors = list_data.get("monitors", [])
             if session_type == "wayland":
                 refresh_after_first_frame = None
@@ -1666,10 +1667,10 @@ class LinuxGuiBackend:
                     await self._focus_window(record, env)
                 if _is_kde_wayland(env) and window_id.startswith("kwin:"):
                     refreshed = {
-                        "window": await asyncio.to_thread(self._listed_window, window_id, env)
+                        "window": await to_thread(self._listed_window, window_id, env)
                     }
                 else:
-                    refreshed = await asyncio.to_thread(
+                    refreshed = await to_thread(
                         self._helper,
                         {
                             "command": "snapshot",
@@ -1681,7 +1682,7 @@ class LinuxGuiBackend:
                         env,
                     )
                     if _is_kde_wayland(env):
-                        refreshed = await asyncio.to_thread(
+                        refreshed = await to_thread(
                             _correct_kde_wayland_data_geometry,
                             refreshed,
                             env,
@@ -1716,10 +1717,10 @@ class LinuxGuiBackend:
                     )
                 if _is_kde_wayland(env) and window_id.startswith("kwin:"):
                     post_capture = {
-                        "window": await asyncio.to_thread(self._listed_window, window_id, env)
+                        "window": await to_thread(self._listed_window, window_id, env)
                     }
                 else:
-                    post_capture = await asyncio.to_thread(
+                    post_capture = await to_thread(
                         self._helper,
                         {
                             "command": "snapshot",
@@ -1731,7 +1732,7 @@ class LinuxGuiBackend:
                         env,
                     )
                     if _is_kde_wayland(env):
-                        post_capture = await asyncio.to_thread(
+                        post_capture = await to_thread(
                             _correct_kde_wayland_data_geometry,
                             post_capture,
                             env,
@@ -1746,11 +1747,11 @@ class LinuxGuiBackend:
                     )
             elif session_type == "x11":
                 if capture_in_memory:
-                    screenshot_image = await asyncio.to_thread(_capture_x11_window_sync, None, record, env)
+                    screenshot_image = await to_thread(_capture_x11_window_sync, None, record, env)
                     capture_backend = "x11-composite"
                 else:
                     capture_backend = await _capture_x11(screenshot_path, record, env)
-                post_capture = await asyncio.to_thread(
+                post_capture = await to_thread(
                     self._helper,
                     {
                         "command": "snapshot",
@@ -1808,7 +1809,7 @@ class LinuxGuiBackend:
             focus_action["_observation_deadline"] = deadline
         if _is_kde_wayland(env) and str(window.get("id") or "").startswith("kwin:"):
             _assert_action_fresh(focus_action, stale_hint="call gui_state again")
-            await asyncio.to_thread(_focus_kde_wayland_window_sync, window, env)
+            await to_thread(_focus_kde_wayland_window_sync, window, env)
             verify_deadline = time.monotonic() + 1.5
             if deadline is not None:
                 try:
@@ -1820,7 +1821,7 @@ class LinuxGuiBackend:
                     )
             while True:
                 _assert_action_fresh(focus_action, stale_hint="call gui_state again")
-                listed = await asyncio.to_thread(
+                listed = await to_thread(
                     self._listed_window,
                     str(window.get("id") or ""),
                     env,
@@ -1841,7 +1842,7 @@ class LinuxGuiBackend:
             "action": focus_action,
         }
         try:
-            await asyncio.to_thread(self._helper, payload, env)
+            await to_thread(self._helper, payload, env)
         except GuiUnavailableError as exc:
             if "AT-SPI target cannot be focused" not in str(exc) or not _is_kde_wayland(env):
                 raise
@@ -1854,7 +1855,7 @@ class LinuxGuiBackend:
         # input to another top-level window, so always activate the selected
         # window through KWin before coordinate/raw input.
         _assert_action_fresh(focus_action, stale_hint="call gui_state again")
-        await asyncio.to_thread(_focus_kde_wayland_window_sync, window, env)
+        await to_thread(_focus_kde_wayland_window_sync, window, env)
         verify_deadline = time.monotonic() + 1.5
         if deadline is not None:
             try:
@@ -1868,7 +1869,7 @@ class LinuxGuiBackend:
         while True:
             _assert_action_fresh(focus_action, stale_hint="call gui_state again")
             try:
-                await asyncio.to_thread(self._helper, payload, env)
+                await to_thread(self._helper, payload, env)
                 return
             except GuiUnavailableError as exc:
                 last_error = exc
@@ -1903,7 +1904,7 @@ class LinuxGuiBackend:
             await self._focus_window(window, env, deadline=deadline)
             if locator is None:
                 return {"semantic": True, "method": "window"}
-            return await asyncio.to_thread(
+            return await to_thread(
                 self._helper,
                 {
                     "command": "semantic_action",
@@ -1924,7 +1925,7 @@ class LinuxGuiBackend:
         if kind == "set_value":
             if locator is None:
                 raise ValueError("set_value requires element_id")
-            return await asyncio.to_thread(
+            return await to_thread(
                 self._helper,
                 {
                     "command": "semantic_action",
@@ -1937,7 +1938,7 @@ class LinuxGuiBackend:
 
         if kind == "click" and locator is not None:
             try:
-                return await asyncio.to_thread(
+                return await to_thread(
                     self._helper,
                     {
                         "command": "semantic_action",
@@ -1958,7 +1959,7 @@ class LinuxGuiBackend:
             "scroll",
             "drag",
         }:
-            resolved = await asyncio.to_thread(
+            resolved = await to_thread(
                 self._helper,
                 {
                     "command": "resolve_locator",
@@ -1973,7 +1974,7 @@ class LinuxGuiBackend:
             locator = {**locator, "bounds": bounds}
 
         if kind in {"type", "key"} and locator is not None:
-            await asyncio.to_thread(
+            await to_thread(
                 self._helper,
                 {
                     "command": "semantic_action",
@@ -2047,7 +2048,7 @@ class LinuxGuiBackend:
         if kind == "type":
             text = str(action.get("text", ""))
             _assert_action_fresh(action)
-            result = await asyncio.to_thread(
+            result = await to_thread(
                 self._helper,
                 {
                     "command": "raw",
@@ -2063,7 +2064,7 @@ class LinuxGuiBackend:
 
         if kind == "key":
             _assert_action_fresh(action)
-            return await asyncio.to_thread(
+            return await to_thread(
                 self._helper,
                 {
                     "command": "raw",
@@ -2101,7 +2102,7 @@ class LinuxGuiBackend:
                 events = [{"x": x, "y": y, "event": f"b{button}c"} for _ in range(count)]
             if events:
                 _assert_action_fresh(action)
-                await asyncio.to_thread(
+                await to_thread(
                     self._helper,
                     {
                         "command": "raw",
@@ -2122,7 +2123,7 @@ class LinuxGuiBackend:
                 window, {"x": action.get("to_x"), "y": action.get("to_y")}, None
             )
             _assert_action_fresh(action)
-            await asyncio.to_thread(
+            await to_thread(
                 self._helper,
                 {
                     "command": "raw",
@@ -2170,7 +2171,7 @@ class LinuxGuiBackend:
         }:
             set_monitor_layout = getattr(portal, "set_monitor_layout", None)
             if callable(set_monitor_layout):
-                list_data = await asyncio.to_thread(self._list_data, env)
+                list_data = await to_thread(self._list_data, env)
                 set_monitor_layout(list_data.get("monitors", []))
         kind = action["type"]
         deadline = action.get("_observation_deadline")
@@ -2193,13 +2194,13 @@ class LinuxGuiBackend:
         if action.get("_focus_prepared"):
             await self._focus_window(window, env, deadline=deadline)
             if _is_kde_wayland(env) and str(window.get("id") or "").startswith("kwin:"):
-                refreshed_window = await asyncio.to_thread(
+                refreshed_window = await to_thread(
                     self._listed_window, str(window["id"]), env
                 )
                 raw_refreshed_window = refreshed_window
                 refreshed = {"window": refreshed_window}
             else:
-                refreshed = await asyncio.to_thread(
+                refreshed = await to_thread(
                     self._helper,
                     {
                         "command": "snapshot",
@@ -2212,7 +2213,7 @@ class LinuxGuiBackend:
                 )
                 raw_refreshed_window = refreshed.get("window")
                 if _is_kde_wayland(env):
-                    refreshed = await asyncio.to_thread(
+                    refreshed = await to_thread(
                         _correct_kde_wayland_data_geometry,
                         refreshed,
                         env,
@@ -2245,7 +2246,7 @@ class LinuxGuiBackend:
             "scroll",
             "drag",
         }:
-            resolved = await asyncio.to_thread(
+            resolved = await to_thread(
                 self._helper,
                 {
                     "command": "resolve_locator",
@@ -2269,7 +2270,7 @@ class LinuxGuiBackend:
             assert_observation_fresh()
 
         if kind in {"type", "key"} and locator is not None:
-            await asyncio.to_thread(
+            await to_thread(
                 self._helper,
                 {
                     "command": "semantic_action",

@@ -15,8 +15,9 @@ import subprocess
 import sys
 import threading
 import time
+import typing
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable  # noqa: F401 - referenced by the runtime alias
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -36,6 +37,7 @@ from .shell_ops import (
     start_shell,
 )
 from .state_store import get_state_store, state_lock
+from .worker_compat import remove_prefix, to_thread
 
 JOB_STORE_FILE_NAME = "jobs.json"
 JOB_STORE_BACKUP_FILE_NAME = "jobs.json.bak"
@@ -57,8 +59,8 @@ _COMPLETION_RECEIPT_GRACE_S = 2.0
 _JOB_STORE_THREAD_LOCK = threading.RLock()
 _ACTIVE_JOB_OPERATIONS: set[str] = set()
 _MANAGED_DEFERRED_SEQUENCE = itertools.count()
-ManagedJobHandler = Callable[
-    ["ManagedJobContext", dict[str, Any]], Awaitable[dict[str, Any] | None]
+ManagedJobHandler = typing.Callable[
+    ["ManagedJobContext", "dict[str, Any]"], "Awaitable[dict[str, Any] | None]"
 ]
 _MANAGED_JOB_HANDLERS: dict[str, ManagedJobHandler] = {}
 _MANAGED_JOB_TASKS: dict[str, asyncio.Task[None]] = {}
@@ -1165,7 +1167,7 @@ def _read_log_bytes(path: str | None) -> bytes:
         return b""
     max_bytes = max(1, get_settings().max_job_log_bytes)
     if path.startswith("state://"):
-        return (get_state_store().read_bytes(path.removeprefix("state://")) or b"")[-max_bytes:]
+        return (get_state_store().read_bytes(remove_prefix(path, "state://")) or b"")[-max_bytes:]
     target = Path(path)
     if not target.is_file():
         return b""
@@ -1202,14 +1204,14 @@ def _append_managed_log(path: str, message: str) -> None:
         payload = message if message.endswith("\n") else message + "\n"
         encoded = payload.encode("utf-8", errors="replace")
         max_bytes = max(1, int(get_settings().max_job_log_bytes))
-        key = path.removeprefix("state://")
+        key = remove_prefix(path, "state://")
         with state_lock(key):
             log = (get_state_store().read_bytes(key) or b"") + encoded
             truncated = len(log) > max_bytes
             if truncated:
                 log = log[-max_bytes:]
             get_state_store().write_bytes(key, log)
-        job_id = key.removeprefix("job-logs/").split("/", 1)[0]
+        job_id = remove_prefix(key, "job-logs/").split("/", 1)[0]
         _managed_store_update(
             "append_log",
             job_id,
@@ -1280,10 +1282,10 @@ class ManagedJobContext:
         self.log_path = log_path
 
     async def log(self, message: str) -> None:
-        await asyncio.to_thread(_append_managed_log, self.log_path, message)
+        await to_thread(_append_managed_log, self.log_path, message)
 
     async def update_progress(self, **progress: Any) -> None:
-        await asyncio.to_thread(_update_managed_progress, self.job_id, progress)
+        await to_thread(_update_managed_progress, self.job_id, progress)
 
 
 def _finish_managed_job(
@@ -1319,8 +1321,8 @@ async def _run_managed_job(
     try:
         result = await handler(context, dict(payload))
     except asyncio.CancelledError:
-        await asyncio.to_thread(_append_managed_log, log_path, "job cancelled")
-        await asyncio.to_thread(
+        await to_thread(_append_managed_log, log_path, "job cancelled")
+        await to_thread(
             _finish_managed_job,
             job_id,
             status="stopped",
@@ -1330,8 +1332,8 @@ async def _run_managed_job(
         raise
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
-        await asyncio.to_thread(_append_managed_log, log_path, error)
-        await asyncio.to_thread(
+        await to_thread(_append_managed_log, log_path, error)
+        await to_thread(
             _finish_managed_job,
             job_id,
             status="failed",
@@ -1339,7 +1341,7 @@ async def _run_managed_job(
             error=error,
         )
     else:
-        await asyncio.to_thread(
+        await to_thread(
             _finish_managed_job,
             job_id,
             status="succeeded",
@@ -1400,7 +1402,7 @@ async def start_managed_job(
     display_name = name or f"{normalized}-{job_id}"
     if get_settings().stateless_controller:
         log_path = f"state://job-logs/{job_id}/1.log"
-        get_state_store().write_bytes(log_path.removeprefix("state://"), b"")
+        get_state_store().write_bytes(remove_prefix(log_path, "state://"), b"")
     else:
         paths = _attempt_paths(job_id, 1)
         _private_write_text(paths["log"], "")
@@ -1863,7 +1865,7 @@ async def _stop_managed_job(job_id: str) -> dict[str, Any]:
         with contextlib.suppress(asyncio.CancelledError):
             await task
     else:
-        await asyncio.to_thread(
+        await to_thread(
             _finish_managed_job,
             job_id,
             status="stopped",
@@ -1917,7 +1919,7 @@ async def _retry_managed_job(
         attempts = int(job.get("attempts") or 1) + 1
         if get_settings().stateless_controller:
             log_path = f"state://job-logs/{job_id}/{attempts}.log"
-            get_state_store().write_bytes(log_path.removeprefix("state://"), b"")
+            get_state_store().write_bytes(remove_prefix(log_path, "state://"), b"")
         else:
             paths = _attempt_paths(job_id, attempts)
             _private_write_text(paths["log"], "")
@@ -1951,7 +1953,7 @@ async def _retry_managed_job(
         _launch_managed_job(job_id, kind, payload, log_path)
     except BaseException as exc:
         error = f"retry failed: {type(exc).__name__}: {exc}"
-        await asyncio.to_thread(
+        await to_thread(
             _finish_managed_job,
             job_id,
             status="failed",

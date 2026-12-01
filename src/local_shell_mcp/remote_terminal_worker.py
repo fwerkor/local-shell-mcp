@@ -15,6 +15,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 from .shell_environment import subprocess_env
 from .shell_ops import list_shells
 from .tmux_helper import resolve_tmux, tmux_socket_name
+from .worker_compat import to_thread
 
 _ACTIVE_ATTACHMENTS: set[asyncio.Task[None]] = set()
 
@@ -92,7 +93,7 @@ class _TmuxPtyAttachment:
                 except BlockingIOError:
                     select.select([], [self.fd], [], 0.1)
 
-        await asyncio.to_thread(write_all)
+        await to_thread(write_all)
 
     async def close(self) -> None:
         with contextlib.suppress(OSError):
@@ -112,10 +113,10 @@ class _TmuxPtyAttachment:
                         process.send_signal(sig)
 
             signal_process(signal.SIGTERM)
-            waiter = asyncio.create_task(asyncio.to_thread(process.wait))
+            waiter = asyncio.create_task(to_thread(process.wait))
             try:
                 await asyncio.wait_for(asyncio.shield(waiter), timeout=2)
-            except TimeoutError:
+            except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
                 signal_process(signal.SIGKILL)
                 await waiter
 

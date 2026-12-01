@@ -84,10 +84,11 @@ def _start_worker(base_url: str, invite: str, worker_root: Path) -> subprocess.P
         with tarfile.open(fileobj=BytesIO(worker_bundle_bytes()), mode="r:gz") as bundle:
             bundle.extractall(runtime, filter="data")
     env = _worker_environment(worker_root)
-    env["PYTHONPATH"] = str(runtime) + os.pathsep + env["PYTHONPATH"]
+    legacy_python = os.environ.get("LSM_TEST_WORKER_PYTHON")
+    env["PYTHONPATH"] = str(runtime) if legacy_python else str(runtime) + os.pathsep + env["PYTHONPATH"]
     return subprocess.Popen(  # noqa: S603
         [
-            sys.executable,
+            legacy_python or sys.executable,
             "-m",
             "local_shell_mcp.remote_worker",
             "connect",
@@ -250,7 +251,11 @@ def test_real_controller_worker_tools_transfers_and_reconnect(tmp_path, monkeypa
     finally:
         with suppress(Exception):
             if first.poll() is None:
-                _stop_process(first)
+                output, errors = _stop_process(first)
+                if sys.exc_info()[0] is not None:
+                    print("Worker stderr:", errors)
+            elif sys.exc_info()[0] is not None and first.stderr:
+                print("Worker stderr:", first.stderr.read())
         if second is not None:
             with suppress(Exception):
                 _stop_process(second)

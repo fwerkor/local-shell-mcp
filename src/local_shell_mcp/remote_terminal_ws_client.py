@@ -15,6 +15,33 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import getproxies, proxy_bypass
 
 
+async def _start_tls(
+    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, host: str
+) -> None:
+    context = ssl.create_default_context()
+    if hasattr(writer, "start_tls"):
+        await writer.start_tls(context, server_hostname=host)
+        return
+
+    # StreamWriter.start_tls was added in 3.11, but the event-loop API
+    # exists on 3.8. Keep both sides of the stream on the upgraded transport
+    # (including reader backpressure and protocol close handling).
+    await writer.drain()
+    transport = writer.transport
+    if transport.get_extra_info("sslcontext") is not None:
+        raise RuntimeError("TLS through an HTTPS proxy requires Python 3.11+")
+    protocol = transport.get_protocol()
+    upgraded = await asyncio.get_running_loop().start_tls(
+        transport, protocol, context, server_hostname=host
+    )
+    if upgraded is None:
+        raise ConnectionError("Terminal TLS transport closed during handshake")
+    writer._transport = upgraded
+    reader._transport = upgraded
+    protocol._transport = upgraded
+    protocol._over_ssl = True
+
+
 async def _dial_websocket(
     host: str, port: int, secure: bool
 ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
@@ -57,7 +84,7 @@ async def _dial_websocket(
             raise ConnectionError("remote terminal websocket proxy CONNECT rejected")
         if secure:
             await asyncio.wait_for(
-                writer.start_tls(ssl.create_default_context(), server_hostname=host), 10
+                _start_tls(reader, writer, host), 10
             )
         return reader, writer
     except BaseException:
