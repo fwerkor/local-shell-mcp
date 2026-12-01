@@ -11,6 +11,7 @@ All paths below are relative to the upstream repository root. Check the target r
 | Agent, conversations, generation | `webui/agent_runtime.py`, `agent_runner.py`, `agent_execution.py`, `conversation_routes.py`, `generation_routes.py`, `generations.py`, `generation_protocol.py`, `message_reducers.py` (within webui) |
 | Context, prompts, compression | `webui/context_budget.py`, `context_calibration.py`, `compaction.py`, `tokenizer.py`, `prompt_snapshots.py`, `provider_errors.py` |
 | Models and channels | `webui/providers.py`, `provider_profiles.py`, `provider_responses.py`, `provider_tool_protocols.py`, `provider_multimodal.py`, `model_discovery.py`, `model_metadata.py`, `model_oauth.py`, `virtual_channels.py`, `sampling.py` |
+| Provider plugins (in the plugin-enabled revision) | `webui/provider_plugins/` (host.mjs, runtime.py, packages.py, accounts.py, flows.py, routes.py); `engineering/provider-plugins.md`; frontend `ProviderPluginDialog.tsx` and `ModelProviders.tsx` under Settings |
 | Agent tools / external MCP | `webui/lsm_tool_registry.py`, `mcp_projection.py`, `nested_mcp.py`, `dynamic_mcp.py` (package root), `webui/tool_attachments.py` |
 | State, memory, Skills | `sqlite_store.py`, `state_store.py`, `webui/storage.py`, `webui/memory*.py`, `skill_ops.py`, `agent_bridge/skills.py`, `webui/skill_runtime.py`, `webui/skill_routes.py`, `webui/skill_tree_routes.py` |
 | Schedules, subagents, graph | `webui/durable_tasks.py`, `schedule_routes.py`, `event_triggers.py`, `subagents.py`, `subagent_task_host.py`, `graph_runtime.py`, `checkpoints.py` |
