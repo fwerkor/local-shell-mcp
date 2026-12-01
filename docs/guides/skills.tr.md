@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: df2b62b1f847968432f0ba0309173e5de379bc9b821789715295018f72d58cf6 -->
+<!-- i18n-source-sha256: df545317a94b306c9427e7fd4728da40a7bbf0f52359405ee0d05ee12f499ae5 -->
 # Agent Skills
 
 `local-shell-mcp`, sabit bir MCP tool surface üzerinden yeniden kullanılabilir Markdown tabanlı Agent Skills destekler. Bir Skill’i kurmak veya kaldırmak MCP araç listesini hiçbir zaman değiştirmez; bu nedenle client’ların yeniden bağlanması gerekmez.
@@ -11,6 +11,7 @@ LSM şu dizinleri öncelik sırasıyla tarar:
 1. <workspace_root>/.agents/skills/
 2. <state_dir>/agent_config/skills/
 3. ${XDG_CONFIG_HOME:-~/.config}/agents/skills/
+4. <installed local_shell_mcp package>/builtin_skills/
 ```
 
 Varsayılan workspace ve state directory ile ilk iki yol şunlardır:
@@ -23,6 +24,8 @@ Varsayılan workspace ve state directory ile ilk iki yol şunlardır:
 Her doğrudan alt dizin bir Skill’dir. Dizin adı Skill adıdır ve `SKILL.md` sağlamalıdır. Skill dizinleri, `SKILL.md`, related files ve related directories symlink olabilir.
 
 Aynı Skill adı birden fazla source’da bulunursa project source, LSM-managed source’a; o da global source’a göre önceliklidir. `skill_list`, kabul edilen her Skill’in `source` ve `source_path` değerlerini, ayrıca tam ve sıralı `skills_dirs` listesini raporlar.
+
+LSM ayrıca kaynak yapısı, hata ayıklama, geliştirme, eklentiler ve üst projeye katkı konularını açıklayan salt okunur `local-shell-mcp_dev-manual` Skill’ini içerir. Yerleşik kaynak en düşük önceliğe sahiptir, kurulum gerektirmez, LSM ile güncellenir ve ajan kapsamı ile etkinleştirme ayarlarına uyar.
 
 ## Sabit araçlar
 

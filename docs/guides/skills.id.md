@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: df2b62b1f847968432f0ba0309173e5de379bc9b821789715295018f72d58cf6 -->
+<!-- i18n-source-sha256: df545317a94b306c9427e7fd4728da40a7bbf0f52359405ee0d05ee12f499ae5 -->
 # Agent Skills
 
 `local-shell-mcp` mendukung Agent Skills berbasis Markdown yang dapat digunakan ulang melalui MCP tool surface yang tetap. Memasang atau menghapus Skill tidak pernah mengubah daftar tool MCP, sehingga client tidak perlu terhubung ulang.
@@ -11,6 +11,7 @@ LSM memindai direktori berikut sesuai urutan prioritas:
 1. <workspace_root>/.agents/skills/
 2. <state_dir>/agent_config/skills/
 3. ${XDG_CONFIG_HOME:-~/.config}/agents/skills/
+4. <installed local_shell_mcp package>/builtin_skills/
 ```
 
 Dengan workspace dan state directory default, dua path pertama adalah:
@@ -23,6 +24,8 @@ Dengan workspace dan state directory default, dua path pertama adalah:
 Setiap child directory langsung adalah satu Skill. Nama directory menjadi nama Skill dan harus menyediakan `SKILL.md`. Direktori Skill, `SKILL.md`, related file, dan related directory dapat berupa symlink.
 
 Jika nama Skill yang sama muncul di beberapa source, project source mengalahkan LSM-managed source, yang mengalahkan global source. `skill_list` melaporkan `source` dan `source_path` setiap Skill yang diterima, beserta daftar lengkap `skills_dirs` yang sudah diurutkan.
+
+LSM juga menyertakan Skill hanya-baca `local-shell-mcp_dev-manual` untuk struktur sumber, debugging, pengembangan, plugin, dan kontribusi upstream. Sumber bawaan berprioritas terendah, tidak perlu dipasang, diperbarui bersama LSM, dan mengikuti cakupan serta pengaktifan agen.
 
 ## Tool tetap
 

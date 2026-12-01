@@ -516,3 +516,24 @@ async def test_tag_order_is_atomic_and_owner_scoped(app):
         assert (await c.put('/api/tag-order', json={'tags': ['first', 'third', 'private']})).status_code == 409
         assert (await c.get('/api/tags')).json() == tags
         assert (await c.get('/api/tags', headers={'x-owner': 'bob'})).json()[0]['tag'] == 'private'
+
+
+@pytest.mark.asyncio
+async def test_bundled_dev_manual_is_on_demand_and_can_be_disabled(app):
+    server, repo = app
+    name = 'local-shell-mcp_dev-manual'
+    sid = 'deployment:' + name
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=server),
+                                 base_url='http://example.test') as c:
+        assert name in catalog(repo.database, 'alice', None)
+        assert '# Local-Shell-MCP developer manual' not in catalog(repo.database, 'alice', None)
+        detail = await c.get('/api/skills/' + sid)
+        assert detail.status_code == 200
+        assert detail.json()['fileCount'] == 5
+        reference = await c.get('/api/skills/' + sid + '/files/references%2Fsource-map.md')
+        assert reference.status_code == 200
+        assert 'webui/providers.py' in reference.json()['content']
+        assert (await c.post('/api/user/settings/skills/active',
+                             json={'skillStates': {sid: False}})).status_code == 200
+        assert name not in catalog(repo.database, 'alice', None)
+        assert name in catalog(repo.database, 'bob', None)

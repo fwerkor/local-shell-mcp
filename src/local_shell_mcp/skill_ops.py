@@ -17,6 +17,7 @@ from .settings import Settings, get_settings
 SKILLS_DIRECTORY = "skills"
 UNIVERSAL_SKILLS_DIRECTORY = ".agents/skills"
 GLOBAL_SKILLS_DIRECTORY = "agents/skills"
+BUILTIN_SKILLS_ROOT = Path(__file__).resolve().parent / "builtin_skills"
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,7 @@ def skill_sources(settings: Settings | None = None) -> tuple[SkillSource, ...]:
         SkillSource("project", active_settings.workspace_root, UNIVERSAL_SKILLS_DIRECTORY),
         SkillSource("managed", active_settings.agent_config_dir, SKILLS_DIRECTORY),
         SkillSource("global", config_home, GLOBAL_SKILLS_DIRECTORY),
+        SkillSource("builtin", BUILTIN_SKILLS_ROOT.parent, BUILTIN_SKILLS_ROOT.name),
     )
 
     unique: list[SkillSource] = []

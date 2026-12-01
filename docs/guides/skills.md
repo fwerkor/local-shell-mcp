@@ -10,6 +10,7 @@ LSM scans these directories in priority order:
 1. <workspace_root>/.agents/skills/
 2. <state_dir>/agent_config/skills/
 3. ${XDG_CONFIG_HOME:-~/.config}/agents/skills/
+4. <installed local_shell_mcp package>/builtin_skills/
 ```
 
 With the default workspace and state directory, the first two paths are:
@@ -22,6 +23,8 @@ With the default workspace and state directory, the first two paths are:
 Each immediate child directory is one Skill. Its directory name is the Skill name and it must provide `SKILL.md`. Skill directories, `SKILL.md`, related files, and related directories may be symlinks.
 
 When the same Skill name appears in multiple sources, the project source wins over the LSM-managed source, which wins over the global source. `skill_list` reports each accepted Skill's `source` and `source_path`, plus the complete ordered `skills_dirs` list.
+
+LSM also ships the read-only `local-shell-mcp_dev-manual` Skill, with source layout, debugging, development, plugins and upstream contribution guidance. The bundled source has the lowest priority, requires no installation, updates with LSM, and respects normal Agent scope and enablement.
 
 ## Fixed tools
 

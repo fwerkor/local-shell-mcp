@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: df2b62b1f847968432f0ba0309173e5de379bc9b821789715295018f72d58cf6 -->
+<!-- i18n-source-sha256: df545317a94b306c9427e7fd4728da40a7bbf0f52359405ee0d05ee12f499ae5 -->
 # Agent Skills
 
 يدعم `local-shell-mcp` ‏Agent Skills قابلة لإعادة الاستخدام ومبنية على Markdown عبر MCP tool surface ثابتة. لا يغيّر تثبيت Skill أو إزالتها قائمة أدوات MCP أبداً، لذلك لا تحتاج clients إلى إعادة الاتصال.
@@ -11,6 +11,7 @@
 1. <workspace_root>/.agents/skills/
 2. <state_dir>/agent_config/skills/
 3. ${XDG_CONFIG_HOME:-~/.config}/agents/skills/
+4. <installed local_shell_mcp package>/builtin_skills/
 ```
 
 مع workspace وstate directory الافتراضيين، أول مسارين هما:
@@ -23,6 +24,8 @@
 كل مجلد فرعي مباشر يمثل Skill واحدة. اسم المجلد هو اسم Skill ويجب أن يوفر `SKILL.md`. يمكن أن تكون مجلدات Skill و`SKILL.md` والملفات والمجلدات المرتبطة symlinks.
 
 عندما يظهر اسم Skill نفسه في عدة مصادر، تكون أولوية project source أعلى من LSM-managed source، وهذه أعلى من global source. يعرض `skill_list` قيمتي `source` و`source_path` لكل Skill مقبولة، إضافة إلى قائمة `skills_dirs` الكاملة والمرتبة.
+
+يتضمن LSM أيضًا المهارة للقراءة فقط `local-shell-mcp_dev-manual` لشرح بنية المصدر وتصحيح الأخطاء والتطوير والإضافات والمساهمة في المشروع الأصلي. للمصدر المدمج أدنى أولوية ولا يحتاج إلى تثبيت ويُحدَّث مع LSM ويحترم نطاق الوكيل وإعدادات التفعيل.
 
 ## الأدوات الثابتة
 
