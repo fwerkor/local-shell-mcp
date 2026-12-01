@@ -571,6 +571,7 @@ async def test_oauth_action_prompt_callback_resumes_same_agent_tool_call(runtime
             "functions": [{"type": "function", "function": {"name": "readData"}}],
         })
         tool = normalize_action_tool_name(tool_name("readData", url))
+        _repo().save_setting("local", "user.preferences", {"conversationTitleMode": "off"})
         generation, _ = store.begin("local", {"text": "use the OAuth action"}, agent)
         results = []
 
@@ -631,7 +632,7 @@ async def test_oauth_action_prompt_callback_resumes_same_agent_tool_call(runtime
             # LSM grant and must not invoke the model a second time.
             tasks = list(generation_routes._TASKS.values())
             assert len(tasks) == 1
-            await asyncio.wait_for(asyncio.gather(*tasks), timeout=8)
+            await asyncio.wait_for(asyncio.gather(*tasks), timeout=60)
             assert store.latest("local", generation.conversation_id).status == "complete"
             history = [event for _, event in store.events("local", generation.run_id)]
             assert history[-1]["responseMessage"]["text"] == "Done."

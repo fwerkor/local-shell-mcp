@@ -1373,6 +1373,22 @@ class GenerationStore:
                        (_json(state), _now(), row['id']))
             return {'runId': row['id'], 'requestId': request_id}
 
+    def active_compaction(self, owner: str, conversation_id: str) -> dict:
+        """Recover a pending manual request independently of browser streams."""
+        with self.database.connect() as db:
+            rows = db.execute(
+                "SELECT r.id,r.state FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+                "WHERE c.owner=? AND c.id=? AND r.status IN ('running','requires_action')",
+                (owner, conversation_id)).fetchall()
+        for row in rows:
+            state = json.loads(row['state'])
+            if state.get('manualCompaction'):
+                return {'active': True}
+            request_id = state.get('liveCompactionRequest')
+            if request_id:
+                return {'active': True, 'receipt': {'runId': row['id'], 'requestId': request_id}}
+        return {'active': False}
+
     def live_compaction_status(self, owner: str, run_id: str, request_id: str) -> str:
         with self.database.connect() as db:
             row = db.execute(

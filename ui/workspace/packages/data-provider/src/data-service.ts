@@ -1593,6 +1593,14 @@ export interface ActiveJobsResponse {
 
 export type LiveCompactionReceipt = { runId: string; requestId: string };
 
+export function getActiveCompaction(
+  conversationId: string,
+): Promise<{ active: boolean; receipt?: LiveCompactionReceipt }> {
+  return request.get(
+    `${endpoints.liveCompaction()}?conversationId=${encodeURIComponent(conversationId)}`,
+  );
+}
+
 export function requestLiveCompaction(conversationId: string): Promise<LiveCompactionReceipt> {
   return request.post(endpoints.liveCompaction(), { conversationId });
 }
