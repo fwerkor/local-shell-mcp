@@ -196,7 +196,7 @@ it('offers the Google account channel and shows the usage notice once', async ()
     mount();
     await screen.findByText(/No channels added yet/);
     fireEvent.click(screen.getByRole('button', { name: 'Add channel' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Continue with Google' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Continue with Antigravity' }));
     const dialog = screen.getByRole('dialog', { name: 'Connect account' });
     expect(within(dialog).getByText(/your Google account/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start authorization' }));

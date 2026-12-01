@@ -40,7 +40,7 @@ Treat the callback URL as a credential; never send it in a chat or post it publi
 
 ## Google Antigravity account authorization
 
-**Add channel → Continue with Google** creates an Antigravity channel backed by a Google account instead of an API key. Sign in on Google's own authorization page; LSM never asks for your password and never accepts a pasted access or refresh token. The Controller stores the authorization, refreshes the access token as it expires, and reuses the existing channel infrastructure: one channel per Google account, reauthorize to replace credentials, and delete the channel to remove them.
+**Add channel → Continue with Antigravity** creates an Antigravity channel backed by a Google account instead of an API key. Sign in on Google's own authorization page; LSM never asks for your password and never accepts a pasted access or refresh token. The Controller stores the authorization, refreshes the access token as it expires, and reuses the existing channel infrastructure: one channel per Google account, reauthorize to replace credentials, and delete the channel to remove them.
 
 The channel takes no API key. Model discovery is driven by the account's own catalog, so the model list reflects what that account may actually use and is not a fixed list. Models, quota, rate limits and eligibility are decided by the upstream service and can change without notice; LSM does not add subscription quota or work around a limit.
 

@@ -3045,7 +3045,7 @@
   "com_lsm_channel_context_model": "Contextvenster voor {{model}}",
   "com_lsm_channel_model_count": "Modellen: {{count}}",
   "com_lsm_channel_protocol_responses": "OpenAI Responses",
-  "com_lsm_channel_oauth_antigravity": "Continue with Google",
+  "com_lsm_channel_oauth_antigravity": "Continue with Antigravity",
   "com_lsm_channel_oauth_antigravity_notice": "Google Antigravity uses your Google account and the Antigravity service entitlements granted to it. Google's terms, model availability and quota can change at any time. Confirm that your use complies with the applicable terms and your account's authorization scope. Risks to your account and quota arising from this feature are yours to bear.",
   "com_lsm_channel_oauth_chatgpt": "Ga verder met ChatGPT",
   "com_lsm_channel_oauth_connected": "Account verbonden.",

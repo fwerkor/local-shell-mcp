@@ -3051,7 +3051,7 @@
   "com_lsm_channel_context_model": "{{model}} 的上下文窗口",
   "com_lsm_channel_model_count": "模型：{{count}}",
   "com_lsm_channel_protocol_responses": "OpenAI Responses",
-  "com_lsm_channel_oauth_antigravity": "使用 Google 账号继续",
+  "com_lsm_channel_oauth_antigravity": "使用 Antigravity 继续",
   "com_lsm_channel_oauth_antigravity_notice": "本渠道使用您的 Google 账户及相应服务权益。Google 的服务条款、模型可用性及订阅额度可能发生变化。请确认您的使用方式符合适用条款及账户授权范围。使用本功能产生的账户与额度相关风险由用户自行承担。",
   "com_lsm_channel_oauth_chatgpt": "使用 ChatGPT 账号继续",
   "com_lsm_channel_oauth_connected": "账号已连接。",
