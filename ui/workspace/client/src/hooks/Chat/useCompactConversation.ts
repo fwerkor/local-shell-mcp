@@ -125,7 +125,12 @@ export default function useCompactConversation() {
       },
       { compact: true },
     );
-    if (accepted !== false) {
+    if (accepted === false) {
+      showToast({
+        message: localize('com_ui_failed_subject', { 0: localize('com_ui_context_compact') }),
+        status: 'error',
+      });
+    } else {
       // The server may not have created the run yet. Poll while the ordinary
       // submission is active, rather than treating a local marker as durable.
       queryClient.setQueryData(['lsm-active-compaction', conversationId], { active: true });

@@ -109,3 +109,19 @@ it('recovers the live-compaction receipt after remount and settles from the serv
   resumed.unmount();
   client.clear();
 });
+
+it('reports a refused submission instead of silently dropping a manual request', async () => {
+  mockActive.mockResolvedValue({ active: false });
+  mockAsk.mockReturnValueOnce(false);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const hook = renderHook(() => useCompactConversation(), { wrapper: wrapperFor(client) });
+  await waitFor(() => expect(hook.result.current.canCompact).toBe(true));
+  act(() => hook.result.current.compact());
+  expect(mockToast).toHaveBeenCalledWith({
+    message: 'com_ui_failed_subject',
+    status: 'error',
+  });
+  expect(hook.result.current.isCompacting).toBe(false);
+  hook.unmount();
+  client.clear();
+});
