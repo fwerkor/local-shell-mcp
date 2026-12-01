@@ -28,7 +28,7 @@ def compact(source: Path, destination: Path) -> None:
                 raise RuntimeError("Compact copy failed SQLite quick_check")
             if db.execute("PRAGMA auto_vacuum").fetchone()[0] != 2:
                 raise RuntimeError("Compact copy did not enable incremental vacuum")
-        with destination.open("rb") as output:
+        with destination.open("r+b") as output:
             os.fsync(output.fileno())
     except BaseException:
         destination.unlink(missing_ok=True)

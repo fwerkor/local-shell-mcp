@@ -114,7 +114,8 @@ def test_incremental_reclaim_and_offline_copy(tmp_path):
     destination = tmp_path / "compacted.sqlite3"
     script = Path(__file__).resolve().parents[1] / "scripts" / "compact-state-db.py"
     command = [sys.executable, str(script), str(db.path), str(destination), "--offline"]
-    result = subprocess.run(command, capture_output=True, check=True, text=True)
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
     assert "Verified compact copy" in result.stdout
     with sqlite3.connect(destination) as conn:
         assert conn.execute("SELECT * FROM test_payload").fetchall() == [(2, b"keep")]
