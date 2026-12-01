@@ -117,3 +117,49 @@ def test_pending_delivery_keeps_tool_evidence_until_settled(tmp_path):
         conn.execute("UPDATE agent_event_deliveries SET status='succeeded' WHERE id=?", (delivery["id"],))
     assert compact_generation_events(db, now=_future()) == 1
     assert store.events("alice", job.run_id) == [before[-1]]
+
+
+def test_terminal_hydration_drops_deleted_messages_and_preserves_full_payload(tmp_path):
+    from local_shell_mcp.webui.generation_event_retention import hydrate_terminal_event
+
+    db = SQLiteDatabase(tmp_path)
+    event = {"requestMessage": {"messageId": "deleted"},
+             "responseMessage": {"messageId": "existing", "content": []}}
+    with db.connect() as conn:
+        assert hydrate_terminal_event(conn, "thread", event) == {
+            "responseMessage": {"messageId": "existing", "content": []}}
+        assert hydrate_terminal_event(conn, "thread", {}) == {}
+
+
+async def test_retention_service_drains_backlog_and_recovers_from_error(monkeypatch, caplog):
+    import asyncio
+
+    import pytest
+
+    from local_shell_mcp.webui import generation_event_retention as retention
+
+    batches = iter((retention.BATCH_SIZE, RuntimeError("temporary database error"), 0))
+    calls = []
+
+    def compact(database):
+        calls.append(database)
+        result = next(batches)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    delays = []
+
+    async def sleep(delay):
+        delays.append(delay)
+        if len(delays) == 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(retention, "compact_generation_events", compact)
+    monkeypatch.setattr(retention.asyncio, "sleep", sleep)
+    database = object()
+    with pytest.raises(asyncio.CancelledError):
+        await retention.serve_generation_event_retention(database)
+    assert calls == [database] * 3
+    assert delays == [0.1, retention.MAINTENANCE_SECONDS, retention.MAINTENANCE_SECONDS]
+    assert "Generation event retention failed" in caplog.text
