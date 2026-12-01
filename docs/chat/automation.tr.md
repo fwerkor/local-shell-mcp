@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Hedefler, planlanan sohbetler ve uzun süreli işler
 
@@ -31,6 +31,8 @@ Dışarıdan gelen MCP istemcisinin hedef mekanizması ayrıdır. Logical Sessio
 Planlanan sohbet yönetimini açın. Açıklamalı bir adla bir plan oluşturun; ayrıca kaydedilmiş bir ajan, uyarılar, zaman dilimi ve sıklık da belirleyin. Sohbetin hedefini seçin; isteğe bağlı olarak yeni bir sohbet için bir proje de seçebilirsiniz. Planı kaydedip etkinleştirin. Konfigürasyonu doğrulamak için manuel çalıştırma kontrolünü kullanın.
 
 Desteklenen zamanlamalar arasında saatlik, günlük, haftalık, beş alanlı kronometreler ve sürekli yürütme işlemleri bulunmaktadır. Sürekli yürütme işlemi, belirlenen gecikten sonra devam eder; sıfır gecikme durumunda ise sağlayıcı ve makine yükü artar. Normal tekrarlayan zamanlamalar için en az beş dakikalık bir aralık gereklidir. `Asia/Shanghai` veya `UTC` gibi belirli bir IANA zaman dilimini kullanın; kaydettikten sonra bir sonraki çalışmayı kontrol edin.
+
+Sürekli görevler varsayılan olarak art arda beş başarısızlıktan sonra devre dışı bırakılır. Sınırı değiştirin veya kaldırmak için 0 yapın. Başarı, kesinti veya görevi yeniden etkinleştirme sayacı sıfırlar. Toplam başarısızlık istatistikleri korunur.
 
 Hafta içi 09:00 için cron örneği:
 

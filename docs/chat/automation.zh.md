@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 # Goal、定时会话与长任务
 
 ## 选择合适的机制

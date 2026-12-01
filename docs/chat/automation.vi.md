@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Các mục tiêu cần đạt được, các cuộc trò chuyện được lên lịch trước, và những công việc cần hoàn thành trong thời gian dài.
 
@@ -31,6 +31,8 @@ Cơ chế đặt mục tiêu của khách hàng bên ngoài là một hệ thố
 Mở chức năng quản lý các cuộc trò chuyện được lên lịch. Tạo một lịch trình với tên gọi rõ ràng, chọn nhân viên phụ trách việc quản lý cuộc trò chuyện này, chỉ định khu vực giờ làm việc và tần suất thực hiện các cuộc trò chuyện. Chọn đối tượng mà cuộc trò chuyện sẽ được gửi đến; nếu cần, có thể chọn một dự án cụ thể để bắt đầu cuộc trò chuyện. Sau đó, lưu lại lịch trình và kích hoạt nó. Sử dụng chức năng kiểm soát việc thực hiện các cuộc trò chuyện để kiểm tra lại cấu hình trước khi bắt đầu thực hiện chúng.
 
 Các chế độ thực hiện được hỗ trợ bao gồm: hàng giờ, hàng ngày, trong các ngày làm việc, hàng tuần, và chế độ thực hiện liên tục. Chế độ thực hiện liên tục bắt đầu sau khoảng thời gian được thiết lập; khi không có khoảng thời gian dừng nào, hệ thống sẽ tiếp tục thực hiện công việc mà không ngừng nghỉ. Các lịch trình lặp lại thông thường yêu cầu khoảng cách ít nhất là 5 phút giữa các lần thực hiện. Hãy sử dụng khu vực múi giờ được chỉ định rõ ràng, chẳng hạn như `Asia/Shanghai` hoặc `UTC`. Hãy kiểm tra lại lịch trình tiếp theo sau khi lưu cài đặt.
+
+Theo mặc định, lịch chạy liên tục bị vô hiệu hóa sau năm lần thất bại liên tiếp. Có thể đổi giới hạn hoặc đặt 0 để bỏ giới hạn. Khi chạy thành công, bị gián đoạn hoặc được bật lại, bộ đếm sẽ về 0. Thống kê thất bại tích lũy vẫn được giữ.
 
 Ví dụ cron chạy lúc 09:00 vào các ngày trong tuần:
 

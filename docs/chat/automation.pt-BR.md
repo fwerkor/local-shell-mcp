@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Objetivos, conversas agendadas e trabalhos de longo prazo
 
@@ -31,6 +31,8 @@ O mecanismo de objetivos do cliente externo do MCP é separado. Para saber mais 
 Abra a gestão do bate-papo agendado. Crie um cronograma com um nome descritivo, um agente salvável, um prompt, fuso horário e frequência de conversas. Selecione o alvo da conversa; opcionalmente, escolha um projeto para iniciar uma nova conversa. Salve e ative o cronograma. Use o controle de execução manual para validar a configuração antes de utilizá-lo.
 
 As cadências suportadas incluem horários diários, dias da semana, semanas, cron de cinco campos e execução contínua. A execução contínua começa após o intervalo configurado; um intervalo zero pode causar um carregamento constante do provedor e da máquina. Os horários recorrentes normais exigem um intervalo mínimo de cinco minutos. Use um fuso horário especifico da IANA, como `Asia/Shanghai` ou `UTC`; verifique o próximo cronograma após salvar as configurações.
+
+Por padrão, tarefas contínuas são desativadas após cinco falhas consecutivas. Altere o limite ou defina 0 para desativá-lo. Uma execução bem-sucedida ou interrompida e a reativação da tarefa reiniciam a contagem. As estatísticas acumuladas são preservadas.
 
 Exemplo de cron para 09:00 nos dias úteis:
 

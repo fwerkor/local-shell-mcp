@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Cele, planowane rozmowy oraz długotrwałe prace
 
@@ -31,6 +31,8 @@ Mechanizm celowy zewnętrznego klienta MCP jest oddzielony od pozostałych eleme
 Otwórz obsługę planowanych rozmów. Utwórz harmonogram z opisanym nazwą, zapisanym agentem, poleceniami, czasem i częstotliwością realizacji rozmów. Wybierz cel rozmowy; w razie potrzeby wybierz projekt, który będzie objęty nową rozmową. Zapisz i aktywuj ten harmonogram. Użyj opcjonalnie funkcji kontroli pracy ręcznej, aby sprawdzić konfigurację przed jej realizacją.
 
 Wspierane tempo wykonywania obowiązków obejmuje godzinne, dzienne, tygodniowe, miesięczne, cron z pięcioma punktami oraz ciągłe wykonywanie zadań. Ciągłe wykonywanie zaczyna się po upływie ustawionego opóźnienia; brak opóźnienia może spowodować ciągłe obciążenie serwera i maszyny. Zwykłe, regularne harmonogramy wymagają minimalnego okresu czasu wykonywania zadań – pięciu minut. Należy używać specjalnego regionu czasowego według standardów IANA. `Asia/Shanghai` lub `UTC`Należy sprawdzić wyświetlany tekst po zachowaniu pliku.
+
+Domyślnie zadania ciągłe są wyłączane po pięciu kolejnych niepowodzeniach. Zmień limit lub ustaw 0, aby go wyłączyć. Udane lub przerwane wykonanie oraz ponowne włączenie zadania zerują licznik. Łączne statystyki niepowodzeń pozostają zachowane.
 
 Przykład cron na 09:00 w dni robocze:
 
