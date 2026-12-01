@@ -1253,6 +1253,10 @@ class AgentRunner:
         while True:
             self._check_grant()
             limit = limits.budget(summary_messages)
+            logging.getLogger(__name__).info(
+                'Context summary budget: raw_input=%d calibration_ratio=%.5f window=%s output=%s',
+                sum(map(message_token_count, summary_messages)), limits.calibration_ratio,
+                limits.context_limit, limit)
             if limit == 0:
                 raise _SummaryResponseError('Insufficient context for summary generation')
             try:
@@ -1273,6 +1277,9 @@ class AgentRunner:
                     # the previous output allowance was too large.
                     error.summary_context_measured = True
                     lower_budget = limits.budget(summary_messages)
+                    logging.getLogger(__name__).warning(
+                        'Provider rejected summary context: reported_window=%d inferred_input_lower_bound=%d '
+                        'requested_output=%s next_output=%s', window, actual, limit, lower_budget)
                     if (limit is not None and lower_budget is not None
                             and 0 < lower_budget < limit and adjustments < 20):
                         failures.append(error)
@@ -1397,6 +1404,7 @@ class AgentRunner:
         )
         from .content_filters import inspect_content, model_message_fragments
         from .context_budget import message_token_count, summary_generation_budget
+        from .context_calibration import clamp_calibration_ratio
 
         # Preserve the original records in order, including the semantic index.
         # An image is not a text fragment; never silently replace it with base64.
@@ -1436,7 +1444,12 @@ class AgentRunner:
             # Balance remaining input and output space. If a previous checkpoint
             # grows, the next fragment shrinks to accommodate it automatically.
             remaining = summary_generation_budget(fixed, limits.context_limit, calibration_ratio=limits.calibration_ratio)
-            room = min(source_budget, (remaining or 0) // 2)
+            # remaining is measured in calibrated provider tokens, whereas
+            # count_tokens(source) is measured in local tokenizer tokens.
+            # Convert units before choosing a fragment; otherwise calibration
+            # ratios above two can exhaust the entire request window.
+            ratio = max(1.0, clamp_calibration_ratio(limits.calibration_ratio))
+            room = min(source_budget, int((remaining or 0) / (2 * ratio)))
             if room < 128 or rounds >= 64:
                 raise _SummaryResponseError('Insufficient bounded summary capacity')
             lo, hi = offset, min(len(source), offset + room * 8)

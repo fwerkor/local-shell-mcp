@@ -966,3 +966,35 @@ async def test_fragmented_summary_excludes_host_only_tool_results(ctx):
     assert 'HOST_ONLY_RESULT' not in combined
     assert '"raw_result"' not in combined
     assert len(fragments) <= 3
+
+
+@pytest.mark.asyncio
+async def test_summary_fragment_room_respects_confirmed_tokenizer_ratio(ctx):
+    from local_shell_mcp.webui.compaction import (
+        DEFAULT_SUMMARIZATION_PROMPT,
+        DEFAULT_UPDATE_SUMMARIZATION_PROMPT,
+    )
+    from local_shell_mcp.webui.context_budget import SummaryRequestLimits
+    from local_shell_mcp.webui.providers import ModelFinish
+    db, store, _, profile = ctx
+    run, _ = store.begin('a', {'text': 'Summarize'})
+    history = [{'role': 'user', 'content': 'record ' * 20000 + ' FINAL_MARKER'}]
+    requests = []
+
+    async def summarize(_profile, messages, **kwargs):
+        raw = sum(map(message_token_count, messages))
+        limit = kwargs['max_tokens']
+        assert limit > 0
+        assert raw * 3 + limit <= 9500
+        requests.append(messages[0]['content'])
+        yield 'Checkpoint.'
+        yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop, profile=profile)
+    assert await runner._summarize_fragments(
+        profile, history, prior='', limits=SummaryRequestLimits(10000, calibration_ratio=3.0),
+        prompt=DEFAULT_SUMMARIZATION_PROMPT,
+        update_prompt=DEFAULT_UPDATE_SUMMARIZATION_PROMPT,
+    ) == 'Checkpoint.'
+    assert 'FINAL_MARKER' in ''.join(requests)
