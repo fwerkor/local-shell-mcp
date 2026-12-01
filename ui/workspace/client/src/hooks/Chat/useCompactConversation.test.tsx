@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RecoilRoot } from 'recoil';
 import useCompactConversation from './useCompactConversation';
 
 const mockAsk = jest.fn(() => true);
@@ -11,6 +12,19 @@ const mockToast = jest.fn();
 let mockConversationId = 'first';
 let mockSubmitting = false;
 
+jest.mock('~/store', () => {
+  const { atomFamily } = jest.requireActual('recoil');
+  return {
+    __esModule: true,
+    default: {
+      submissionByIndex: atomFamily({ key: 'compactTestSubmission', default: null }),
+      isSubmittingFamily: atomFamily({ key: 'compactTestSubmitting', default: false }),
+      showStopButtonByIndex: atomFamily({ key: 'compactTestStop', default: false }),
+      submissionStartFamily: atomFamily({ key: 'compactTestStart', default: null }),
+      activeGenerationCreatedAtByConvoId: atomFamily({ key: 'compactTestEpoch', default: null }),
+    },
+  };
+});
 jest.mock('~/Providers', () => ({
   useChatContext: () => ({
     ask: mockAsk,
@@ -48,7 +62,11 @@ jest.mock(
 
 function wrapperFor(client: QueryClient) {
   return function Wrapper({ children }: PropsWithChildren) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    return (
+      <RecoilRoot>
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      </RecoilRoot>
+    );
   };
 }
 

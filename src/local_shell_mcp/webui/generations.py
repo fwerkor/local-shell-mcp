@@ -1122,8 +1122,9 @@ class GenerationStore:
             "userMessage": {
                 "messageId": generation.user_message_id,
                 "conversationId": generation.conversation_id,
-                "text": user["text"] if user else "",
-                **({"parentMessageId": user["parent_id"]} if user and user["parent_id"] else {}),
+                "text": "" if state.get("manualCompaction") else (user["text"] if user else ""),
+                **({"parentMessageId": user["parent_id"]}
+                   if not state.get("manualCompaction") and user and user["parent_id"] else {}),
             },
             "responseMessageId": generation.response_message_id,
             "conversationId": generation.conversation_id,
@@ -1408,6 +1409,30 @@ class GenerationStore:
                 row['status'] in {'running', 'requires_action'}):
             return 'pending'
         return 'failed'
+
+    def compaction_result(self, owner: str, run_id: str, request_id: str) -> dict:
+        """Return the persisted terminal manual message, independently of SSE delivery."""
+        status = self.live_compaction_status(owner, run_id, request_id)
+        result = {'status': status}
+        if request_id != 'manual' or status == 'pending':
+            return result
+        with self.database.connect() as db:
+            row = db.execute(
+                "SELECT r.* FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+                "WHERE r.id=? AND c.owner=?", (run_id, owner)).fetchone()
+            if row is None or not json.loads(row['state']).get('manualCompaction'):
+                return result
+            generation = self._run(row)
+            result['responseMessageId'] = generation.response_message_id
+            result['generationCreatedAt'] = generation.generation_created_at
+            message = db.execute(
+                "SELECT * FROM messages WHERE id=? AND conversation_id=?",
+                (generation.response_message_id, generation.conversation_id)).fetchone()
+            if message is not None:
+                from .storage import WorkspaceRepository
+
+                result['responseMessage'] = WorkspaceRepository._message(message)
+            return result
 
     def live_compaction_request(self, owner: str, run_id: str) -> str | None:
         with self.database.connect() as db:

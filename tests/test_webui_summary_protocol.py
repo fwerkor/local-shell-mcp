@@ -8,7 +8,7 @@ import httpx
 import pytest
 import uvicorn
 from starlette.applications import Starlette
-from starlette.responses import StreamingResponse
+from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
 from local_shell_mcp.main import _with_oauth_routes
@@ -24,8 +24,9 @@ def _port():
         return connection.getsockname()[1]
 
 
+@pytest.mark.parametrize('fail_first', [False, True])
 @pytest.mark.asyncio
-async def test_compaction_with_actual_openai_sse_and_browser_continue(tmp_path, monkeypatch):
+async def test_compaction_with_actual_openai_sse_and_browser_continue(tmp_path, monkeypatch, fail_first):
     """No summary is fabricated: model response crosses a real loopback HTTP port."""
     playwright = pytest.importorskip('playwright.async_api')
     model_port = _port()
@@ -49,6 +50,10 @@ async def test_compaction_with_actual_openai_sse_and_browser_continue(tmp_path, 
         assert request.headers.get('authorization') == 'Bearer test-private-key'
         assert body['model'] == 'mock-test-model'
         is_summary = 'checkpoint' in body['messages'][-1]['content'].lower()
+        if is_summary and fail_first and len(received) == 1:
+            await release_summary.wait()
+            return JSONResponse({'error': {'type': 'RegionError',
+                'message': 'This model is not available in your country'}}, status_code=403)
         answer = ('## Checkpoint\n## Goal\nKeep context from earlier exchanges.'
                   if is_summary else 'The model continued after the summary.')
         # Emit independently framed SSE chunks to exercise the actual provider adapter.
@@ -132,20 +137,46 @@ async def test_compaction_with_actual_openai_sse_and_browser_continue(tmp_path, 
                 if run and run.status not in {'running', 'requires_action'}:
                     break
                 await asyncio.sleep(.05)
-            assert run and run.status == 'complete'
+            assert run and run.status == ('error' if fail_first else 'complete')
             assert receipt['runId'] == run.run_id
-            assert (await http.get(f'/api/agents/chat/compact/{run.run_id}/manual')).json() == {'status': 'complete'}
+            terminal = (await http.get(f'/api/agents/chat/compact/{run.run_id}/manual')).json()
+            assert terminal['status'] == ('failed' if fail_first else 'complete')
+            assert terminal['responseMessage']['messageId'] == run.response_message_id
+            if fail_first:
+                # Error must render and the original composer must become usable
+                # without reloading the page or trusting a stale SSE snapshot.
+                await page.get_by_text('The model provider request failed (HTTPStatusError).', exact=False).first.wait_for(timeout=15000)
+                await playwright.expect(page.get_by_test_id('token-usage')).to_have_attribute(
+                    'aria-busy', 'false', timeout=15000)
+                await playwright.expect(page.get_by_test_id('text-input')).to_be_editable(timeout=15000)
+                await page.get_by_test_id('token-usage').press('Enter')
+                retry_button = page.get_by_role('button', name='Compact context', exact=True)
+                await playwright.expect(retry_button).to_be_enabled(timeout=15000)
+                async with page.expect_response(
+                    lambda response: response.url.endswith('/api/agents/chat/compact')
+                    and response.request.method == 'POST',
+                ) as retry_info:
+                    await retry_button.click()
+                retry_response = await retry_info.value
+                assert retry_response.status == 202, await retry_response.text()
+                receipt = await retry_response.json()
+                for _ in range(200):
+                    run = store.latest('local', cid)
+                    if run and run.run_id == receipt['runId'] and run.status not in {'running', 'requires_action'}:
+                        break
+                    await asyncio.sleep(.05)
+                assert run and run.status == 'complete'
             history = store.history('local', cid)
             assert len(history) == 1, history
             assert history[0]['role'] == 'system'
             assert 'Keep context from earlier exchanges' in history[0]['content']
-            assert len(received) == 1
+            assert len(received) == (2 if fail_first else 1)
             assert 'Historical user prompt 0.' in str(received[0]['messages'])
             assert 'checkpoint' in received[0]['messages'][-1]['content'].lower()
             with database.connect() as connection:
                 count_after = connection.execute('SELECT count(*) FROM messages WHERE conversation_id=?',
                                                  (cid,)).fetchone()[0]
-            assert count_after == count_before + 1
+            assert count_after == count_before + (2 if fail_first else 1)
             await playwright.expect(page.get_by_test_id('token-usage')).to_have_attribute(
                 'aria-busy', 'false', timeout=15000)
             await page.get_by_test_id('text-input').fill('Please continue now.')

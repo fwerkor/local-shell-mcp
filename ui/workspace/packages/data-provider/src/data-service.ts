@@ -1613,9 +1613,12 @@ export function requestLiveCompaction(
   });
 }
 
-export function getLiveCompactionStatus(
-  receipt: LiveCompactionReceipt,
-): Promise<{ status: 'pending' | 'complete' | 'failed' }> {
+export function getLiveCompactionStatus(receipt: LiveCompactionReceipt): Promise<{
+  status: 'pending' | 'complete' | 'failed';
+  responseMessageId?: string;
+  generationCreatedAt?: number;
+  responseMessage?: s.TMessage;
+}> {
   return request.get(endpoints.liveCompactionStatus(receipt.runId, receipt.requestId));
 }
 

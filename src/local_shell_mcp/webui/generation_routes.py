@@ -1080,11 +1080,11 @@ async def active_compaction_status(request: Request):
 async def live_compaction_status(request: Request):
     owner = _owner(request)
     try:
-        status = GenerationStore(_database()).live_compaction_status(
+        result = GenerationStore(_database()).compaction_result(
             owner, request.path_params['run_id'], request.path_params['request_id'])
     except KeyError as exc:
         raise HTTPException(404, detail='Generation not found') from exc
-    return JSONResponse({'status': status})
+    return JSONResponse(result)
 
 
 async def steer_generation(request: Request):

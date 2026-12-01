@@ -294,7 +294,15 @@ async def test_live_compaction_http_is_owner_scoped_and_obeys_settings(database,
         assert (await client.post(url, json={**body, 'parentMessageId': run.response_message_id},
                                   headers=bob)).status_code == 404
         assert store.finish('alice', manual.run_id, status='error', text='')
-        assert (await client.get(f"{url}/{manual.run_id}/manual", headers=alice)).json() == {'status': 'failed'}
+        terminal = (await client.get(f"{url}/{manual.run_id}/manual", headers=alice)).json()
+        assert terminal['status'] == 'failed'
+        assert terminal['responseMessageId'] == manual.response_message_id
+        assert terminal['responseMessage']['messageId'] == manual.response_message_id
+        assert terminal['responseMessage']['parentMessageId'] == manual.user_message_id
+        assert terminal['responseMessage']['content'][-1]['type'] == 'error'
+        snapshot, _ = store.resume_snapshot('alice', manual.run_id)
+        assert snapshot['userMessage'] == {'messageId': manual.user_message_id,
+                                            'conversationId': manual.conversation_id, 'text': ''}
         assert (await client.get(url, params=query, headers=alice)).json() == {'active': False}
 
 
