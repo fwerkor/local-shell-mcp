@@ -34,6 +34,8 @@ _KNOWN_SAFETY_REASONS = frozenset({
     "Agent session authorization has expired",
     "Agent generation has been cancelled",
     "Agent authorization is no longer available",
+    "Native task does not belong to this conversation or is no longer active on the selected machine",
+    "A tracked native task ID is required",
     "Approved tool checkpoint is missing persisted outcomes",
     "Handoff commands require an active StateGraph node",
 })
