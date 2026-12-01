@@ -27,7 +27,7 @@ _DEFAULTS = {
     "anthropic": ("https://api.anthropic.com/v1", "claude-sonnet-4-6"),
     "google": ("https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash"),
 }
-_PROTOCOLS = frozenset(_DEFAULTS) | {"openai-responses"}
+_PROTOCOLS = frozenset(_DEFAULTS) | {"openai-responses", "antigravity"}
 # Built-in provider aliases resolve case-insensitively via profile(). Use the
 # same aliases when checking references before resetting saved credentials.
 _LEGACY_ALIASES = {
@@ -255,6 +255,12 @@ def _validate(body: dict) -> dict:
     name = body.get("name")
     if kind == "openai-responses" and name is None:
         raise ValueError("Responses channels require a channel name")
+    if kind == "antigravity":
+        # The Google account is the only credential; a pasted key would be ignored.
+        if name is None:
+            raise ValueError("Antigravity channels require a channel name")
+        if key is not None:
+            raise ValueError("Antigravity channels use Google account authorization, not an API key")
     if name is not None and (not isinstance(name, str) or not _NAME.fullmatch(name) or name != name.strip() or (name.lower() in _RESERVED or name.lower().endswith("assistants"))):
         raise ValueError("Invalid or reserved channel name")
     auto_discover = body.get("auto_discover", False)
@@ -269,6 +275,8 @@ def _validate(body: dict) -> dict:
     models = list(dict.fromkeys(item.strip() for item in models))
     if kind == "google" and any(any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for char in item) for item in models):
         raise ValueError("Unsupported Gemini model identifier")
+    if kind == "antigravity" and any(any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for char in item) for item in models):
+        raise ValueError("Unsupported Antigravity model identifier")
     model_contexts = body.get('model_contexts', {})
     if not isinstance(model_contexts, dict) or any(
         model not in models or type(limit) is not int or not 1 <= limit <= 2_000_000

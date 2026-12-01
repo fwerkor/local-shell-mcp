@@ -164,6 +164,15 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
         if any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for char in name):
             raise ValueError("Unsupported Gemini model identifier")
         url = _require_https_or_loopback(base.rstrip("/") + f"/models/{quote(name)}:streamGenerateContent?alt=sse")
+    elif kind == "antigravity":
+        # The account token is resolved per request; this channel takes no API key.
+        from .provider_antigravity import endpoint
+
+        if not value.get("oauth_id"):
+            raise ValueError("Connect a Google account for this Antigravity channel")
+        if any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for char in name):
+            raise ValueError("Unsupported Antigravity model identifier")
+        url = endpoint(base) + "/v1internal:streamGenerateContent?alt=sse"
     else:
         raise ValueError("Unsupported model provider")
     return ProviderConfig(kind, name, url, token,
@@ -388,6 +397,14 @@ async def stream_model(
     emit_finish_reason: bool = False,
 ) -> AsyncIterator[str | ModelUsage | ModelFinish | ModelThought]:
     """Stream user-visible answer text without buffering the provider response."""
+    if config.provider == "antigravity":
+        from .provider_antigravity import stream
+
+        async with aclosing(stream(config, messages, max_tokens=max_tokens, temperature=temperature,
+                                   top_p=top_p, emit_finish_reason=emit_finish_reason)) as source:
+            async for event in source:
+                yield event
+        return
     if config.provider == "virtual":
         from .virtual_channels import stream_virtual
         async with aclosing(stream_virtual(config, messages, max_tokens=max_tokens,
@@ -553,6 +570,14 @@ async def stream_model_with_tools(
     Unsupported providers do not receive tool declarations. Their ordinary
     text-stream behavior is preserved until their native tool protocols exist.
     """
+    if config.provider == "antigravity":
+        from .provider_antigravity import stream
+
+        async with aclosing(stream(config, messages, tools=tools, max_tokens=max_tokens,
+                                   temperature=temperature, top_p=top_p)) as source:
+            async for event in source:
+                yield event
+        return
     if config.provider == "virtual":
         from .virtual_channels import stream_virtual
         async with aclosing(stream_virtual(config, messages, tools=tools, max_tokens=max_tokens,

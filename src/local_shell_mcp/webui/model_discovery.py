@@ -241,6 +241,8 @@ async def discover_models(request):
             token = saved.get('api_key')
             if token and (saved['provider'] != kind or saved['base_url'].rstrip('/') != base):
                 raise ValueError('Enter an API key to discover models at a changed endpoint')
+        if kind == 'antigravity':
+            raise ValueError('Connect a Google account to discover models for an Antigravity channel')
         result = await _fetch_models(kind, base, token or '')
     except (httpx.HTTPError, TimeoutError, json.JSONDecodeError, UnicodeError):
         raise HTTPException(502, detail='Could not retrieve model list. Check the endpoint and API key, or enter models manually.') from None
