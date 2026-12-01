@@ -636,6 +636,11 @@ class SQLiteDatabase:
             descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT, 0o600)
             os.close(descriptor)
         with self.connect() as db:
+            # Enable bounded physical reclamation before the first schema is
+            # allocated. Existing databases keep their original mode until an
+            # explicit offline compact copy is made.
+            if db.execute("PRAGMA page_count").fetchone()[0] == 0:
+                db.execute("PRAGMA auto_vacuum=INCREMENTAL")
             db.executescript("PRAGMA journal_mode=WAL; " + _SCHEMA)
             # The first Draft used INTEGER inode columns. SQLite's INTEGER
             # affinity coerces unsigned Windows file IDs beyond 2^63-1 to
