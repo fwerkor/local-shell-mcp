@@ -93,9 +93,9 @@ async def test_cross_conversation_control_is_rejected_and_revocation_is_targeted
     first_id, second_id = first["data"]["job_id"], second["data"]["job_id"]
     assert first_id != second_id
     try:
-        with pytest.raises(PermissionError, match="does not belong"):
+        with pytest.raises(registry.ToolPermissionDenied, match="does not belong"):
             await call(cid, "stop-other", "job_stop", {"job_id": second_id})
-        with pytest.raises(PermissionError, match="does not belong"):
+        with pytest.raises(registry.ToolPermissionDenied, match="does not belong"):
             await call(cid, "retry-other", "job_retry", {"job_id": second_id})
         repo.save_setting("local", "agent.machine_policy.conversation." + cid, {"local": "none"})
         assert durable.mark_revoked("local") == 1
@@ -312,3 +312,37 @@ async def test_revocation_racing_with_native_start_recovers_unreturned_worker_id
     assert rows()[0]["state"] == "stopped"
     assert cancelled == [("worker1", "worker-confirmed-native-id")]
     assert (repo.conversation("local", other)) is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name,field", [
+    ("job_stop", "job_id"), ("job_retry", "job_id"),
+    ("shell_stop", "session_id"), ("shell_send", "session_id"),
+])
+async def test_untracked_task_denial_is_recoverable_before_dispatch(bound, monkeypatch, name, field):
+    _, (cid, _), _ = bound
+
+    async def unexpected_dispatch(*args, **kwargs):
+        pytest.fail("Rejected native task must not be dispatched")
+
+    monkeypatch.setattr(registry, "_invoke_registered", unexpected_dispatch)
+    with pytest.raises(registry.ToolPermissionDenied, match="No operation was dispatched"):
+        await call(cid, "unknown-task", name, {field: "missing-task"})
+    assert rows() == []
+
+
+@pytest.mark.asyncio
+async def test_live_task_ownership_loss_stays_fatal(bound, monkeypatch):
+    _, (cid, _), _ = bound
+    intent = durable.reserve("local", cid, "run-0", "created", "shell_start",
+                            {"command": "echo hello"}, SCOPES, None)
+    assert durable.bind(intent, {"session_id": "tracked-shell"})
+
+    async def revoke_during_dispatch(*args, **kwargs):
+        with durable._database().connect() as db:
+            db.execute("UPDATE agent_durable_tasks SET state='cancel_pending' WHERE id=?", (intent.id,))
+        return '{"ok":true}'
+
+    monkeypatch.setattr(registry, "_invoke_registered", revoke_during_dispatch)
+    with pytest.raises(durable.NativeTaskOwnershipError, match="no longer active"):
+        await call(cid, "stop", "shell_stop", {"session_id": "tracked-shell"})

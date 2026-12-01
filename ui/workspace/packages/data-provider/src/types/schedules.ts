@@ -5,8 +5,8 @@ export const scheduleStructuredFrequencies = ['hourly', 'daily', 'weekdays', 'we
 export type ScheduleStructuredFrequency = (typeof scheduleStructuredFrequencies)[number];
 
 export const scheduleFrequencies = [
-  ...scheduleStructuredFrequencies,
   'continuous',
+  ...scheduleStructuredFrequencies,
   'cron',
 ] as const;
 export type ScheduleFrequency = (typeof scheduleFrequencies)[number];

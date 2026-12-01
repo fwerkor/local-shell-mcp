@@ -326,6 +326,8 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
             raise PermissionError("Agent generation has been cancelled")
         if intent is not None:
             durable_tasks.check_intent(intent)
+        if run_id is not None:
+            durable_tasks.owned(owner, conversation_id, tool.name, arguments)
         operation = _operation(tool, arguments)
         if agent_id and tool.name not in _AGENT_CONTROL:
             # Re-fetch each time a long-running native action is rechecked;
@@ -389,8 +391,6 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
         extra_scope = _ADDITIONAL_SCOPES.get(tool.name)
         if extra_scope and extra_scope not in granted_scopes:
             raise PermissionError(f"{extra_scope} permission is required")
-        if run_id is not None:
-            durable_tasks.owned(owner, conversation_id, tool.name, arguments)
 
     try:
         check_authorization()
@@ -403,6 +403,10 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
         # Only a denial before dispatch is recoverable. Live revocation still
         # interrupts the native task and propagates as a runtime safety error.
         raise ToolPermissionDenied("The target machine is read-only; this action requires write access.") from error
+    except durable_tasks.NativeTaskOwnershipError as error:
+        # A stale, foreign or mistyped task ID is a recoverable input error
+        # before dispatch. Live ownership revocation still fails closed.
+        raise ToolPermissionDenied(f"{error}. No operation was dispatched.") from error
     # MCP uses None/omitted for the local controller. Passing the literal name
     # `local` would instead incorrectly route to a Worker called local.
     if run_id is not None and (tool.name in durable_tasks._STARTS or (
