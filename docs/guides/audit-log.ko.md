@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 25bb55459e83ee02b923876bad8d288c7a2055c4474f2098d58ce1e4a5e72605 -->
+<!-- i18n-source-sha256: ff0295cd18995ee29faabd8ec65c7835ac7f8182d6209f3bb0580a891e95b841 -->
 # 감사 로그
 
 `local-shell-mcp`는 연결된 client가 수행한 작업을 재구성할 수 있도록 구조화된 감사 항목을 기록합니다.

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c7eeb88c18150c1863135db3f920deb92b241e561479b4ab658feeea98c6765a -->
+<!-- i18n-source-sha256: ce5fd327ab2dc4b76f028c3735590406f8f9ed85ccb4e7dd662e8d4127ce81c4 -->
 # Конфигурация
 
 Repository поставляет один копируемый стартовый файл: [`.env.example`](https://github.com/fwerkor/local-shell-mcp/blob/main/.env.example). Docker Compose автоматически читает получившийся `.env`, а другие runtime могут использовать те же environment variables `LOCAL_SHELL_MCP_`. YAML остаётся optional advanced input для binary/source deployments; явно создайте файл и выберите его через `LOCAL_SHELL_MCP_CONFIG` или `--config`. Environment variables override YAML values, поэтому не определяйте одну настройку в обоих местах, если override не нужен намеренно. YAML keys используют field names ниже.

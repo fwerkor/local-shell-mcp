@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c7eeb88c18150c1863135db3f920deb92b241e561479b4ab658feeea98c6765a -->
+<!-- i18n-source-sha256: ce5fd327ab2dc4b76f028c3735590406f8f9ed85ccb4e7dd662e8d4127ce81c4 -->
 # Cấu hình
 
 Repository cung cấp một starter file có thể copy: [`.env.example`](https://github.com/fwerkor/local-shell-mcp/blob/main/.env.example). Docker Compose tự động đọc `.env` được tạo, và runtime khác có thể dùng cùng environment variables `LOCAL_SHELL_MCP_`. YAML vẫn là optional advanced input cho binary/source deployments; tạo file rõ ràng và chọn bằng `LOCAL_SHELL_MCP_CONFIG` hoặc `--config`. Environment variables override YAML values, vì vậy tránh định nghĩa cùng setting ở cả hai nơi trừ khi override là chủ ý. YAML keys dùng các field names bên dưới.
