@@ -5,8 +5,9 @@ import useLocalize from '~/hooks/useLocalize';
 
 type Method = { index: number; type: 'api' | 'oauth'; label: string; placeholder: string };
 type Provider = { id: string; name: string; methods: Method[] };
-type Question = { type: 'text' | 'password' | 'select'; key: string; message: string;
-  placeholder: string; options?: { label: string; value: string; hint?: string }[] };
+type Answer = string | string[];
+type Question = { type: 'text' | 'password' | 'select' | 'multiselect'; key: string; message: string;
+  placeholder: string; default?: Answer; optional?: boolean; options?: { label: string; value: string; hint?: string }[] };
 type Prompt = { complete?: boolean; question?: Question; invalid?: boolean };
 type Registry = { plugins: string[]; installed: Record<string, string> };
 type Authorization = { flow: string; url: string; instructions: string; method: 'code' | 'auto' };
@@ -27,9 +28,9 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
   const [provider, setProvider] = useState('');
   const [method, setMethod] = useState<number | null>(null);
   const [name, setName] = useState(replacement?.name ?? '');
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [prompt, setPrompt] = useState<Prompt | null>(null);
-  const [answer, setAnswer] = useState('');
+  const [answer, setAnswer] = useState<Answer>('');
   const [key, setKey] = useState('');
   const [authorization, setAuthorization] = useState<Authorization | null>(null);
   const [code, setCode] = useState('');
@@ -95,7 +96,7 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
     setPrompt(result);
     if (!result.invalid) {
       setAnswers(next);
-      setAnswer(result.question?.options?.[0]?.value ?? '');
+      setAnswer(result.question?.default ?? (result.question?.type === 'multiselect' ? [] : result.question?.options?.[0]?.value ?? ''));
     }
   });
   const connect = () => run(async () => {
@@ -192,11 +193,15 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
               <input className={input} disabled={busy || Boolean(replacement)} value={name} maxLength={64} onChange={(event) => setName(event.target.value)} />
             </label>
             {question && <label className="block space-y-1"><span>{question.message}</span>
-              {question.type === 'select' ?
-                <select className={input} value={answer} disabled={busy} onChange={(event) => setAnswer(event.target.value)}>
+              {question.type === 'multiselect' ?
+                <select multiple className={input} value={Array.isArray(answer) ? answer : []} disabled={busy}
+                  onChange={(event) => setAnswer(Array.from(event.target.selectedOptions, (option) => option.value))}>
+                  {question.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select> : question.type === 'select' ?
+                <select className={input} value={typeof answer === 'string' ? answer : ''} disabled={busy} onChange={(event) => setAnswer(event.target.value)}>
                   {question.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select> :
-                <input className={input} disabled={busy} value={answer} autoComplete="off" placeholder={question.placeholder}
+                <input className={input} disabled={busy} value={typeof answer === 'string' ? answer : ''} autoComplete="off" placeholder={question.placeholder}
                   type={question.type === 'password' ? 'password' : 'text'} onChange={(event) => setAnswer(event.target.value)} />}
               {prompt?.invalid && <span role="alert" className="text-status-error">{localize('com_ui_error_connection')}</span>}
             </label>}

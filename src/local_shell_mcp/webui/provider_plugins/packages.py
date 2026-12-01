@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -133,11 +134,11 @@ async def install(source, *, plugin_id=None):
                 specifier = json.dumps(package)
                 entry.write_text(f"import * as plugin from {specifier};\nexport * from {specifier};\nexport default plugin.default;\n", encoding="utf-8")
             # Validate before publishing the entry to existing channels.
+            identity = plugin_id or uuid.uuid4().hex
             from .runtime import open_entry
-            async with open_entry(entry, 30) as (_, catalog):
+            async with open_entry(entry, 30, plugin_id=identity) as (_, catalog):
                 if not catalog:
                     raise ValueError("Plugin declares no compatible providers")
-            identity = plugin_id or uuid.uuid4().hex
             items[identity] = {"source": source, "entry": str(entry), "directory": str(directory) if not local else None}
             _write(items)
             return identity
@@ -159,6 +160,15 @@ async def remove(plugin_id):
 def cleanup():
     """Run once at controller startup, before any plugin request."""
     active = {item.get("directory") for item in installed().values()}
+    from .runtime import registry
+    try:
+        storage_ids = {hashlib.sha256(name.encode()).hexdigest() for name in registry()}
+    except (ValueError, OSError):
+        storage_ids = None
+    for path in (root() / "storage").glob("*"):
+        if (storage_ids is not None and path.is_dir() and re.fullmatch(r"[a-f0-9]{64}", path.name)
+                and path.name not in storage_ids):
+            shutil.rmtree(path, ignore_errors=True)
     for path in root().glob("package-*"):
         if path.is_dir() and str(path) not in active:
             shutil.rmtree(path, ignore_errors=True)

@@ -1,9 +1,10 @@
-// OpenCode v1 provider metadata and authentication prompt adapter.
+// OpenCode V1/V2 provider adapter host.
 // Run only with explicitly approved plugin code; this is not a sandbox.
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { Console } from 'node:console';
+import { createV2 } from './v2.mjs';
 
 const send = process.stdout.write.bind(process.stdout);
 // Keep diagnostic output out of the RPC stream. Do not log plugin errors or
@@ -12,6 +13,7 @@ globalThis.console = new Console(process.stderr, process.stderr);
 const providers = new Map();
 const config = { provider: Object.create(null) };
 let initialized = false;
+let v2;
 let pendingAuthorization;
 let currentAuth;
 let currentProvider;
@@ -49,13 +51,21 @@ function modelCatalog(id, catalog, baseURL) {
     output: model.limit?.output,
     status: model.status,
   })).filter(model => model.status !== 'deprecated');
-  return { id, name: text(provider.name, id), models, methods: methods(providers.get(id)) };
+  return { id, name: text(provider.name, id), models, methods: methods(providers.get(id)), ...(v2 ? {version: 2} : {}) };
 }
 
-async function init({ entry }) {
+async function init({ entry, storage }) {
   if (initialized || typeof entry !== 'string') fail();
   initialized = true;
   const module = await import(pathToFileURL(resolve(entry)).href);
+  if (typeof module.default?.setup === 'function' && typeof module.default?.id === 'string') {
+    v2 = await createV2(module.default, storage);
+    for (const id of v2.ids()) {
+      config.provider[id] = v2.catalog(id);
+      providers.set(id, v2.hooks(id));
+    }
+    return [...providers.keys()].map(id => modelCatalog(id));
+  }
   const exports = module.default?.server ? [module.default.server] : Object.values(module).map(value => typeof value === 'function' ? value : value?.server).filter(value => typeof value === 'function');
   for (const plugin of new Set(exports)) {
     // No live LSM controller, filesystem API, credentials, or session is passed.
@@ -76,6 +86,16 @@ function getPrompts({ provider, method }) {
 }
 
 async function visible(prompt, answers) {
+  if (prompt.whenAll) {
+    for (const condition of prompt.whenAll) {
+      if (!Object.hasOwn(answers, condition.key)) return false;
+      const value = answers[condition.key];
+      const equal = Array.isArray(value) ? value.includes(condition.value) : value === condition.value;
+      if (condition.op === 'eq' && !equal) return false;
+      if (condition.op === 'neq' && equal) return false;
+      if (!['eq', 'neq'].includes(condition.op)) fail();
+    }
+  }
   const when = prompt.when;
   if (when) {
     if (when.op === 'eq' && answers[when.key] !== when.value) return false;
@@ -92,24 +112,31 @@ async function nextPrompt(params, collect = false) {
   // Walk in declaration order; hidden or out-of-order answers never affect
   // subsequent conditions, even when supplied by a stale browser form.
   for (const prompt of getPrompts(params)) {
-    if (!['text', 'password', 'select'].includes(prompt.type) || typeof prompt.key !== 'string') fail();
+    if (!['text', 'password', 'select', 'multiselect'].includes(prompt.type) || typeof prompt.key !== 'string') fail();
     if (!await visible(prompt, answers)) continue;
     const question = {
       type: prompt.type, key: prompt.key, message: text(prompt.message),
       placeholder: text(prompt.placeholder),
-      ...(prompt.type === 'select' ? { options: (prompt.options ?? []).map(option => ({
+      ...(prompt.default !== undefined ? {default: prompt.default} : {}),
+      ...(prompt.optional ? {optional: true} : {}),
+      ...(['select', 'multiselect'].includes(prompt.type) ? { options: (prompt.options ?? []).map(option => ({
         label: text(option.label), value: text(option.value), hint: text(option.hint),
       })) } : {}),
     };
-    if (!Object.hasOwn(input, prompt.key)) return { question };
-    const answer = input[prompt.key];
-    if (typeof answer !== 'string' || answer.length > 16384 || (question.options && !question.options.some(option => option.value === answer))) {
+    if (!Object.hasOwn(input, prompt.key) && !prompt.hidden) return { question };
+    const answer = input[prompt.key] ?? prompt.default ?? (prompt.type === 'multiselect' ? [] : '');
+    if (!answer && prompt.optional) continue;
+    const allowed = value => typeof value === 'string' && value.length <= 16384 &&
+      (!question.options || question.options.some(option => option.value === value));
+    if (prompt.type === 'multiselect'
+      ? !Array.isArray(answer) || answer.length > 256 || !answer.every(allowed)
+      : !allowed(answer)) {
       return { question, invalid: true };
     }
     if (typeof prompt.validate === 'function' && await prompt.validate(answer)) {
       return { question, invalid: true };
     }
-    answers[prompt.key] = answer;
+    answers[prompt.key] = prompt.convert ? prompt.convert(answer) : answer;
   }
   return collect ? { complete: true, answers } : { complete: true };
 }
@@ -192,14 +219,14 @@ async function loaded(params) {
   await refreshAuth(params);
   const hooks = providers.get(params.provider);
   const provider = config.provider[params.provider] ?? {};
-  const options = await hooks.auth.loader?.(async () => currentAuth, provider) ?? {};
+  const options = await hooks.auth.loader?.(async () => currentAuth, provider, params) ?? {};
   return {auth: currentAuth, hooks, provider, options};
 }
 
 async function discover(params) {
   const {auth, hooks, provider, options} = await loaded(params);
   const models = await hooks.provider?.models?.(provider, {auth});
-  return modelCatalog(params.provider, models, options.baseURL);
+  return modelCatalog(params.provider, models, v2 ? undefined : options.baseURL);
 }
 
 async function usage(params) {
@@ -234,7 +261,7 @@ async function streamFetch(params, id) {
   if (key) headers.set(keyHeader, keyHeader === 'authorization' ? 'Bearer ' + key : key);
   if (auth.type === 'oauth' && !options.fetch && !key) fail();
   for (const [name, value] of new Headers(options.headers)) headers.set(name, value);
-  const body = JSON.parse(params.body);
+  const body = {...JSON.parse(params.body), ...options.body};
   if (params.protocol !== 'google') body.model = params.wireModel;
   const response = await (options.fetch ?? globalThis.fetch)(url.href, {
     method: 'POST', headers, body: JSON.stringify(body), redirect: 'error',
@@ -272,3 +299,5 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
     await frame({ id, error: { message: 'Provider plugin operation failed' } });
   }
 }
+
+if (v2) await v2.close();

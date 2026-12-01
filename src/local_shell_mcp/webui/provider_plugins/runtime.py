@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import json
 import os
 from contextlib import asynccontextmanager, suppress
@@ -42,11 +43,13 @@ class Process:
         self.process = process
         self.timeout = timeout
         self.id = 0
+        self.busy = False
         self.on_auth = None
         self.release_account_lock = lambda: None
 
     async def send(self, method, params):
         self.id += 1
+        self.busy = True
         wire = json.dumps({"id": self.id, "method": method, "params": params}).encode() + b"\n"
         try:
             self.process.stdin.write(wire)
@@ -68,6 +71,8 @@ class Process:
                         raise PluginError("Unexpected provider plugin credential update")
                     self.on_auth(frame["auth"])
                     continue
+                if "event" not in frame:
+                    self.busy = False
                 return frame
         except (TimeoutError, OSError, ValueError, KeyError) as exc:
             raise PluginError("Provider plugin operation failed") from exc
@@ -80,11 +85,16 @@ class Process:
         return result["result"]
 
     async def close(self):
+        if self.process.stdin:
+            self.process.stdin.close()
+        if self.process.returncode is None and not self.busy:
+            # Give V2's setup cleanup a chance on a normal unload, without
+            # letting a plugin hold the controller open during cancellation.
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self.process.wait(), 0.5)
         if self.process.returncode is None:
             with suppress(ProcessLookupError):
                 self.process.kill()
-        if self.process.stdin:
-            self.process.stdin.close()
         await self.process.wait()
 
 
@@ -97,13 +107,13 @@ async def open_plugin(name, timeout=30):
     entry = registry().get(name)
     if entry is None:
         raise PluginError("Provider plugin is not installed")
-    async with open_entry(entry, timeout) as value:
+    async with open_entry(entry, timeout, plugin_id=name) as value:
         yield value
 
 
 @asynccontextmanager
-async def open_entry(entry, timeout=30):
-    from .packages import bun_path, runtime_env
+async def open_entry(entry, timeout=30, *, plugin_id=None):
+    from .packages import bun_path, root, runtime_env
     bun = bun_path()
     if not bun:
         raise PluginError("Provider plugins require Bun")
@@ -119,7 +129,9 @@ async def open_entry(entry, timeout=30):
             raise PluginError("Could not start provider plugin runtime") from exc
         host = Process(proc, timeout)
         try:
-            catalog = await host.call("init", {"entry": str(entry)})
+            storage = root() / "storage" / hashlib.sha256(
+                (plugin_id or str(entry)).encode()).hexdigest()
+            catalog = await host.call("init", {"entry": str(entry), "storage": str(storage)})
             yield host, catalog
         finally:
             await host.close()
@@ -173,6 +185,7 @@ class PluginTransport(httpx.AsyncBaseTransport):
             await host.send("fetch", {
                 "provider": self.binding["provider"], "auth": auth,
                 "protocol": self.protocol, "wireModel": self.binding["wire_model"],
+                "model": self.binding.get("model"), "sessionID": self.binding.get("session_id"),
                 "url": str(request.url), "httpMethod": request.method,
                 "headers": dict(request.headers), "body": (await request.aread()).decode("utf-8"),
             })
@@ -191,5 +204,5 @@ class PluginTransport(httpx.AsyncBaseTransport):
 
 def client_options(config):
     if config.plugin:
-        return {"transport": PluginTransport(config.plugin, config.provider, config.timeout_s)}
+        return {"transport": PluginTransport({**config.plugin, "session_id": config.session_id}, config.provider, config.timeout_s)}
     return {}
