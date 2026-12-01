@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "Jatkuva",
   "com_ui_schedule_delay_minutes": "Odotusaika valmistumisen jälkeen (minuuttia)",
   "com_ui_schedule_runs_continuous": "Suoritetaan uudelleen {{minutes}} min valmistumisen jälkeen",
+  "com_ui_schedule_failure_limit": "Peräkkäisten virheiden raja",
   "com_ui_schedule_delay_invalid": "Anna kokonaisluku väliltä 0–{{max}}.",
   "com_ui_schedule_hourly": "Tunneittain",
   "com_ui_schedule_last_run": "Viimeinen lenkki",

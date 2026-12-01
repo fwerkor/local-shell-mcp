@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "Neprekinjeno",
   "com_ui_schedule_delay_minutes": "Čakanje po koncu (minute)",
   "com_ui_schedule_runs_continuous": "Ponovni zagon {{minutes}} min po koncu",
+  "com_ui_schedule_failure_limit": "Omejitev zaporednih napak",
   "com_ui_schedule_delay_invalid": "Vnesite celo število od 0 do {{max}}.",
   "com_ui_schedule_hourly": "Vsako uro",
   "com_ui_schedule_last_run": "Zadnji tek",

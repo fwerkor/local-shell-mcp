@@ -719,3 +719,122 @@ def test_schedule_permission_namespace_is_case_sensitive(state):
         internal, _ = store.begin('alice', {'text': 'scheduled', 'clientRequestId': 'schedule:controller'},
                                   agent, _connection=db)
     assert scheduled_agent_permissions(repo.database, 'alice', internal.run_id, agent_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('limit', [-1, 1001, True, 1.5, '5', None])
+async def test_continuous_rejects_invalid_failure_limit(state, limit):
+    app, _, agent = state
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url='http://test') as c:
+        response = await c.post('/api/schedules', json={
+            'name': 'Continuous', 'prompt': 'Continue', 'agent_id': agent['id'],
+            'cadence': {'frequency': 'continuous', 'delayMinutes': 0,
+                        'maxConsecutiveFailures': limit},
+            'timezone': 'UTC', 'clientRequestId': 'bad-limit',
+        })
+        assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('limit', [None, 0, 2])
+async def test_continuous_consecutive_failure_limit(state, limit):
+    app, repo, agent = state
+    cadence = {'frequency': 'continuous', 'delayMinutes': 0}
+    if limit is not None:
+        cadence['maxConsecutiveFailures'] = limit
+    threshold = 5 if limit is None else limit
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url='http://test') as c:
+        created = await c.post('/api/schedules', json={
+            'name': 'Continuous', 'prompt': 'Continue', 'agent_id': agent['id'],
+            'cadence': cadence, 'timezone': 'UTC', 'clientRequestId': 'failure-limit',
+        })
+        assert created.status_code == 201, created.text
+        sid = created.json()['id']
+
+        def settle(status):
+            with repo.database.connect() as db:
+                db.execute('UPDATE webui_schedules SET next_run=1 WHERE id=? AND enabled=1', (sid,))
+            occurrence, = schedule_routes._claim_due(repo.database)
+            schedule_routes._settle(repo.database, occurrence[0], status)
+            # Duplicate settlement must never count twice.
+            schedule_routes._settle(repo.database, occurrence[0], status)
+
+        settle('error')
+        assert schedule_routes._find('alice', sid, repo.database)['consecutive_failure_count'] == 1
+        settle('success')
+        assert schedule_routes._find('alice', sid, repo.database)['consecutive_failure_count'] == 0
+        settle('error')
+        settle('interrupted')
+        assert schedule_routes._find('alice', sid, repo.database)['consecutive_failure_count'] == 0
+        for _ in range(threshold or 6):
+            settle('error')
+
+        reopened = SQLiteDatabase(repo.database.root)
+        row = schedule_routes._find('alice', sid, reopened)
+        assert row['consecutive_failure_count'] == (threshold or 6)
+        assert row['failure_count'] == (threshold or 6) + 3
+        result = (await c.get('/api/schedules/' + sid)).json()
+        assert result['consecutiveFailureCount'] == row['consecutive_failure_count']
+        if threshold:
+            assert result['enabled'] is False
+            assert result['disabledReason'] == 'too_many_failures'
+            assert result['nextRunAt'] is None
+            assert schedule_routes._claim_due(reopened) == []
+            enabled = await c.patch('/api/schedules/' + sid, json={'enabled': True})
+            assert enabled.status_code == 200
+            assert enabled.json()['enabled'] is True
+            assert enabled.json()['consecutiveFailureCount'] == 0
+            assert enabled.json()['failureCount'] == row['failure_count']
+            assert 'disabledReason' not in enabled.json()
+            assert len(schedule_routes._claim_due(reopened)) == 1
+        else:
+            assert result['enabled'] is True
+            assert 'disabledReason' not in result
+            assert result['nextRunAt'] is not None
+
+
+@pytest.mark.asyncio
+async def test_continuous_limit_counts_actual_generation_failure(state, monkeypatch):
+    from local_shell_mcp.webui import generation_routes, providers
+    from local_shell_mcp.webui.generations import GenerationStore
+    from local_shell_mcp.webui.providers import ProviderConfig
+
+    app, repo, agent = state
+    store = GenerationStore(repo.database)
+    monkeypatch.setattr(generation_routes, '_generation_store', lambda: store)
+    monkeypatch.setattr(providers, 'provider_config',
+                        lambda *args, **kwargs: ProviderConfig('openai', 'mock-model', 'http://mock', ''))
+    dispatched = []
+
+    async def start(owner, generation, *args, **kwargs):
+        dispatched.append(generation)
+        return True
+
+    monkeypatch.setattr(generation_routes, '_start_task', start)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url='http://test') as c:
+        created = await c.post('/api/schedules', json={
+            'name': 'Continuous', 'prompt': 'Continue', 'agent_id': agent['id'],
+            'cadence': {'frequency': 'continuous', 'delayMinutes': 0, 'maxConsecutiveFailures': 2},
+            'timezone': 'UTC', 'clientRequestId': 'provider-error-limit',
+        })
+        assert created.status_code == 201
+        sid = created.json()['id']
+        for index in range(2):
+            with repo.database.connect() as db:
+                db.execute('UPDATE webui_schedules SET next_run=1 WHERE id=? AND enabled=1', (sid,))
+            occurrence, = schedule_routes._claim_due(repo.database)
+            await schedule_routes._dispatch(occurrence, repo.database)
+            assert len(dispatched) == index + 1
+            generation = dispatched[-1]
+            store.finish('alice', generation.run_id, status='error', text='', error='Provider unavailable')
+            schedule_routes._refresh(repo.database)
+            schedule_routes._refresh(repo.database)
+            result = (await c.get('/api/schedules/' + sid)).json()
+            assert result['consecutiveFailureCount'] == index + 1
+            assert result['enabled'] is (index == 0)
+        assert result['disabledReason'] == 'too_many_failures'
+        assert result['nextRunAt'] is None
+        assert schedule_routes._claim_due(repo.database) == []

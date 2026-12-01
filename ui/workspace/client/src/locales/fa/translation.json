@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "پیوسته",
   "com_ui_schedule_delay_minutes": "انتظار پس از پایان (دقیقه)",
   "com_ui_schedule_runs_continuous": "اجرای دوباره {{minutes}} دقیقه پس از پایان",
+  "com_ui_schedule_failure_limit": "حد شکست‌های متوالی",
   "com_ui_schedule_delay_invalid": "یک عدد صحیح بین ۰ و {{max}} وارد کنید.",
   "com_ui_schedule_hourly": "ساعتی",
   "com_ui_schedule_last_run": "آخرین اجرا",

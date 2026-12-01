@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "Ciągły",
   "com_ui_schedule_delay_minutes": "Oczekiwanie po zakończeniu (minuty)",
   "com_ui_schedule_runs_continuous": "Uruchamia ponownie {{minutes}} min po zakończeniu",
+  "com_ui_schedule_failure_limit": "Limit kolejnych niepowodzeń",
   "com_ui_schedule_delay_invalid": "Wpisz liczbę całkowitą od 0 do {{max}}.",
   "com_ui_schedule_hourly": "Co godzinę",
   "com_ui_schedule_last_run": "Ostatni bieg",

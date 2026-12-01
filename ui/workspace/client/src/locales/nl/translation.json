@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "Doorlopend",
   "com_ui_schedule_delay_minutes": "Wachttijd na voltooiing (minuten)",
   "com_ui_schedule_runs_continuous": "Opnieuw uitvoeren {{minutes}} min na voltooiing",
+  "com_ui_schedule_failure_limit": "Limiet voor opeenvolgende mislukkingen",
   "com_ui_schedule_delay_invalid": "Voer een geheel getal van 0 tot {{max}} in.",
   "com_ui_schedule_hourly": "Per uur",
   "com_ui_schedule_last_run": "Laatste run",

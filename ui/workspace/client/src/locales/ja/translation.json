@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "継続",
   "com_ui_schedule_delay_minutes": "完了後の待機時間（分）",
   "com_ui_schedule_runs_continuous": "完了から {{minutes}} 分後に再実行",
+  "com_ui_schedule_failure_limit": "連続失敗回数の上限",
   "com_ui_schedule_delay_invalid": "0 から {{max}} までの整数を入力してください。",
   "com_ui_schedule_hourly": "毎時",
   "com_ui_schedule_last_run": "最後の実行",

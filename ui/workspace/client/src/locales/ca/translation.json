@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "Continu",
   "com_ui_schedule_delay_minutes": "Espera després de finalitzar (minuts)",
   "com_ui_schedule_runs_continuous": "Es repeteix {{minutes}} min després de finalitzar",
+  "com_ui_schedule_failure_limit": "Límit d’errors consecutius",
   "com_ui_schedule_delay_invalid": "Introduïu un enter entre 0 i {{max}}.",
   "com_ui_schedule_hourly": "Cada hora",
   "com_ui_schedule_last_run": "Última cursa",

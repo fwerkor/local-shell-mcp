@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "Nepārtraukti",
   "com_ui_schedule_delay_minutes": "Gaidīšana pēc pabeigšanas (minūtes)",
   "com_ui_schedule_runs_continuous": "Atkārtota palaišana {{minutes}} min pēc pabeigšanas",
+  "com_ui_schedule_failure_limit": "Secīgu kļūmju limits",
   "com_ui_schedule_delay_invalid": "Ievadiet veselu skaitli no 0 līdz {{max}}.",
   "com_ui_schedule_hourly": "Stundu",
   "com_ui_schedule_last_run": "Pēdējais skrējiens",

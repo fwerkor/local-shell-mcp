@@ -232,6 +232,8 @@ CREATE TABLE IF NOT EXISTS webui_schedules (
     next_run INTEGER,
     run_count INTEGER NOT NULL DEFAULT 0,
     failure_count INTEGER NOT NULL DEFAULT 0,
+    consecutive_failure_count INTEGER NOT NULL DEFAULT 0,
+    disabled_reason TEXT,
     last_run TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
@@ -717,6 +719,11 @@ class SQLiteDatabase:
                     db.execute(f"ALTER TABLE agent_event_deliveries ADD COLUMN {column} {definition}")
             db.execute("CREATE INDEX IF NOT EXISTS idx_agent_event_delivery_batch "
                        "ON agent_event_deliveries(owner,coalesce_key,batch_root_id,coalesce_until)")
+            schedule_columns = {row["name"] for row in db.execute("PRAGMA table_info(webui_schedules)")}
+            if "consecutive_failure_count" not in schedule_columns:
+                db.execute("ALTER TABLE webui_schedules ADD COLUMN consecutive_failure_count INTEGER NOT NULL DEFAULT 0")
+            if "disabled_reason" not in schedule_columns:
+                db.execute("ALTER TABLE webui_schedules ADD COLUMN disabled_reason TEXT")
             run_columns = {row["name"] for row in db.execute("PRAGMA table_info(runs)")}
             if "terminal_at" not in run_columns:
                 db.execute("ALTER TABLE runs ADD COLUMN terminal_at INTEGER")
