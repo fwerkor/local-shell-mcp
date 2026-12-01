@@ -10,14 +10,13 @@ import sys
 from dataclasses import dataclass
 from itertools import zip_longest
 
-if sys.version_info >= (3, 9):  # noqa: UP036 - worker supports Python 3.8
-    async def to_thread(func, /, *args, **kwargs):
+
+async def to_thread(func, /, *args, **kwargs):
+    if sys.version_info >= (3, 9):  # noqa: UP036 - worker supports Python 3.8
         return await asyncio.to_thread(func, *args, **kwargs)
-else:
-    async def to_thread(func, /, *args, **kwargs):
-        loop = asyncio.get_running_loop()
-        context = contextvars.copy_context()
-        return await loop.run_in_executor(None, functools.partial(context.run, func, *args, **kwargs))
+    loop = asyncio.get_running_loop()
+    context = contextvars.copy_context()
+    return await loop.run_in_executor(None, functools.partial(context.run, func, *args, **kwargs))
 
 
 def remove_prefix(value: str, prefix: str) -> str:

@@ -132,3 +132,90 @@ asyncio.run(main())
         text=True, capture_output=True, check=False, timeout=30,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("version", [(3, 8), (3, 12)])
+async def test_compat_helpers_in_controller(version, monkeypatch):
+    import contextvars
+    import hashlib
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from local_shell_mcp import worker_compat as compat
+
+    monkeypatch.setattr(compat, "sys", SimpleNamespace(version_info=version))
+    assert compat.remove_prefix("prefix:value", "prefix:") == "value"
+    assert compat.remove_prefix("value", "prefix:") == "value"
+    assert compat.remove_suffix("value.json", ".json") == "value"
+    assert compat.remove_suffix("value", ".json") == "value"
+    assert compat.remove_suffix("value", "") == "value"
+    assert compat.is_relative_to(Path("a/b"), Path("a"))
+    assert not compat.is_relative_to(Path("ab/c"), Path("a"))
+    assert list(compat.strict_zip([1, 2], [3, 4])) == [(1, 3), (2, 4)]
+    assert list(compat.strict_zip([], [])) == []
+    with pytest.raises(ValueError):
+        list(compat.strict_zip([1], [2, 3]))
+    with pytest.raises(ValueError):
+        list(compat.strict_zip([1, 2], [3]))
+    data = b"x" * (256 * 1024 + 1)
+    assert compat.file_digest(io.BytesIO(data), "sha256").digest() == hashlib.sha256(data).digest()
+    assert compat.file_digest(io.BytesIO(), "sha256").digest() == hashlib.sha256(b"").digest()
+
+    @compat.slotted_dataclass
+    class Record:
+        value: int
+
+    assert Record(42).value == 42
+    assert hasattr(Record(42), "__dict__") == (version < (3, 10))
+    var = contextvars.ContextVar("compat_context")
+    token = var.set("preserved")
+    try:
+        assert await compat.to_thread(var.get) == "preserved"
+        assert await compat.to_thread(lambda a, *, b: a + b, 1, b=2) == 3
+    finally:
+        var.reset(token)
+    executor = Mock()
+    compat.shutdown_executor(executor)
+    expected = {"wait": False}
+    if version >= (3, 9):
+        expected["cancel_futures"] = True
+    executor.shutdown.assert_called_once_with(**expected)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["native", "legacy", "already_tls", "closed"])
+async def test_terminal_tls_upgrade_paths(mode, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+
+    from local_shell_mcp.remote_terminal_ws_client import _start_tls
+
+    reader = SimpleNamespace()
+    protocol = SimpleNamespace()
+    transport = Mock()
+    transport.get_protocol.return_value = protocol
+    transport.get_extra_info.return_value = object() if mode == "already_tls" else None
+    writer = SimpleNamespace(transport=transport, drain=AsyncMock())
+    upgraded = object()
+    start = AsyncMock(return_value=None if mode == "closed" else upgraded)
+    monkeypatch.setattr(asyncio.get_running_loop(), "start_tls", start)
+    if mode == "native":
+        writer.start_tls = AsyncMock()
+        await _start_tls(reader, writer, "localhost")
+        writer.start_tls.assert_awaited_once()
+        start.assert_not_awaited()
+    elif mode == "already_tls":
+        with pytest.raises(RuntimeError, match="HTTPS proxy"):
+            await _start_tls(reader, writer, "localhost")
+        start.assert_not_awaited()
+    elif mode == "closed":
+        with pytest.raises(ConnectionError, match="closed during handshake"):
+            await _start_tls(reader, writer, "localhost")
+        start.assert_awaited_once()
+    else:
+        await _start_tls(reader, writer, "localhost")
+        start.assert_awaited_once()
+        assert reader._transport is writer._transport is protocol._transport is upgraded
+        assert protocol._over_ssl is True
