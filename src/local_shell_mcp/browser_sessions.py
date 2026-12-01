@@ -12,12 +12,12 @@ from dataclasses import field
 from pathlib import Path
 from typing import Any
 
-from .worker_compat import slotted_dataclass, to_thread
-
 if __package__:
     from .fs_ops import relative_display, resolve_path
+    from .worker_compat import slotted_dataclass, to_thread
 else:
     from browser_external_paths import relative_display, resolve_path
+    from worker_compat import slotted_dataclass, to_thread
 
 _MAX_SESSIONS = 8
 _IDLE_TIMEOUT_S = 3600

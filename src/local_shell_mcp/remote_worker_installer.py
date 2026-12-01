@@ -33,6 +33,7 @@ _GUI_DEPENDENCY_LOCK = threading.Lock()
 _GUI_DEPENDENCY_FAILURE_RETRY_S = 300.0
 _GUI_DEPENDENCY_FAILURES: dict[str, tuple[float, dict[str, Any]]] = {}
 _GUI_REQUIREMENTS: dict[str, tuple[tuple[str, str], ...]] = {
+    "desktop-stream": (("httpx", "httpx>=0.27.0,<1"),),
     "win32": (("uiautomation", "uiautomation>=2.0.29,<3"),),
     "darwin": (
         ("ApplicationServices", "pyobjc-framework-ApplicationServices>=11.1,<13"),
@@ -176,14 +177,13 @@ def ensure_platform_dependencies() -> dict[str, Any]:
 
 
 def _ensure_gui_dependencies_unlocked(
-    session_type: str | None = None,
+    key: str | None,
     *,
     install_missing: bool = True,
     desktop_stream: bool = False,
 ) -> dict[str, Any]:
     path = worker_dependency_dir()
     _activate_worker_dependency_dir(path)
-    key = _gui_requirement_key(session_type)
     required = _GUI_REQUIREMENTS.get(key or "", ())
     if key == "darwin" and sys.version_info < (3, 9):  # noqa: UP036
         required = (
@@ -314,10 +314,16 @@ def ensure_gui_dependencies(
 ) -> dict[str, Any]:
     with _GUI_DEPENDENCY_LOCK:
         return _ensure_gui_dependencies_unlocked(
-            session_type,
+            _gui_requirement_key(session_type),
             install_missing=install_missing,
             desktop_stream=desktop_stream,
         )
+
+
+def ensure_desktop_stream_dependencies() -> dict[str, Any]:
+    """Install the optional pooled transport only when a desktop stream is requested."""
+    with _GUI_DEPENDENCY_LOCK:
+        return _ensure_gui_dependencies_unlocked("desktop-stream")
 
 
 _MAX_WORKER_DOWNLOAD_BYTES = 32 * 1024 * 1024

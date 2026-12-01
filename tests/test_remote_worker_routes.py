@@ -59,6 +59,58 @@ async def test_worker_bundle_and_manifest_are_stable(tmp_path, monkeypatch):
     assert bundle.headers["cache-control"] == "no-store"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows needs optional native PTY setup")
+def test_lightweight_worker_reaches_poll_without_third_party_packages(tmp_path):
+    with tarfile.open(fileobj=io.BytesIO(routes.worker_bundle_bytes()), mode="r:gz") as archive:
+        archive.extractall(tmp_path, filter="data")
+    env = os.environ.copy()
+    env.update(
+        PYTHONPATH=str(tmp_path),
+        LOCAL_SHELL_MCP_WORKER_STATE_DIR=str(tmp_path / "worker-state"),
+        LOCAL_SHELL_MCP_STATE_DIR=str(tmp_path / "state"),
+        LOCAL_SHELL_MCP_STATE_BACKEND="file",
+        LOCAL_SHELL_MCP_CONFIG="",
+    )
+    script = """
+import asyncio
+import importlib.util
+import sys
+from local_shell_mcp import remote
+from local_shell_mcp.remote_worker_installer import worker_dependency_dir
+
+assert importlib.util.find_spec("httpx") is None
+remote.worker_info = lambda workdir: {}
+remote.worker_capabilities = lambda: []
+remote._read_worker_identity = lambda *args: None
+remote._write_worker_identity = lambda *args: None
+
+async def register(*args, **kwargs):
+    return {"ok": True, "data": {"token": "test", "name": "worker"}}
+
+class PollReached(Exception):
+    pass
+
+async def poll(*args, **kwargs):
+    raise PollReached()
+
+remote._worker_post_json_forever = register
+remote._worker_poll_lane = poll
+try:
+    asyncio.run(remote._run_worker_locked("https://example.test", "invite"))
+except PollReached:
+    assert str(worker_dependency_dir().resolve()) in sys.path
+    assert "httpx" not in sys.modules
+else:
+    raise AssertionError("Worker did not reach polling")
+"""
+    result = subprocess.run(
+        [sys.executable, "-S", "-c", script],
+        env=env, cwd=tmp_path, capture_output=True, text=True, timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_worker_bundle_entrypoint_isolated_from_controller_cli(tmp_path):
     payload = routes.worker_bundle_bytes()
     with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as archive:

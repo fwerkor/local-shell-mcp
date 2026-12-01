@@ -3221,7 +3221,7 @@ async def _execute_gui_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         stop_worker_stream(args["stream_id"])
         return {"stopped": True}
     from .gui import GuiUnavailableError, get_gui_manager
-    from .remote_worker_installer import ensure_gui_dependencies
+    from .remote_worker_installer import ensure_desktop_stream_dependencies, ensure_gui_dependencies
 
     manager = get_gui_manager()
     if tool == "gui_state_refresh":
@@ -3286,6 +3286,12 @@ async def _execute_gui_worker_tool(tool: str, args: dict[str, Any]) -> Any:
             )
 
     if tool == "gui_stream_start":
+        transport_status = await asyncio.to_thread(ensure_desktop_stream_dependencies)
+        if not transport_status.get("available"):
+            raise GuiUnavailableError(
+                "Desktop stream transport unavailable: "
+                f"{transport_status.get('error') or 'httpx installation failed'}"
+            )
         start_worker_stream(args["stream_id"], args["secret"], args["window_id"])
         return {"started": True}
     if tool == "gui_list":
@@ -4307,17 +4313,16 @@ async def _run_worker_locked(
     workdir: str | None = None,
     persist: bool = False,
 ) -> None:  # noqa: ARG001
-    if sys.platform == "win32":
-        from .remote_worker_installer import ensure_platform_dependencies
+    from .remote_worker_installer import ensure_platform_dependencies
 
-        dependency_status = await to_thread(ensure_platform_dependencies)
-        if not dependency_status.get("available"):
-            print(
-                "Warning: pywinpty is unavailable; persistent shells will use the native "
-                f"pipe fallback: {dependency_status.get('error') or 'installation failed'}",
-                file=sys.stderr,
-                flush=True,
-            )
+    dependency_status = await to_thread(ensure_platform_dependencies)
+    if sys.platform == "win32" and not dependency_status.get("available"):
+        print(
+            "Warning: pywinpty is unavailable; persistent shells will use the native "
+            f"pipe fallback: {dependency_status.get('error') or 'installation failed'}",
+            file=sys.stderr,
+            flush=True,
+        )
     workdir = str(Path(workdir or os.getcwd()).expanduser().resolve())
     os.environ["LOCAL_SHELL_MCP_WORKSPACE_ROOT"] = workdir
     os.environ["LOCAL_SHELL_MCP_ALLOW_FULL_CONTAINER"] = "true"

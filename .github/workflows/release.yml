@@ -278,6 +278,7 @@ jobs:
             --add-data src/local_shell_mcp/browser_sessions.py:local_shell_mcp/browser_external
             --add-data src/local_shell_mcp/browser_external_service.py:local_shell_mcp/browser_external
             --add-data src/local_shell_mcp/browser_external_paths.py:local_shell_mcp/browser_external
+            --add-data src/local_shell_mcp/worker_compat.py:local_shell_mcp/browser_external
           )
           if [[ "${RUNNER_OS}" == "Windows" ]]; then
             PYINSTALLER_ARGS+=(--collect-all winpty)

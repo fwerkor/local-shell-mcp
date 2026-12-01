@@ -27,7 +27,7 @@ from .approval_runtime import (
     execute_approval_batch,
 )
 from .ask_user_tools import ASK_USER_TOOLS, build_ask_user_payload
-from .checkpoints import SQLiteCheckpointSaver
+from .checkpoints import RUNTIME_HISTORY, SQLiteCheckpointSaver
 from .compaction import SummaryResponseError as _SummaryResponseError
 from .handoff import (
     HandoffRouting,
@@ -117,7 +117,7 @@ class AgentRunner:
         # the provider, preventing concurrent user-owned changes to hints.
         self.compaction_semantic_index = snapshot_compaction_semantic_index(compaction_semantic_index)
         self.repository = AgentRepository(database)
-        self.saver = SQLiteCheckpointSaver(database, owner, actor_lease=actor_lease)
+        self.saver = SQLiteCheckpointSaver(database, owner, actor_lease=actor_lease, history_limit=RUNTIME_HISTORY)
         self.steers = SteeringStore(database)
         self.config = self.saver.config(generation.conversation_id, generation.run_id,
                                        checkpoint_ns=namespace, event_actor=True)
