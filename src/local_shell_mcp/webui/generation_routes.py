@@ -1031,6 +1031,14 @@ async def request_live_compaction(request: Request):
     return JSONResponse(receipt, status_code=202)
 
 
+async def active_compaction_status(request: Request):
+    owner = _owner(request)
+    conversation_id = request.query_params.get('conversationId')
+    if not conversation_id:
+        raise HTTPException(400, detail='Invalid conversation ID')
+    return JSONResponse(GenerationStore(_database()).active_compaction(owner, conversation_id))
+
+
 async def live_compaction_status(request: Request):
     owner = _owner(request)
     try:
@@ -1367,6 +1375,7 @@ def generation_routes() -> list[Route]:
         Route("/api/agents/chat/active", active_generations, methods=["GET"]),
         Route("/api/agents/chat/abort", abort_generation, methods=["POST"]),
         Route("/api/agents/chat/compact", request_live_compaction, methods=["POST"]),
+        Route("/api/agents/chat/compact", active_compaction_status, methods=["GET"]),
         Route("/api/agents/chat/compact/{run_id}/{request_id}", live_compaction_status, methods=["GET"]),
         Route("/api/agents/chat/steer", steer_generation, methods=["POST"]),
         Route("/api/agents/chat/steer/deliver", steer_generation, methods=["POST"]),
