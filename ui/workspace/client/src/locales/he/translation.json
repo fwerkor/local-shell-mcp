@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "רק שימוש מאומת ב-API; ייתכן שחסרות קריאות קודמות או שלא דווחו.",
   "com_ui_message_turn_delete": "מחיקת סבב זה",
   "com_ui_message_turn_delete_confirm": "למחוק את הודעת המשתמש הזו ואת כל התשובות לה? הודעות מאוחרות יותר יישמרו. לא ניתן לבטל פעולה זו.",
   "com_ui_message_turn_delete_error": "לא ניתן למחוק סבב זה",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "אופס! אירעה שגיאה בלתי צפויה",
   "com_ui_error_updating_preferences": "אירעה שגיאה בעדכון העדפות",
   "com_ui_essentials": "יסודות",
-  "com_ui_estimated": "משוער על פי היסטוריית ההודעות",
   "com_ui_everyone_permission_level": "רמת ההרשאה של כולם",
   "com_ui_examples": "דוגמאות",
   "com_ui_exit_full_screen": "צא ממסך מלא",

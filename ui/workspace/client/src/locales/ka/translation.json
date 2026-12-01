@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "მხოლოდ API-ის დადასტურებული გამოყენება; ადრინდელი ან აღურიცხავი გამოძახებები შესაძლოა გამოტოვებული იყოს.",
   "com_ui_message_turn_delete": "ამ რაუნდის წაშლა",
   "com_ui_message_turn_delete_confirm": "წაიშალოს მომხმარებლის ეს შეტყობინება და ყველა პასუხი? შემდგომი შეტყობინებები შენარჩუნდება. მოქმედების გაუქმება შეუძლებელია.",
   "com_ui_message_turn_delete_error": "ამ რაუნდის წაშლა ვერ მოხერხდა",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "უი! რაღაც მოულოდნელი მოხდა",
   "com_ui_error_updating_preferences": "შეცდომა პარამეტრების განახლებისას",
   "com_ui_essentials": "აუცილებელი ნივთები",
-  "com_ui_estimated": "შეფასებულია შეტყობინებების ისტორიიდან",
   "com_ui_everyone_permission_level": "ყველას ნებართვის დონე",
   "com_ui_examples": "მაგალითები",
   "com_ui_exit_full_screen": "სრული ეკრანიდან გამოსვლა",

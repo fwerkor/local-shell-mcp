@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "확인된 API 사용량만 포함됩니다. 이전 호출이나 보고되지 않은 호출은 누락될 수 있습니다.",
   "com_ui_message_turn_delete": "이 대화 차례 삭제",
   "com_ui_message_turn_delete_confirm": "이 사용자 메시지와 모든 답변을 삭제하시겠습니까? 이후 메시지는 유지됩니다. 이 작업은 되돌릴 수 없습니다.",
   "com_ui_message_turn_delete_error": "이 대화 차례를 삭제하지 못했습니다",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "이런! 예상치 못한 일이 발생했습니다",
   "com_ui_error_updating_preferences": "설정 업데이트 오류",
   "com_ui_essentials": "필수품",
-  "com_ui_estimated": "메시지 기록으로 추정",
   "com_ui_everyone_permission_level": "모든 사용자의 권한 수준",
   "com_ui_examples": "예시",
   "com_ui_exit_full_screen": "전체 화면 종료",

@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "นับเฉพาะการใช้งาน API ที่ยืนยันแล้ว การเรียกก่อนหน้านี้หรือที่ไม่ได้รายงานอาจไม่รวมอยู่ด้วย",
   "com_ui_message_turn_delete": "ลบรอบการสนทนานี้",
   "com_ui_message_turn_delete_confirm": "ลบข้อความของผู้ใช้นี้และคำตอบทั้งหมดใช่ไหม ข้อความหลังจากนี้จะยังคงอยู่ การดำเนินการนี้ไม่สามารถย้อนกลับได้",
   "com_ui_message_turn_delete_error": "ไม่สามารถลบรอบการสนทนานี้ได้",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "อ๊ะ! มีบางสิ่งที่ไม่คาดคิดเกิดขึ้น",
   "com_ui_error_updating_preferences": "เกิดข้อผิดพลาดในการอัปเดตการตั้งค่า",
   "com_ui_essentials": "สิ่งจำเป็น",
-  "com_ui_estimated": "ประมาณจากประวัติข้อความ",
   "com_ui_everyone_permission_level": "ระดับการอนุญาตของทุกคน",
   "com_ui_examples": "ตัวอย่าง",
   "com_ui_exit_full_screen": "ออกจากโหมดเต็มหน้าจอ",

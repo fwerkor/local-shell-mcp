@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Лише підтверджене використання API; попередні або незареєстровані виклики можуть бути відсутні.",
   "com_ui_message_turn_delete": "Видалити цей хід",
   "com_ui_message_turn_delete_confirm": "Видалити це повідомлення користувача та всі відповіді на нього? Наступні повідомлення буде збережено. Цю дію не можна скасувати.",
   "com_ui_message_turn_delete_error": "Не вдалося видалити цей хід",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Ой! Сталося щось несподіване",
   "com_ui_error_updating_preferences": "Помилка оновлення налаштувань",
   "com_ui_essentials": "Основи",
-  "com_ui_estimated": "Розраховано з історії повідомлень",
   "com_ui_everyone_permission_level": "Рівень дозволів для всіх",
   "com_ui_examples": "Приклади",
   "com_ui_exit_full_screen": "Вийти з повноекранного режиму",

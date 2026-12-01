@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Ainult kinnitatud API kasutus; varasemad või teatamata päringud võivad puududa.",
   "com_ui_message_turn_delete": "Kustuta see vestlusvoor",
   "com_ui_message_turn_delete_confirm": "Kas kustutada see kasutaja sõnum ja kõik selle vastused? Hilisemad sõnumid säilivad. Seda ei saa tagasi võtta.",
   "com_ui_message_turn_delete_error": "Vestlusvooru ei õnnestunud kustutada",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Oih! Juhtus midagi ootamatut",
   "com_ui_error_updating_preferences": "Viga eelistuste värskendamisel",
   "com_ui_essentials": "Essentials",
-  "com_ui_estimated": "Hinnanguline sõnumite ajaloo põhjal",
   "com_ui_everyone_permission_level": "Kõigi lubade tase",
   "com_ui_examples": "Näited",
   "com_ui_exit_full_screen": "Välju täisekraanilt",

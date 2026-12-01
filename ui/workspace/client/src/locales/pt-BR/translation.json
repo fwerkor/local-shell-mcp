@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Apenas uso confirmado da API; chamadas anteriores ou não reportadas podem estar ausentes.",
   "com_ui_message_turn_delete": "Excluir este turno",
   "com_ui_message_turn_delete_confirm": "Excluir esta mensagem do usuário e todas as suas respostas? As mensagens posteriores serão mantidas. Esta ação não pode ser desfeita.",
   "com_ui_message_turn_delete_error": "Não foi possível excluir este turno",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Ops! Algo inesperado aconteceu",
   "com_ui_error_updating_preferences": "Erro ao atualizar preferências",
   "com_ui_essentials": "Essenciais",
-  "com_ui_estimated": "Estimado a partir do histórico de mensagens",
   "com_ui_everyone_permission_level": "Nível de permissão de todos",
   "com_ui_examples": "Exemplos",
   "com_ui_exit_full_screen": "Sair da tela inteira",

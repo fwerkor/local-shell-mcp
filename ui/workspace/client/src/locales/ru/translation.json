@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Только подтверждённое использование API; более ранние или неучтённые вызовы могут отсутствовать.",
   "com_ui_message_turn_delete": "Удалить этот ход",
   "com_ui_message_turn_delete_confirm": "Удалить это сообщение пользователя и все ответы на него? Последующие сообщения будут сохранены. Это действие нельзя отменить.",
   "com_ui_message_turn_delete_error": "Не удалось удалить этот ход",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Ой, что-то пошло не так",
   "com_ui_error_updating_preferences": "Ошибка при обновлении настроек\n",
   "com_ui_essentials": "Основы",
-  "com_ui_estimated": "Оценка на основе истории сообщений",
   "com_ui_everyone_permission_level": "Уровень разрешений для всех",
   "com_ui_examples": "Примеры",
   "com_ui_exit_full_screen": "Выйти из полноэкранного режима",

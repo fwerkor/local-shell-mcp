@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Միայն API-ի հաստատված օգտագործումը. ավելի վաղ կամ չզեկուցված կանչերը կարող են բացակայել։",
   "com_ui_message_turn_delete": "Ջնջել այս փուլը",
   "com_ui_message_turn_delete_confirm": "Ջնջե՞լ օգտատիրոջ այս հաղորդագրությունն ու բոլոր պատասխանները։ Հետագա հաղորդագրությունները կպահպանվեն։ Գործողությունն անշրջելի է։",
   "com_ui_message_turn_delete_error": "Չհաջողվեց ջնջել այս փուլը",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Վա՜յ Ինչ-որ անսպասելի բան է տեղի ունեցել",
   "com_ui_error_updating_preferences": "Նախընտրանքները թարմացնելիս սխալ առաջացավ",
   "com_ui_essentials": "Հիմնական իրեր",
-  "com_ui_estimated": "Գնահատված է հաղորդագրությունների պատմությունից",
   "com_ui_everyone_permission_level": "Բոլորի թույլտվության մակարդակը",
   "com_ui_examples": "Օրինակներ",
   "com_ui_exit_full_screen": "Դուրս գալ ամբողջ էկրանով",

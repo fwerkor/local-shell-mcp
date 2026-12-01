@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "ངེས་གཏན་བྱས་པའི་ API བེད་སྤྱོད་ཁོ་ན་བགྲང་གི་ཡོད། སྔོན་གྱི་འབོད་སྐུལ་དང་སྙན་ཞུ་མ་བྱས་པ་ཆད་སྲིད།",
   "com_ui_message_turn_delete": "གླེང་མོལ་སྐོར་འདི་སུབ་པ།",
   "com_ui_message_turn_delete_confirm": "སྤྱོད་མཁན་གྱི་འཕྲིན་འདི་དང་ལན་ཚང་མ་སུབ་བམ། རྗེས་ཀྱི་འཕྲིན་ཚང་མ་ཉར་རྒྱུ་རེད། ཕྱིར་བསྡུ་མི་ཐུབ།",
   "com_ui_message_turn_delete_error": "སྐོར་འདི་སུབ་མ་ཐུབ།",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "ཨོས། བསམ་ཡུལ་ལས་འདས་པ་ཞིག་བྱུང་།",
   "com_ui_error_updating_preferences": "དགའ་མོས་གསར་བཅོས་བྱེད་སྐབས་ནོར་འཁྲུལ།",
   "com_ui_essentials": "ཉེར་མཁོའི་དངོས་པོ།",
-  "com_ui_estimated": "བརྡ་འཕྲིན་གྱི་ལོ་རྒྱུས་ལས་ཚོད་དཔག་བྱས།",
   "com_ui_everyone_permission_level": "ཚང་མའི་ཆོག་མཆན་རིམ་པ།",
   "com_ui_examples": "དཔེ།",
   "com_ui_exit_full_screen": "གསལ་གཞི་ཆ་ཚང་ཕྱིར་ཐོན་པ།",

@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "يُحتسب فقط استخدام واجهة API المؤكد؛ قد لا تظهر الاستدعاءات السابقة أو التي لم يُبلّغ عنها.",
   "com_ui_message_turn_delete": "حذف هذه الجولة",
   "com_ui_message_turn_delete_confirm": "هل تريد حذف رسالة المستخدم هذه وجميع الردود عليها؟ ستبقى الرسائل اللاحقة. لا يمكن التراجع عن ذلك.",
   "com_ui_message_turn_delete_error": "تعذر حذف هذه الجولة",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "عفوًا! حدث شيء غير متوقع",
   "com_ui_error_updating_preferences": "حدث خطأ أثناء تحديث التفضيلات",
   "com_ui_essentials": "أساسيات",
-  "com_ui_estimated": "تم تقديره من سجل الرسائل",
   "com_ui_everyone_permission_level": "مستوى إذن الجميع",
   "com_ui_examples": "أمثلة",
   "com_ui_exit_full_screen": "الخروج من وضع ملء الشاشة",

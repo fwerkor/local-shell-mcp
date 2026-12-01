@@ -1,5 +1,4 @@
 {
-  "com_ui_context_recorded_only": "Samo potrjena uporaba API-ja; prejšnji ali neprijavljeni klici lahko manjkajo.",
   "com_ui_message_turn_delete": "Izbriši ta krog",
   "com_ui_message_turn_delete_confirm": "Izbrisati to uporabnikovo sporočilo in vse odgovore nanj? Poznejša sporočila bodo ohranjena. Tega dejanja ni mogoče razveljaviti.",
   "com_ui_message_turn_delete_error": "Tega kroga ni bilo mogoče izbrisati",
@@ -1432,7 +1431,6 @@
   "com_ui_error_unexpected": "Ups! Zgodilo se je nekaj nepričakovanega",
   "com_ui_error_updating_preferences": "Napaka pri posodabljanju nastavitev",
   "com_ui_essentials": "Essentials",
-  "com_ui_estimated": "Ocenjeno iz zgodovine sporočil",
   "com_ui_everyone_permission_level": "Raven dovoljenja za vse",
   "com_ui_examples": "Primeri",
   "com_ui_exit_full_screen": "Izhod iz celotnega zaslona",
