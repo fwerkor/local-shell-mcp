@@ -609,10 +609,17 @@ async def test_remote_mutation_timeout_and_claimed_cancellation_cleanup(
         await manager.call("node", "write_file", {}, timeout_s=0.01)
 
     task = asyncio.create_task(
-        manager.call("node", "write_file", {"path": "x"}, timeout_s=10)
+        manager.call("node", "write_file", {"path": "x"}, timeout_s=60)
     )
-    polled = await manager.poll("token")
+    # Empty long polls are legitimate while a cancelled queue entry is being
+    # drained or the producer has not yet been scheduled.
+    async with asyncio.timeout(30):
+        while True:
+            polled = await manager.poll("token")
+            if polled["job"] is not None:
+                break
     job_id = polled["job"]["id"]
+    assert polled["job"]["args"] == {"path": "x"}
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
