@@ -129,15 +129,17 @@ jobs:
 
       - name: Build OpenTUI runtime and embedded WebUI
         working-directory: ui
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../scripts/install-bun-dependencies.sh
           bun run typecheck
           bun run build
 
       - name: Build integrated React WebUI
         working-directory: ui/workspace
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../../scripts/install-bun-dependencies.sh
           bun run build
 
       - name: Generate React release archive
@@ -242,15 +244,17 @@ jobs:
 
       - name: Build embedded WebUI only
         working-directory: ui
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../scripts/install-bun-dependencies.sh
           bun run typecheck
           bun run build:web
 
       - name: Build the integrated React payload
         working-directory: ui/workspace
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../../scripts/install-bun-dependencies.sh
           bun run build
 
       - name: Embed the integrated React payload

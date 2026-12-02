@@ -149,7 +149,8 @@ jobs:
 
       - name: Install UI dependencies
         working-directory: ui
-        run: bun install --frozen-lockfile
+        shell: bash
+        run: bash ../scripts/install-bun-dependencies.sh
 
       - name: Test, type-check, and build WebUI/OpenTUI
         working-directory: ui
@@ -210,16 +211,18 @@ jobs:
 
       - name: Build the shared OpenTUI and WebUI
         working-directory: ui
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../scripts/install-bun-dependencies.sh
           bun run test
           bun run typecheck
           bun run build
 
       - name: Build and validate the integrated React workspace
         working-directory: ui/workspace
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../../scripts/install-bun-dependencies.sh
           bun run build
           bun run typecheck
           bun run test:client
@@ -319,8 +322,9 @@ jobs:
 
       - name: Build and test Human UI
         working-directory: ui
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../scripts/install-bun-dependencies.sh
           bun run test
           bun run typecheck
           bun run build
@@ -329,8 +333,9 @@ jobs:
       # built from source, independent of any packaged release archive.
       - name: Build React workspace for browser coverage
         working-directory: ui/workspace
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../../scripts/install-bun-dependencies.sh
           bun run build
 
       - name: Collect combined branch coverage
@@ -616,15 +621,17 @@ jobs:
 
       - name: Build OpenTUI runtime and embedded WebUI
         working-directory: ui
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../scripts/install-bun-dependencies.sh
           bun run typecheck
           bun run build
 
       - name: Build integrated React WebUI
         working-directory: ui/workspace
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../../scripts/install-bun-dependencies.sh
           bun run build
 
       - name: Generate React release archive
@@ -723,16 +730,18 @@ jobs:
 
       - name: Build and test Human UI assets
         working-directory: ui
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../scripts/install-bun-dependencies.sh
           bun run test
           bun run typecheck
           bun run build:web
 
       - name: Build the integrated React payload
         working-directory: ui/workspace
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../../scripts/install-bun-dependencies.sh
           bun run build
 
       - name: Embed the integrated React payload
