@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 82ce274658cd32db1ede81a091f89cfc7a8baf230fac17072f569ac062db0fd5 -->
+<!-- i18n-source-sha256: 9e35f1335e5ecd4e49837056db200cfc8e87937f733b15368bf059a6e95b88d5 -->
 # Bağımsız binary runtime
 
 Önerilen yöntem, GitHub Releases üzerinden **tek dosyalık Controller çalıştırılabilirini** kullanmaktır. Python, Docker veya kaynak checkout gerekmez.
