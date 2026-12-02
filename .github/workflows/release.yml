@@ -61,7 +61,7 @@ jobs:
             exit 1
           fi
 
-      - name: Resolve and validate unpublished release version
+      - name: Resolve, validate and pin unpublished release version
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -599,6 +599,9 @@ jobs:
             exit 1
           fi
           sha256sum -- "${files[@]}" > SHA256SUMS
+
+      - name: Verify pinned release tag
+        run: python scripts/check-release-version.py --verify-pinned-tag
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2

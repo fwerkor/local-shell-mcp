@@ -101,9 +101,12 @@ After merging the version bump, run **Actions → Release → Run workflow** on
 `main`. The workflow reads the version from `pyproject.toml`, validates it
 against the Python package version, and derives `vX.Y.Z` automatically.
 An existing GitHub Release blocks a fresh dispatch before any build or upload;
-a tag without a release must point to the same source commit. Release runs are
+a tag without a release must point to the same source commit. Validation creates
+the version tag before any builds, so later changes to main cannot affect the
+release commit or trigger late tag-creation permission errors. Release runs are
 serialized. The optional prerelease and release notes inputs remain available.
 
 If a downstream publication fails, use **Re-run failed jobs** on the original
 workflow run rather than dispatching again or rerunning all jobs. Do not move
-published tags or change the source version just to retry a failed job.
+release tags (including tags created before a failed build) or change the source
+version just to retry a failed job.

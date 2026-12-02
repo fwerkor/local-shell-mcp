@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Resolve the source version and refuse duplicate release dispatches."""
+"""Resolve the source version and pin an unpublished release to its commit."""
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import subprocess
@@ -48,7 +49,7 @@ def source_version(root: Path) -> str:
     return version
 
 
-def verify_tag(tag: str, sha: str) -> None:
+def verify_tag(tag: str, sha: str) -> bool:
     # ls-remote returns the peeled commit for annotated tags, and the direct
     # object for lightweight tags. A transport failure must not mean absence.
     ref = f"refs/tags/{tag}"
@@ -59,16 +60,40 @@ def verify_tag(tag: str, sha: str) -> None:
     existing = refs.get(f"{ref}^{{}}", refs.get(ref))
     if existing is not None and existing != sha:
         raise ValueError(f"Existing {tag} tag points to another commit: {existing}")
+    return existing is not None
+
+
+def pin_tag(tag: str, sha: str) -> None:
+    if not verify_tag(tag, sha):
+        # Push the exact commit, never HEAD or a moving branch. Do not force
+        # the ref: a concurrent tag creation must not overwrite another tag.
+        subprocess.run(
+            ["git", "push", "--no-follow-tags", "origin", f"{sha}:refs/tags/{tag}"],
+            check=True,
+        )
+    require_pinned_tag(tag, sha)
+
+
+def require_pinned_tag(tag: str, sha: str) -> None:
+    if not verify_tag(tag, sha):
+        raise ValueError(f"Release tag {tag} is missing; refusing to publish")
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-pinned-tag", action="store_true")
+    args = parser.parse_args()
     version = source_version(Path(__file__).resolve().parents[1])
     tag = f"v{version}"
+    sha = os.environ["GITHUB_SHA"]
+    if args.verify_pinned_tag:
+        require_pinned_tag(tag, sha)
+        return
     require_unpublished(tag)
     # Previous versions of the workflow also accepted tags without a v prefix.
     require_unpublished(version)
-    verify_tag(tag, os.environ["GITHUB_SHA"])
-    verify_tag(version, os.environ["GITHUB_SHA"])
+    verify_tag(version, sha)
+    pin_tag(tag, sha)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(f"version={version}\ntag={tag}\n")
     print(f"Releasing {tag} from {os.environ['GITHUB_SHA']}")
