@@ -16,6 +16,12 @@ from local_shell_mcp.skill_ops import (
 from local_shell_mcp.tools import build_mcp
 
 
+@pytest.fixture(autouse=True)
+def isolated_skill_registry(tmp_path, monkeypatch):
+    """Exercise user roots without the separately tested bundled catalog."""
+    monkeypatch.setattr(skill_ops_module, "BUILTIN_SKILLS_ROOT", tmp_path / "builtin_skills")
+
+
 def _skills_root(tmp_path):
     return tmp_path / ".local-shell-mcp" / "agent_config" / "skills"
 
@@ -65,6 +71,7 @@ def test_skills_list_is_empty_when_no_skills_are_installed(tmp_path, monkeypatch
         {"source": "project", "path": str(_project_skills_root(tmp_path))},
         {"source": "managed", "path": str(_skills_root(tmp_path))},
         {"source": "global", "path": str(_global_skills_root(tmp_path))},
+        {"source": "builtin", "path": str(tmp_path / "builtin_skills")},
     ]
 
 

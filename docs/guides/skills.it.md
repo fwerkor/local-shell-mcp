@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: df2b62b1f847968432f0ba0309173e5de379bc9b821789715295018f72d58cf6 -->
+<!-- i18n-source-sha256: df545317a94b306c9427e7fd4728da40a7bbf0f52359405ee0d05ee12f499ae5 -->
 # Agent Skills
 
 `local-shell-mcp` supporta Agent Skills riutilizzabili basate su Markdown tramite una MCP tool surface fissa. Installare o rimuovere una Skill non cambia mai l’elenco degli strumenti MCP, quindi i client non devono riconnettersi.
@@ -11,6 +11,7 @@ LSM esamina queste directory in ordine di priorità:
 1. <workspace_root>/.agents/skills/
 2. <state_dir>/agent_config/skills/
 3. ${XDG_CONFIG_HOME:-~/.config}/agents/skills/
+4. <installed local_shell_mcp package>/builtin_skills/
 ```
 
 Con workspace e state directory predefiniti, i primi due percorsi sono:
@@ -23,6 +24,8 @@ Con workspace e state directory predefiniti, i primi due percorsi sono:
 Ogni directory figlia immediata rappresenta una Skill. Il nome della directory è il nome della Skill e deve contenere `SKILL.md`. Directory di Skill, `SKILL.md`, file correlati e directory correlate possono essere symlink.
 
 Quando lo stesso nome di Skill compare in più sorgenti, la sorgente project prevale su quella gestita da LSM, che prevale sulla sorgente global. `skill_list` riporta `source` e `source_path` di ogni Skill accettata, oltre all’elenco completo e ordinato `skills_dirs`.
+
+LSM include anche la Skill di sola lettura `local-shell-mcp_dev-manual`, dedicata a codice sorgente, debug, sviluppo, plugin e contributi al progetto upstream. La sorgente integrata ha la priorità più bassa, non richiede installazione, si aggiorna con LSM e rispetta ambito e abilitazione dell’agente.
 
 ## Strumenti fissi
 

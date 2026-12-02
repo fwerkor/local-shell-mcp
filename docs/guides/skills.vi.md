@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: df2b62b1f847968432f0ba0309173e5de379bc9b821789715295018f72d58cf6 -->
+<!-- i18n-source-sha256: df545317a94b306c9427e7fd4728da40a7bbf0f52359405ee0d05ee12f499ae5 -->
 # Agent Skills
 
 `local-shell-mcp` hỗ trợ Agent Skills dựa trên Markdown có thể tái sử dụng thông qua một MCP tool surface cố định. Cài hoặc xóa Skill không bao giờ làm thay đổi danh sách tool MCP, vì vậy client không cần kết nối lại.
@@ -11,6 +11,7 @@ LSM quét các thư mục sau theo thứ tự ưu tiên:
 1. <workspace_root>/.agents/skills/
 2. <state_dir>/agent_config/skills/
 3. ${XDG_CONFIG_HOME:-~/.config}/agents/skills/
+4. <installed local_shell_mcp package>/builtin_skills/
 ```
 
 Với workspace và state directory mặc định, hai đường dẫn đầu là:
@@ -23,6 +24,8 @@ Với workspace và state directory mặc định, hai đường dẫn đầu l�
 Mỗi thư mục con trực tiếp là một Skill. Tên thư mục là tên Skill và phải có `SKILL.md`. Thư mục Skill, `SKILL.md`, related file và related directory có thể là symlink.
 
 Khi cùng tên Skill xuất hiện ở nhiều source, project source ưu tiên hơn LSM-managed source, và LSM-managed source ưu tiên hơn global source. `skill_list` báo cáo `source` và `source_path` của mỗi Skill được chấp nhận, cùng danh sách `skills_dirs` đầy đủ theo thứ tự.
+
+LSM cũng đi kèm Skill chỉ đọc `local-shell-mcp_dev-manual` về cấu trúc mã nguồn, gỡ lỗi, phát triển, plugin và đóng góp cho dự án nguồn. Nguồn tích hợp có độ ưu tiên thấp nhất, không cần cài đặt, cập nhật cùng LSM và tuân theo phạm vi cùng thiết lập bật/tắt của agent.
 
 ## Công cụ cố định
 

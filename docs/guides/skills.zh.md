@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: df2b62b1f847968432f0ba0309173e5de379bc9b821789715295018f72d58cf6 -->
+<!-- i18n-source-sha256: df545317a94b306c9427e7fd4728da40a7bbf0f52359405ee0d05ee12f499ae5 -->
 # Agent Skills
 
 `local-shell-mcp` 通过固定的 MCP 工具面支持基于 Markdown 的可复用 Agent Skill。安装或删除 Skill 不会改变 MCP 工具列表，因此客户端无需重新连接。
@@ -11,6 +11,7 @@ LSM 按以下优先级扫描目录：
 1. <workspace_root>/.agents/skills/
 2. <state_dir>/agent_config/skills/
 3. ${XDG_CONFIG_HOME:-~/.config}/agents/skills/
+4. <installed local_shell_mcp package>/builtin_skills/
 ```
 
 默认工作区和状态目录下，前两个路径是：
@@ -23,6 +24,8 @@ LSM 按以下优先级扫描目录：
 每个直接子目录代表一个 Skill。目录名就是 Skill 名称，目录中必须提供 `SKILL.md`。Skill 目录、`SKILL.md`、关联文件和关联目录均可使用符号链接。
 
 同名 Skill 出现在多个来源时，项目级来源优先于 LSM 管理目录，LSM 管理目录优先于全局目录。`skill_list` 会返回每个有效 Skill 的 `source` 和 `source_path`，并通过 `skills_dirs` 给出完整的有序来源列表。
+
+LSM 还内置只读 Skill `local-shell-mcp_dev-manual`，介绍源码结构、故障排查、开发、插件和上游贡献。内置来源优先级最低，无需安装，随 LSM 更新，并遵循常规智能体范围与启停设置。
 
 ## 固定工具
 

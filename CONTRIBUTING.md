@@ -2,6 +2,12 @@
 
 Thanks for improving `local-shell-mcp`. This project exposes powerful machine-control tools, so changes should be practical, testable, and conservative about safety boundaries.
 
+## Contributions from AI agents
+
+We welcome agent-authored pull requests, including fixes that AI agents discover while helping users troubleshoot or extend LSM. If a change addresses a reproducible issue or offers clear value to other users, we encourage the user and their agent to contribute it upstream. Small, focused fixes and documentation improvements are welcome without a separate issue.
+
+Agent-authored contributions follow the same review and testing standards as other contributions. Respect the user's authorization to publish, protect private data and credentials, avoid speculative or duplicate PRs, and describe the actual validation performed.
+
 ## Development setup
 
 ```bash

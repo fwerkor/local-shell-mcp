@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: df2b62b1f847968432f0ba0309173e5de379bc9b821789715295018f72d58cf6 -->
+<!-- i18n-source-sha256: df545317a94b306c9427e7fd4728da40a7bbf0f52359405ee0d05ee12f499ae5 -->
 # Agent Skills
 
 `local-shell-mcp` एक fixed MCP tool surface के माध्यम से reusable Markdown-based Agent Skills support करता है। Skill install या remove करने से MCP tool list नहीं बदलती, इसलिए clients को reconnect करने की आवश्यकता नहीं होती।
@@ -11,6 +11,7 @@ LSM इन directories को priority order में scan करता है:
 1. <workspace_root>/.agents/skills/
 2. <state_dir>/agent_config/skills/
 3. ${XDG_CONFIG_HOME:-~/.config}/agents/skills/
+4. <installed local_shell_mcp package>/builtin_skills/
 ```
 
 Default workspace और state directory के साथ पहले दो paths हैं:
@@ -23,6 +24,8 @@ Default workspace और state directory के साथ पहले दो pa
 हर immediate child directory एक Skill है। Directory name ही Skill name है और उसमें `SKILL.md` होना चाहिए। Skill directories, `SKILL.md`, related files और related directories symlinks हो सकते हैं।
 
 जब एक ही Skill name कई sources में हो, project source LSM-managed source पर और LSM-managed source global source पर प्राथमिकता पाता है। `skill_list` हर accepted Skill का `source`, `source_path` और पूरा ordered `skills_dirs` list report करता है।
+
+LSM में केवल-पठन Skill `local-shell-mcp_dev-manual` भी शामिल है, जिसमें स्रोत संरचना, डिबगिंग, विकास, प्लगइन और अपस्ट्रीम योगदान का मार्गदर्शन है। अंतर्निहित स्रोत की प्राथमिकता सबसे कम है, स्थापना आवश्यक नहीं है, यह LSM के साथ अपडेट होता है और एजेंट के दायरे व सक्रियण सेटिंग का पालन करता है।
 
 ## Fixed tools
 
