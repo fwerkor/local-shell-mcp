@@ -104,13 +104,10 @@ jobs:
             runner: ubuntu-latest
             build_sdist: true
           - artifact: linux-aarch64
-            runner: ubuntu-24.04-arm
-            build_sdist: false
-          - artifact: macos-x86_64
-            runner: macos-15-intel
+            runner: ubuntu-26.04-arm
             build_sdist: false
           - artifact: macos-aarch64
-            runner: macos-15
+            runner: macos-latest
             build_sdist: false
           - artifact: windows-x86_64
             runner: windows-latest
@@ -203,17 +200,13 @@ jobs:
             binary: local-shell-mcp
             archive: tar.gz
           - artifact: linux-aarch64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
             helper_platform: linux/arm64
             helper_tag: linux-aarch64
             binary: local-shell-mcp
             archive: tar.gz
-          - artifact: macos-x86_64
-            runner: macos-15-intel
-            binary: local-shell-mcp
-            archive: tar.gz
           - artifact: macos-aarch64
-            runner: macos-15
+            runner: macos-latest
             binary: local-shell-mcp
             archive: tar.gz
           - artifact: windows-x86_64
@@ -409,7 +402,7 @@ jobs:
           - artifact: linux-x86_64
             runner: ubuntu-latest
           - artifact: linux-aarch64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -464,7 +457,7 @@ jobs:
             runner: ubuntu-latest
           - platform: linux/arm64
             suffix: arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

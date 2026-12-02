@@ -24,7 +24,7 @@ env:
 jobs:
   changes:
     name: CI / change plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
     steps:
@@ -41,7 +41,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && contains(fromJSON(needs.changes.outputs.jobs), 'static')
     name: Static / lint and schemas
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -84,7 +84,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && contains(fromJSON(needs.changes.outputs.jobs), 'documentation')
     name: Documentation / i18n and strict build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -108,19 +108,15 @@ jobs:
       matrix:
         include:
           - label: linux-x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             tui_binary: local-shell-mcp-tui
             check_assets: true
           - label: linux-aarch64
-            runner: ubuntu-24.04-arm
-            tui_binary: local-shell-mcp-tui
-            check_assets: false
-          - label: macos-x86_64
-            runner: macos-15-intel
+            runner: ubuntu-26.04-arm
             tui_binary: local-shell-mcp-tui
             check_assets: false
           - label: macos-aarch64
-            runner: macos-15
+            runner: macos-latest
             tui_binary: local-shell-mcp-tui
             check_assets: false
           - label: windows-x86_64
@@ -174,7 +170,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && contains(fromJSON(needs.changes.outputs.jobs), 'human-ui-e2e')
     name: Human UI / OAuth browser E2E
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -287,7 +283,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && contains(fromJSON(needs.changes.outputs.jobs), 'coverage')
     name: Coverage / unit and process E2E
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -361,22 +357,19 @@ jobs:
       matrix:
         include:
           - label: linux-x86_64 py3.11
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             python-version: "3.11"
           - label: linux-x86_64 py3.12
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             python-version: "3.12"
           - label: linux-aarch64 py3.11
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
             python-version: "3.11"
           - label: linux-aarch64 py3.12
-            runner: ubuntu-24.04-arm
-            python-version: "3.12"
-          - label: macos-x86_64 py3.12
-            runner: macos-15-intel
+            runner: ubuntu-26.04-arm
             python-version: "3.12"
           - label: macos-aarch64 py3.12
-            runner: macos-15
+            runner: macos-latest
             python-version: "3.12"
           - label: windows-x86_64 py3.11
             runner: windows-latest
@@ -446,11 +439,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-22.04
+          - runner: ubuntu-latest
             python-version: "3.8"
-          - runner: ubuntu-22.04
+          - runner: ubuntu-latest
             python-version: "3.9"
-          - runner: ubuntu-22.04
+          - runner: ubuntu-latest
             python-version: "3.10"
           - runner: windows-latest
             python-version: "3.8"
@@ -458,17 +451,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - name: Set up legacy Worker Python
-        id: worker-python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: ${{ matrix.python-version }}
-
       - name: Set up Controller Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12"
           cache: pip
+
+      # Older CPython releases are not built for every latest runner image.
+      - name: Set up legacy Worker Python
+        id: worker-python
+        shell: bash
+        env:
+          WORKER_PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          python -m pip install uv==0.13.12
+          python -m uv python install --no-bin "$WORKER_PYTHON_VERSION"
+          worker_python=$(python -m uv python find --no-project --managed-python "$WORKER_PYTHON_VERSION")
+          printf 'python-path=%s\n' "$worker_python" >> "$GITHUB_OUTPUT"
 
       - name: Install Controller test dependencies
         run: python -m pip install -e '.[dev]'
@@ -494,17 +493,17 @@ jobs:
       matrix:
         include:
           - label: linux-x86_64 REST none
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             python-version: "3.12"
             mode: http
             auth: none
           - label: linux-aarch64 REST none
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
             python-version: "3.12"
             mode: http
             auth: none
           - label: macos-aarch64 REST none
-            runner: macos-15
+            runner: macos-latest
             python-version: "3.12"
             mode: http
             auth: none
@@ -514,17 +513,17 @@ jobs:
             mode: http
             auth: none
           - label: linux-x86_64 MCP oauth
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             python-version: "3.12"
             mode: mcp
             auth: oauth
           - label: linux-aarch64 MCP oauth
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
             python-version: "3.12"
             mode: mcp
             auth: oauth
           - label: macos-aarch64 MCP oauth
-            runner: macos-15
+            runner: macos-latest
             python-version: "3.12"
             mode: mcp
             auth: oauth
@@ -591,16 +590,13 @@ jobs:
         include:
           - label: wheel linux-x86_64
             artifact: wheel-linux-x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
           - label: wheel linux-aarch64
             artifact: wheel-linux-aarch64
-            runner: ubuntu-24.04-arm
-          - label: wheel macos-x86_64
-            artifact: wheel-macos-x86_64
-            runner: macos-15-intel
+            runner: ubuntu-26.04-arm
           - label: wheel macos-aarch64
             artifact: wheel-macos-aarch64
-            runner: macos-15
+            runner: macos-latest
           - label: wheel windows-x86_64
             artifact: wheel-windows-x86_64
             runner: windows-latest
@@ -695,7 +691,7 @@ jobs:
       matrix:
         include:
           - label: linux-x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             binary: local-shell-mcp
             helper_platform: linux/amd64
             helper_tag: linux-x86_64
@@ -798,10 +794,10 @@ jobs:
       matrix:
         include:
           - label: linux-x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             platform: linux/amd64
           - label: linux-aarch64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
             platform: linux/arm64
     steps:
       - name: Checkout
@@ -842,10 +838,10 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             suffix: amd64
           - platform: linux/arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
             suffix: arm64
     steps:
       - name: Checkout
@@ -884,7 +880,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && contains(fromJSON(needs.changes.outputs.jobs), 'compose')
     name: Docker Compose / config and build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -901,7 +897,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && contains(fromJSON(needs.changes.outputs.jobs), 'binary-release-matrix')
     name: Binary / release matrix coverage
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -919,9 +915,9 @@ jobs:
       matrix:
         include:
           - label: linux-x86_64
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
           - label: macos-aarch64
-            runner: macos-15
+            runner: macos-latest
           - label: windows-x86_64
             runner: windows-latest
     steps:
@@ -965,7 +961,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && contains(fromJSON(needs.changes.outputs.jobs), 'npm-launcher')
     name: npm launcher
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -993,7 +989,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && contains(fromJSON(needs.changes.outputs.jobs), 'dsh-npm-plugin')
     name: npm DSH plugin
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -1032,7 +1028,7 @@ jobs:
 
   ci-summary-result:
     name: CI / aggregate evaluation
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     outputs:
       state: ${{ steps.evaluate.outputs.state }}
     needs:
@@ -1077,7 +1073,7 @@ jobs:
 
   ci-summary:
     name: CI / all matrix jobs passed
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     needs:
       - ci-summary-result
     if: always()

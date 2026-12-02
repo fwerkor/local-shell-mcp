@@ -14,7 +14,6 @@ LINUX_TARGETS = {
     "linux-aarch64": ("manylinux_2_17_aarch64", 183),
 }
 OTHER_TARGETS = {
-    "macos-x86_64": ("macosx_", "x86_64"),
     "macos-aarch64": ("macosx_", "arm64"),
     "windows-x86_64": ("win_amd64", None),
 }

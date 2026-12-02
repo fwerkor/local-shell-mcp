@@ -13,7 +13,6 @@ GitHub Releases 會爲常見平臺構建自包含可執行文件：
 |---|---|
 | `local-shell-mcp-linux-x86_64` | `.tar.gz` |
 | `local-shell-mcp-linux-aarch64` | `.tar.gz` |
-| `local-shell-mcp-macos-x86_64` | `.tar.gz` |
 | `local-shell-mcp-macos-aarch64` | `.tar.gz` |
 | `local-shell-mcp-windows-x86_64` | `.zip` |
 
