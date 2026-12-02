@@ -402,3 +402,14 @@ async def test_usage_option_does_not_retry_unrelated_model_error(monkeypatch):
     with pytest.raises(httpx.HTTPStatusError):
         _ = [item async for item in stream_model(config, [])]
     assert len(requests) == 1
+
+
+def test_calibration_rejects_cumulative_overflow():
+    maximum = 10**12
+    for calibration in (
+        TokenCalibration(maximum - 1, 10, 1.0),
+        TokenCalibration(10, maximum - 1, 1.0),
+    ):
+        assert calibration.observe(
+            provider_input_tokens=2, raw_sent_this_turn=2, instruction_overhead=0,
+        ) == calibration
