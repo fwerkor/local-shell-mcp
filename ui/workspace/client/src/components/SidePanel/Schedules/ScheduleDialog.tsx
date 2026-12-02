@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { v4 } from 'uuid';
 import { Folder } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -48,6 +48,7 @@ import {
 import {
   useProjectQuery,
   useConversationsInfiniteQuery,
+  useGetConvoIdQuery,
   useListAgentsQuery,
   useSchedulesQuery,
   useCreateScheduleMutation,
@@ -253,9 +254,14 @@ export default function ScheduleDialog({
   const canChooseProject =
     target !== 'existing' && !(target === 'reuse' && schedule?.reuseConversationId);
   const [conversationSearch, setConversationSearch] = useState('');
+  useEffect(() => {
+    if (!open || target !== 'existing') {
+      setConversationSearch('');
+    }
+  }, [open, target]);
   const conversations = useConversationsInfiniteQuery(
     { search: conversationSearch.trim() || undefined },
-    { enabled: open && target === 'existing' },
+    { enabled: open && target === 'existing', keepPreviousData: false },
   );
   const conversationItems = useMemo(
     () =>
@@ -268,6 +274,13 @@ export default function ScheduleDialog({
       ),
     [conversations.data],
   );
+  const selectedConversation = useGetConvoIdQuery(targetConversationId, {
+    enabled:
+      open &&
+      target === 'existing' &&
+      !!targetConversationId &&
+      !conversationItems.some((item) => item.value === targetConversationId),
+  });
   const targetOptions: { value: ScheduleTarget; label: string }[] = [
     { value: 'new', label: localize('com_ui_schedule_target_new') },
     { value: 'reuse', label: localize('com_ui_schedule_target_reuse') },
@@ -849,49 +862,45 @@ export default function ScheduleDialog({
                 )}
               />
               {target === 'existing' && (
-                <>
-                  <Input
-                    value={conversationSearch}
-                    onChange={(event) => setConversationSearch(event.target.value)}
-                    placeholder={localize('com_ui_search')}
-                    aria-label={localize('com_ui_search')}
-                  />
-                  <Controller
-                    name="targetConversationId"
-                    control={control}
-                    render={({ field }) => (
-                      <ControlCombobox
-                        selectedValue={field.value}
-                        displayValue={
-                          conversationItems.find((item) => item.value === field.value)?.label ??
-                          field.value
-                        }
-                        selectPlaceholder={localize('com_ui_select')}
-                        searchPlaceholder={localize('com_ui_search')}
-                        setValue={field.onChange}
-                        items={conversationItems}
-                        ariaLabel={localize('com_ui_chat')}
-                        selectId="schedule-target-conversation"
-                        isCollapsed={false}
-                        showCarat={true}
-                        placement="bottom-start"
-                        portal={false}
-                        matchTriggerWidth={true}
-                        variant="field"
-                      />
-                    )}
-                  />
-                  {conversations.hasNextPage && (
-                    <Button
-                      type="button"
-                      variant="link"
-                      disabled={conversations.isFetchingNextPage}
-                      onClick={() => void conversations.fetchNextPage()}
-                    >
-                      {localize('com_ui_load_more')}
-                    </Button>
+                <Controller
+                  name="targetConversationId"
+                  control={control}
+                  render={({ field }) => (
+                    <ControlCombobox
+                      selectedValue={field.value}
+                      displayValue={
+                        conversationItems.find((item) => item.value === field.value)?.label ??
+                        selectedConversation.data?.title ??
+                        field.value
+                      }
+                      selectPlaceholder={localize('com_ui_select')}
+                      searchPlaceholder={localize('com_ui_search')}
+                      onSearchChange={setConversationSearch}
+                      listFooter={
+                        conversations.hasNextPage && (
+                          <Button
+                            type="button"
+                            variant="link"
+                            disabled={conversations.isFetchingNextPage}
+                            onClick={() => void conversations.fetchNextPage()}
+                          >
+                            {localize('com_ui_load_more')}
+                          </Button>
+                        )
+                      }
+                      setValue={field.onChange}
+                      items={conversationItems}
+                      ariaLabel={localize('com_ui_chat')}
+                      selectId="schedule-target-conversation"
+                      isCollapsed={false}
+                      showCarat={true}
+                      placement="bottom-start"
+                      portal={false}
+                      matchTriggerWidth={true}
+                      variant="field"
+                    />
                   )}
-                </>
+                />
               )}
             </fieldset>
 
