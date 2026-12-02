@@ -120,6 +120,11 @@ async def frontend(request: Request) -> Response:
         if (request.url.path not in _ACTION_OAUTH_SPA_PATHS and get_settings().auth_mode != "none"
                 and not _store().session(request.cookies.get(COOKIE, ""))):
             return RedirectResponse("/auth/login", status_code=303)
+        if request.url.path in {"/", "/c", "/c/"}:
+            target = "/c/new"
+            if request.url.query:
+                target += "?" + request.url.query
+            return RedirectResponse(target, status_code=307)
     try:
         root = bundled_frontend()
     except (OSError, ValueError, tarfile.TarError):

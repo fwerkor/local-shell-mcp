@@ -32,7 +32,13 @@ async def test_react_assets_and_routes(tmp_path, monkeypatch):
     monkeypatch.setattr(frontend, "bundled_frontend", lambda: bundle)
     app = Starlette(routes=frontend.frontend_routes())
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-        assert (await client.get("/")).status_code == 200
+        for uri in ("/", "/c", "/c/"):
+            for method in ("GET", "HEAD"):
+                response = await client.request(method, uri)
+                assert response.status_code == 307
+                assert response.headers["location"] == "/c/new"
+        response = await client.get("/c?prompt=hello%20world")
+        assert response.headers["location"] == "/c/new?prompt=hello%20world"
         assert (await client.get("/c/new")).status_code == 200
         assert "LSM WebUI" in (await client.get("/control/files")).text
         for uri in ("/skills", "/skills/new", "/skills/deployment:code-humanizer",

@@ -68,14 +68,18 @@ export const router = createBrowserRouter(
           children: [
             {
               index: true,
-              element: <Navigate to="/control/workspace" replace={true} />,
+              element: <Navigate to="/c/new" replace />,
             },
             {
               path: 'control/:section?',
               element: <LsmControl />,
             },
             {
-              path: 'c/:conversationId?',
+              path: 'c',
+              element: <Navigate to="/c/new" replace />,
+            },
+            {
+              path: 'c/:conversationId',
               element: <ChatRoute />,
             },
             {
