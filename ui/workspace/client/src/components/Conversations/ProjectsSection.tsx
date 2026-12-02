@@ -321,19 +321,6 @@ const ProjectItem = memo(
                   ],
             )}
           >
-            <TooltipAnchor
-              description={localize('com_ui_new_chat_in_project', { name: project.name })}
-              render={
-                <a
-                  href={projectChatPath}
-                  aria-label={localize('com_ui_new_chat_in_project', { name: project.name })}
-                  className={rowActionClassName}
-                  onClick={startChat}
-                >
-                  <NewChatIcon className="h-4 w-4" />
-                </a>
-              }
-            />
             <DropdownPopup
               portal={true}
               focusLoop={true}
@@ -352,6 +339,19 @@ const ProjectItem = memo(
                 </Ariakit.MenuButton>
               }
               items={menuItems}
+            />
+            <TooltipAnchor
+              description={localize('com_ui_new_chat_in_project', { name: project.name })}
+              render={
+                <a
+                  href={projectChatPath}
+                  aria-label={localize('com_ui_new_chat_in_project', { name: project.name })}
+                  className={rowActionClassName}
+                  onClick={startChat}
+                >
+                  <NewChatIcon className="h-4 w-4" />
+                </a>
+              }
             />
           </div>
         </div>
