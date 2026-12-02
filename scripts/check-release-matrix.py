@@ -63,8 +63,8 @@ def main() -> int:
     if validate_job.get("outputs", {}).get("tag") != "${{ steps.version.outputs.tag }}":
         print("The release tag must be an output of release validation.")
         return 1
-    if "scripts/check-release-version.py" not in step_script(validate_job, "Resolve and validate unpublished release version"):
-        print("Release validation must reject duplicates before building artifacts.")
+    if "scripts/check-release-version.py" not in step_script(validate_job, "Resolve, validate and pin unpublished release version"):
+        print("Release validation must reject duplicates and pin the tag before building artifacts.")
         return 1
     release_source_script = step_script(validate_job, "Validate release source")
     if "refs/heads/${DEFAULT_BRANCH}" not in release_source_script:
@@ -208,6 +208,12 @@ def main() -> int:
         return 1
 
     github_release_job = jobs.get("github-release", {})
+    release_steps = github_release_job.get("steps", [])
+    verify_step = next((i for i, step in enumerate(release_steps) if step.get("name") == "Verify pinned release tag"), -1)
+    publish_step = next((i for i, step in enumerate(release_steps) if step.get("name") == "Publish GitHub release"), -1)
+    if not (0 <= verify_step < publish_step) or "--verify-pinned-tag" not in step_script(github_release_job, "Verify pinned release tag"):
+        print("GitHub release publication must verify the pinned tag before publishing.")
+        return 1
     checksum_script = step_script(github_release_job, "Generate SHA256 checksums")
     if "find . -maxdepth 1 -type f" not in checksum_script:
         print("GitHub release checksums must only enumerate regular release files.")

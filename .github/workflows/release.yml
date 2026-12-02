@@ -61,7 +61,7 @@ jobs:
             exit 1
           fi
 
-      - name: Resolve and validate unpublished release version
+      - name: Resolve, validate and pin unpublished release version
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -129,15 +129,17 @@ jobs:
 
       - name: Build OpenTUI runtime and embedded WebUI
         working-directory: ui
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../scripts/install-bun-dependencies.sh
           bun run typecheck
           bun run build
 
       - name: Build integrated React WebUI
         working-directory: ui/workspace
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../../scripts/install-bun-dependencies.sh
           bun run build
 
       - name: Generate React release archive
@@ -242,15 +244,17 @@ jobs:
 
       - name: Build embedded WebUI only
         working-directory: ui
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../scripts/install-bun-dependencies.sh
           bun run typecheck
           bun run build:web
 
       - name: Build the integrated React payload
         working-directory: ui/workspace
+        shell: bash
         run: |
-          bun install --frozen-lockfile
+          bash ../../scripts/install-bun-dependencies.sh
           bun run build
 
       - name: Embed the integrated React payload
@@ -599,6 +603,9 @@ jobs:
             exit 1
           fi
           sha256sum -- "${files[@]}" > SHA256SUMS
+
+      - name: Verify pinned release tag
+        run: python scripts/check-release-version.py --verify-pinned-tag
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
