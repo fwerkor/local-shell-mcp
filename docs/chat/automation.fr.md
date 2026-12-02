@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Objectifs, conversations planifiées et travaux à long terme
 
@@ -31,6 +31,8 @@ Le mécanisme de gestion des objectifs du client MCP externe est distinct. Pour 
 Ouvrez la gestion des conversations programmées. Créez un calendrier avec un nom descriptif, un agent préenregistré, une zone horaire et une fréquence de communication. Choisissez l’objet de la conversation ; vous pouvez également sélectionner un projet pour une nouvelle conversation. Sauvegardez et activez le calendrier. Utilisez le contrôle manuel pour vérifier la configuration avant de l’utiliser.
 
 Les cadences supportées incluent les heures, les jours de la semaine, la semaine entière, le calendrier à cinq dates, ainsi que l’exécution continue des tâches. L’exécution continue commence après un délai configuré ; un délai nul peut entraîner une charge continue sur le serveur et les machines. Les horaires de répétition ordinaires exigent un intervalle minimum de cinq minutes. Utilisez un fuseau horaire spécifique fourni par IANA, comme `Asia/Shanghai` ou `UTC`. Vérifiez l’horaire affiché après avoir enregistré les données.
+
+Par défaut, les tâches continues sont désactivées après cinq échecs consécutifs. Modifiez la limite ou définissez-la à 0 pour la désactiver. Une exécution réussie ou interrompue, ainsi que la réactivation de la tâche, réinitialisent le compteur. Les statistiques cumulées sont conservées.
 
 Exemple cron pour 09:00 les jours ouvrés :
 

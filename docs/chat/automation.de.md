@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Ziele, geplante Gespräche sowie langfristige Aufgaben
 
@@ -31,6 +31,8 @@ Das externe Zielmechanismus des MCP-Klients ist getrennt voneinander. Weitere In
 Öffnen Sie die Funktion zur Verwaltung der geplanten Chats. Erstellen Sie eine Tagesplanung mit einem beschreibenden Namen, einer gespeicherten Agentin, einem Anweisungsfeld, der Zeitzone sowie der Frequenz der Chats. Wählen Sie anschließend das Ziel für die Chats aus – optional können Sie auch ein Projekt für einen neuen Chat auswählen. Speichern Sie die Tagesplanung und aktivieren Sie sie. Nutzen Sie die Möglichkeit zur manuellen Ausführung, um die Konfiguration vor der Verwendung zu überprüfen.
 
 Die unterstützten Zeitpläne umfassen Stunden-, Tages- und Wochenabläufe sowie eine kontinuierliche Ausführung der Aufgaben. Die kontinuierliche Ausführung beginnt nach einer festgelegten Verzögerung. Eine Verzögerung von null Minuten kann dazu führen, dass der Prozessor und die Maschine weiterhin mit hoher Leistung arbeiten. Übliche wiederkehrende Zeitpläne setzen eine Mindestabstände von fünf Minuten voraus. Verwenden Sie dazu einen expliziten IANA-Zeitzone-Code. `Asia/Shanghai` Oder `UTC`Überprüfen Sie anschließend die angezeigten Daten des nächsten Laufes nach dem Speichern.
+
+Kontinuierliche Zeitpläne werden standardmäßig nach fünf aufeinanderfolgenden Fehlern deaktiviert. Das Limit lässt sich ändern oder mit 0 deaktivieren. Erfolg, Unterbrechung und erneute Aktivierung setzen den Zähler zurück. Die kumulierte Fehlerstatistik bleibt erhalten.
 
 Ein cron-Beispiel für 09:00 Uhr an Werktagen:
 

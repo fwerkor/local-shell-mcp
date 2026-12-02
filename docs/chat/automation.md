@@ -30,6 +30,8 @@ Open scheduled chat management. Create a schedule with a descriptive name, a sav
 
 Supported cadence includes hourly, daily, weekdays, weekly, five-field cron and continuous execution. Continuous execution starts subsequent occurrences after the configured delay; a zero delay can generate sustained provider and machine load. Ordinary recurring schedules enforce a minimum interval of five minutes. Use an explicit IANA timezone such as `Asia/Shanghai` or `UTC`; inspect the displayed next run after saving.
 
+Continuous schedules automatically disable after five consecutive failed occurrences by default. Set the consecutive failure limit to 0 to disable this safeguard, or choose a different limit. A successful or interrupted occurrence resets the consecutive count; enabling a disabled schedule starts a fresh streak. Lifetime failure statistics are retained.
+
 A cron example for 09:00 on weekdays:
 
 ```text

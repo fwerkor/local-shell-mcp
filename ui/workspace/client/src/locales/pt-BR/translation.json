@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "Contínuo",
   "com_ui_schedule_delay_minutes": "Espera após a conclusão (minutos)",
   "com_ui_schedule_runs_continuous": "Executa novamente {{minutes}} min após a conclusão",
+  "com_ui_schedule_failure_limit": "Limite de falhas consecutivas",
   "com_ui_schedule_delay_invalid": "Insira um inteiro de 0 a {{max}}.",
   "com_ui_schedule_hourly": "De hora em hora",
   "com_ui_schedule_last_run": "Última execução",

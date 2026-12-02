@@ -27,6 +27,8 @@ import {
   cadenceIntervalMinutes,
   SCHEDULE_CRON_MAX_LENGTH,
   SCHEDULE_CONTINUOUS_MAX_DELAY,
+  SCHEDULE_CONTINUOUS_DEFAULT_FAILURE_LIMIT,
+  SCHEDULE_CONTINUOUS_MAX_FAILURE_LIMIT,
 } from 'librechat-data-provider';
 import type {
   TSchedule,
@@ -85,6 +87,7 @@ type ScheduleFormValues = {
    *  user who tries a preset does not lose the expression they typed. */
   expression: string;
   delayMinutes: number;
+  maxConsecutiveFailures: number;
   timezone: string;
 };
 
@@ -128,6 +131,7 @@ const getDefaultValues = (schedule?: TSchedule): ScheduleFormValues => {
       daysOfWeek: DEFAULT_WEEKLY_DAYS,
       expression: DEFAULT_CRON,
       delayMinutes: 0,
+      maxConsecutiveFailures: SCHEDULE_CONTINUOUS_DEFAULT_FAILURE_LIMIT,
       timezone: localTimezone,
     };
   }
@@ -152,6 +156,8 @@ const getDefaultValues = (schedule?: TSchedule): ScheduleFormValues => {
       daysOfWeek: DEFAULT_WEEKLY_DAYS,
       expression: DEFAULT_CRON,
       delayMinutes: cadence.delayMinutes,
+      maxConsecutiveFailures:
+        cadence.maxConsecutiveFailures ?? SCHEDULE_CONTINUOUS_DEFAULT_FAILURE_LIMIT,
     };
   }
   if (isCronCadence(cadence)) {
@@ -166,6 +172,7 @@ const getDefaultValues = (schedule?: TSchedule): ScheduleFormValues => {
       daysOfWeek: DEFAULT_WEEKLY_DAYS,
       expression: cadence.expression,
       delayMinutes: 0,
+      maxConsecutiveFailures: SCHEDULE_CONTINUOUS_DEFAULT_FAILURE_LIMIT,
     };
   }
   return {
@@ -178,17 +185,28 @@ const getDefaultValues = (schedule?: TSchedule): ScheduleFormValues => {
       : DEFAULT_WEEKLY_DAYS,
     expression: DEFAULT_CRON,
     delayMinutes: 0,
+    maxConsecutiveFailures: SCHEDULE_CONTINUOUS_DEFAULT_FAILURE_LIMIT,
   };
 };
 
 type CadenceFormValues = Pick<
   ScheduleFormValues,
-  'frequency' | 'hour' | 'minute' | 'daysOfWeek' | 'expression' | 'delayMinutes'
+  | 'frequency'
+  | 'hour'
+  | 'minute'
+  | 'daysOfWeek'
+  | 'expression'
+  | 'delayMinutes'
+  | 'maxConsecutiveFailures'
 >;
 
 const buildCadence = (values: CadenceFormValues): TScheduleCadence => {
   if (values.frequency === 'continuous') {
-    return { frequency: 'continuous', delayMinutes: values.delayMinutes };
+    return {
+      frequency: 'continuous',
+      delayMinutes: values.delayMinutes,
+      maxConsecutiveFailures: values.maxConsecutiveFailures,
+    };
   }
   if (values.frequency === 'cron') {
     return { frequency: 'cron', expression: values.expression.trim() };
@@ -247,6 +265,7 @@ export default function ScheduleDialog({
   const daysOfWeek = watch('daysOfWeek');
   const expression = watch('expression');
   const delayMinutes = watch('delayMinutes');
+  const maxConsecutiveFailures = watch('maxConsecutiveFailures');
   const timezone = watch('timezone');
   const selectedAgentId = watch('agent_id');
   const target = watch('target');
@@ -442,7 +461,8 @@ export default function ScheduleDialog({
     dirtyFields.minute === true ||
     dirtyFields.daysOfWeek != null ||
     dirtyFields.expression === true ||
-    dirtyFields.delayMinutes === true;
+    dirtyFields.delayMinutes === true ||
+    dirtyFields.maxConsecutiveFailures === true;
   /** Whether this submit changes the schedule's TIMING. The zone alone re-times
    *  every occurrence (the server recomputes the next run and re-measures the
    *  interval floor against the effective cadence/zone pair), so the floor below
@@ -541,9 +561,18 @@ export default function ScheduleDialog({
   /** Read by the summary, the preview and the interval floor, each of which walks
    *  croner. Memoized so a name or prompt keystroke does not re-derive all three. */
   const previewCadence = useMemo(
-    () => buildCadence({ frequency, hour, minute, daysOfWeek, expression, delayMinutes }),
+    () =>
+      buildCadence({
+        frequency,
+        hour,
+        minute,
+        daysOfWeek,
+        expression,
+        delayMinutes,
+        maxConsecutiveFailures,
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `daysKey` IS `daysOfWeek`
-    [frequency, hour, minute, daysKey, expression, delayMinutes],
+    [frequency, hour, minute, daysKey, expression, delayMinutes, maxConsecutiveFailures],
   );
 
   /** Weekly with nothing selected is expressible in the form but not on the wire (the
@@ -598,7 +627,17 @@ export default function ScheduleDialog({
     (Number.isInteger(delayMinutes) &&
       delayMinutes >= 0 &&
       delayMinutes <= SCHEDULE_CONTINUOUS_MAX_DELAY);
+  const failureLimitIsValid =
+    frequency !== 'continuous' ||
+    (Number.isInteger(maxConsecutiveFailures) &&
+      maxConsecutiveFailures >= 0 &&
+      maxConsecutiveFailures <= SCHEDULE_CONTINUOUS_MAX_FAILURE_LIMIT);
   const resolveCadenceError = (): string | null => {
+    if (!failureLimitIsValid) {
+      return localize('com_ui_schedule_delay_invalid', {
+        max: SCHEDULE_CONTINUOUS_MAX_FAILURE_LIMIT,
+      });
+    }
     if (!delayIsValid) {
       return localize('com_ui_schedule_delay_invalid', { max: SCHEDULE_CONTINUOUS_MAX_DELAY });
     }
@@ -615,6 +654,7 @@ export default function ScheduleDialog({
     cronIsValid &&
     daysAreValid &&
     delayIsValid &&
+    failureLimitIsValid &&
     !belowFloor &&
     !isLoading &&
     (target !== 'existing' || !!targetConversationId);
@@ -960,20 +1000,43 @@ export default function ScheduleDialog({
             </fieldset>
 
             {frequency === 'continuous' ? (
-              <div className="space-y-2">
-                <Label htmlFor="schedule-delay" className="text-sm font-medium text-text-primary">
-                  {localize('com_ui_schedule_delay_minutes')}
-                </Label>
-                <Input
-                  id="schedule-delay"
-                  type="number"
-                  min={0}
-                  max={SCHEDULE_CONTINUOUS_MAX_DELAY}
-                  step={1}
-                  aria-invalid={!delayIsValid}
-                  aria-describedby="schedule-cadence-message"
-                  {...register('delayMinutes', { valueAsNumber: true })}
-                />
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="schedule-delay" className="text-sm font-medium text-text-primary">
+                    {localize('com_ui_schedule_delay_minutes')}
+                  </Label>
+                  <Input
+                    id="schedule-delay"
+                    type="number"
+                    min={0}
+                    max={SCHEDULE_CONTINUOUS_MAX_DELAY}
+                    step={1}
+                    aria-invalid={!delayIsValid}
+                    aria-describedby="schedule-cadence-message"
+                    {...register('delayMinutes', { valueAsNumber: true })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label
+                    htmlFor="schedule-failure-limit"
+                    className="text-sm font-medium text-text-primary"
+                  >
+                    {localize('com_ui_schedule_failure_limit')}
+                  </Label>
+                  <Input
+                    id="schedule-failure-limit"
+                    type="number"
+                    min={0}
+                    max={SCHEDULE_CONTINUOUS_MAX_FAILURE_LIMIT}
+                    step={1}
+                    aria-invalid={!failureLimitIsValid}
+                    aria-describedby="schedule-failure-limit-hint schedule-cadence-message"
+                    {...register('maxConsecutiveFailures', { valueAsNumber: true })}
+                  />
+                  <p id="schedule-failure-limit-hint" className="text-xs text-text-secondary">
+                    0 = {localize('com_ui_unlimited')}
+                  </p>
+                </div>
               </div>
             ) : frequency === 'cron' ? (
               <div className="grid gap-4 md:grid-cols-2">

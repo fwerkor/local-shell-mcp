@@ -31,6 +31,8 @@ _ACTIVE: set[asyncio.Task] = set()
 _LIMITS = {'minIntervalMinutes': 5, 'requireProject': False}
 _DAY_MS = 86_400_000
 _MAX_CONTINUOUS_DELAY_MINUTES = 525_600
+_DEFAULT_CONTINUOUS_FAILURE_LIMIT = 5
+_MAX_CONTINUOUS_FAILURE_LIMIT = 1000
 _SCOPE_KEY = 'executionScopes'
 
 
@@ -95,6 +97,10 @@ def _cron_field(source, lower, upper, *, weekday=False):
     return items
 
 
+def _continuous_failure_limit(cadence):
+    return cadence.get('maxConsecutiveFailures', _DEFAULT_CONTINUOUS_FAILURE_LIMIT)
+
+
 def _parse_cadence(value):
     if not isinstance(value, dict):
         raise HTTPException(400, detail='Invalid schedule cadence')
@@ -103,6 +109,9 @@ def _parse_cadence(value):
         delay = value.get('delayMinutes')
         if type(delay) is not int or not 0 <= delay <= _MAX_CONTINUOUS_DELAY_MINUTES:
             raise HTTPException(400, detail='Invalid continuous schedule delay')
+        limit = _continuous_failure_limit(value)
+        if type(limit) is not int or not 0 <= limit <= _MAX_CONTINUOUS_FAILURE_LIMIT:
+            raise HTTPException(400, detail='Invalid continuous schedule failure limit')
         return frequency, delay
     if frequency == 'cron':
         expression = value.get('expression')
@@ -322,6 +331,8 @@ def _present(row, database):
         'enabled': bool(row['enabled']),
         'configRevision': row['revision'],
         'runCount': row['run_count'], 'failureCount': row['failure_count'],
+        'consecutiveFailureCount': row['consecutive_failure_count'],
+        **({'disabledReason': row['disabled_reason']} if row['disabled_reason'] else {}),
         'lastRun': json.loads(row['last_run']) if row['last_run'] else None,
         'nextRunAt': _iso(row['next_run']) if row['enabled'] and row['next_run'] else None,
         'inFlight': [{'conversationId': record['conversation_id']} for record in active],
@@ -415,7 +426,7 @@ async def schedule(request: Request):
                       or config['timezone'] != json.loads(row['config'])['timezone'])
     with repo.database.connect() as db:
         db.execute('BEGIN IMMEDIATE')
-        latest = db.execute('SELECT revision,enabled,next_run,config FROM webui_schedules WHERE id=? AND owner=?',
+        latest = db.execute('SELECT revision,enabled,next_run,config,consecutive_failure_count,disabled_reason FROM webui_schedules WHERE id=? AND owner=?',
                             (sid, owner)).fetchone()
         if latest is None:
             raise HTTPException(404, detail='Schedule not found')
@@ -459,9 +470,20 @@ async def schedule(request: Request):
             # The scheduler may claim the due occurrence after the first read.
             # Preserve the latest next_run under the same SQLite write lease.
             next_at = latest['next_run'] if enabled else None
+        continuous = config['cadence']['frequency'] == 'continuous'
+        reset_failures = (enabled and not latest['enabled']) or (
+            continuous != (latest_config['cadence']['frequency'] == 'continuous'))
+        consecutive = 0 if reset_failures else latest['consecutive_failure_count']
+        reason = latest['disabled_reason'] if not reset_failures else None
+        if enabled:
+            reason = None
+            limit = _continuous_failure_limit(config['cadence']) if continuous else 0
+            if limit and consecutive >= limit:
+                enabled, next_at, reason = False, None, 'too_many_failures'
         db.execute('UPDATE webui_schedules SET config=?,enabled=?,next_run=?,'
-                   'revision=revision+1,updated_at=? WHERE id=? AND owner=?',
-                   (_json(config), int(enabled), next_at, _now(), sid, owner))
+                   'consecutive_failure_count=?,disabled_reason=?,revision=revision+1,updated_at=? '
+                   'WHERE id=? AND owner=?',
+                   (_json(config), int(enabled), next_at, consecutive, reason, _now(), sid, owner))
     return JSONResponse(_present(_find(owner, sid, repo.database), repo.database))
 
 
@@ -628,14 +650,26 @@ def _settle(database, occurrence_id, status, *, conversation_id=None, run_id=Non
                     'firedAt': _iso(row['due_at'])}
             if error:
                 data['error'] = error
-            db.execute('UPDATE webui_schedules SET run_count=run_count+1,'
-                       'failure_count=failure_count+?,last_run=?,updated_at=? WHERE id=?',
-                       (int(status != 'success'), _json(data), _now(), row['schedule_id']))
-            schedule = db.execute('SELECT config,enabled FROM webui_schedules WHERE id=?',
+            schedule = db.execute('SELECT * FROM webui_schedules WHERE id=?',
                                   (row['schedule_id'],)).fetchone()
-            if schedule is not None and schedule['enabled']:
-                cadence = json.loads(schedule['config'])['cadence']
-                if cadence['frequency'] == 'continuous':
+            if schedule is None:
+                return
+            cadence = json.loads(schedule['config'])['cadence']
+            continuous = cadence['frequency'] == 'continuous'
+            consecutive = (schedule['consecutive_failure_count'] + 1
+                           if continuous and status == 'error' else 0)
+            db.execute('UPDATE webui_schedules SET run_count=run_count+1,'
+                       'failure_count=failure_count+?,consecutive_failure_count=?,last_run=?,updated_at=? WHERE id=?',
+                       (int(status != 'success'), consecutive, _json(data), _now(), row['schedule_id']))
+            if schedule['enabled'] and continuous:
+                limit = _continuous_failure_limit(cadence)
+                if limit and consecutive >= limit:
+                    # Settlement and disabling share the claim transaction. No
+                    # additional occurrence may be claimed after the threshold.
+                    db.execute("UPDATE webui_schedules SET enabled=0,next_run=NULL,"
+                               "disabled_reason='too_many_failures',revision=revision+1 WHERE id=?",
+                               (row['schedule_id'],))
+                else:
                     settled = db.execute('SELECT * FROM webui_schedule_runs WHERE id=?',
                                          (occurrence_id,)).fetchone()
                     db.execute('UPDATE webui_schedules SET next_run=? WHERE id=?',
@@ -705,7 +739,8 @@ async def _dispatch(occurrence, database):
                            (_json(current_config), sid))
         if not fresh:
             if generation.status != 'running':
-                status = 'success' if generation.status == 'complete' else 'interrupted'
+                status = ('success' if generation.status == 'complete' else
+                          'error' if generation.status == 'error' else 'interrupted')
                 _settle(database, occurrence_id, status,
                         conversation_id=generation.conversation_id, run_id=generation.run_id)
                 return

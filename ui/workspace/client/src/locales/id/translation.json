@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "Berkelanjutan",
   "com_ui_schedule_delay_minutes": "Jeda setelah selesai (menit)",
   "com_ui_schedule_runs_continuous": "Jalankan lagi {{minutes}} menit setelah selesai",
+  "com_ui_schedule_failure_limit": "Batas kegagalan berturut-turut",
   "com_ui_schedule_delay_invalid": "Masukkan bilangan bulat dari 0 hingga {{max}}.",
   "com_ui_schedule_hourly": "Setiap jam",
   "com_ui_schedule_last_run": "Lari terakhir",

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Objetivos, charlas programadas y tareas que requieren tiempo para su ejecución
 
@@ -31,6 +31,8 @@ El mecanismo de objetivos del cliente externo MCP es independiente. Para obtener
 Abra la gestión de chat programado. Cree un horario con un nombre descriptivo, un agente guardado, un prompt, la zona horaria y la frecuencia de las conversaciones. Elija el objetivo de la conversación; opcionalmente, seleccione un proyecto para iniciar una nueva conversación. Guarde y active el horario. Utilice el control de ejecución manual para validar la configuración antes de utilizarlo.
 
 Las pautas de ejecución compatibles incluyen horarios diarios, semanales, cronogramas de cinco campos, y ejecución continua. La ejecución continua comienza en el momento en que se producen los eventos después del tiempo de retraso configurado; un retraso nulo puede causar una carga continua en el proveedor y en la máquina. Los horarios recurrentes ordinarios requieren que haya un intervalo mínimo de cinco minutos entre cada ejecución. Se recomienda utilizar un huso horario específico de IANA, como `Asia/Shanghai` o `UTC`. Consulte el resultado de la próxima ejecución después de guardar los ajustes.
+
+De forma predeterminada, las ejecuciones continuas se desactivan tras cinco fallos consecutivos. Cambia el límite o establece 0 para desactivarlo. Una ejecución correcta o interrumpida reinicia el contador, al igual que volver a activar la tarea. Se conservan las estadísticas acumuladas de fallos.
 
 Ejemplo de cron a las 09:00 los días laborables:
 

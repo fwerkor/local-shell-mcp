@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Tujuan-tujuan yang ingin dicapai, percakapan-percakapan yang direncanakan, serta pekerjaan-pekerjaan yang membutuhkan waktu lama untuk diselesaikan.
 
@@ -31,6 +31,8 @@ Mekanisme klien MCP eksternal tersebut merupakan sesuatu yang terpisah dari meka
 Buka pengelolaan percakapan yang telah dijadwalkan. Buatlah jadwal dengan memberikan nama yang deskriptif, agen yang akan bertugas, waktu zona, serta ritme percakapan. Pilih target pembicaraan yang diinginkan; jika perlu, pilih proyek tertentu untuk percakapan baru tersebut. Simpan dan aktifkan jadwal tersebut. Gunakan fitur pengendalian eksekusi manual untuk memeriksa konfigurasi sebelum menggunakannya.
 
 Jadwal yang didukung mencakup jadwal harian, mingguan, serta eksekusi secara terus-menerus setelah terjadi peristiwa tertentu. Eksekusi secara terus-menerus dimulai setelah terjadi peristiwa tersebut, setelah adanya penundaan yang telah ditentukan. Penundaan yang nol dapat menyebabkan beban kerja pada penyedia layanan dan mesin yang meningkat secara berkelanjutan. Jadwal yang berulang biasanya memiliki interval minimal lima menit. Gunakan zona waktu IANA yang jelas, seperti `Asia/Shanghai` atau `UTC`. Periksa hasil eksekusi setelah proses penyimpanan selesai.
+
+Jadwal berkelanjutan secara default dinonaktifkan setelah lima kegagalan berturut-turut. Ubah batas atau atur ke 0 untuk menonaktifkannya. Keberhasilan, interupsi, atau pengaktifan ulang mengatur ulang penghitung. Statistik kegagalan kumulatif tetap disimpan.
 
 Contoh cron untuk pukul 09:00 pada hari kerja:
 

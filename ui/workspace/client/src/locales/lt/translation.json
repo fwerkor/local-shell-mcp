@@ -2056,6 +2056,7 @@
   "com_ui_schedule_continuous": "Nuolat",
   "com_ui_schedule_delay_minutes": "Laukimas po užbaigimo (minutės)",
   "com_ui_schedule_runs_continuous": "Paleidžiama vėl praėjus {{minutes}} min po užbaigimo",
+  "com_ui_schedule_failure_limit": "Iš eilės įvykusių nesėkmių riba",
   "com_ui_schedule_delay_invalid": "Įveskite sveikąjį skaičių nuo 0 iki {{max}}.",
   "com_ui_schedule_hourly": "Kas valandą",
   "com_ui_schedule_last_run": "Paskutinis bėgimas",

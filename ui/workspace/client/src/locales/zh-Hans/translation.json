@@ -2063,6 +2063,7 @@
   "com_ui_schedule_continuous": "持续",
   "com_ui_schedule_delay_minutes": "执行结束后的等待时间（分钟）",
   "com_ui_schedule_runs_continuous": "每轮结束后等待 {{minutes}} 分钟再次执行",
+  "com_ui_schedule_failure_limit": "连续失败次数上限",
   "com_ui_schedule_delay_invalid": "请输入 0 至 {{max}} 的整数。",
   "com_ui_schedule_hourly": "每小时",
   "com_ui_schedule_last_run": "上次运行",

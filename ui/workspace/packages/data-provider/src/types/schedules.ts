@@ -65,9 +65,17 @@ export const cronCadenceSchema = z.object({
 export type TCronCadence = z.infer<typeof cronCadenceSchema>;
 
 export const SCHEDULE_CONTINUOUS_MAX_DELAY = 525_600;
+export const SCHEDULE_CONTINUOUS_DEFAULT_FAILURE_LIMIT = 5;
+export const SCHEDULE_CONTINUOUS_MAX_FAILURE_LIMIT = 1000;
 export const continuousCadenceSchema = z.object({
   frequency: z.literal('continuous'),
   delayMinutes: z.number().int().min(0).max(SCHEDULE_CONTINUOUS_MAX_DELAY),
+  maxConsecutiveFailures: z
+    .number()
+    .int()
+    .min(0)
+    .max(SCHEDULE_CONTINUOUS_MAX_FAILURE_LIMIT)
+    .optional(),
 });
 export type TContinuousCadence = z.infer<typeof continuousCadenceSchema>;
 
@@ -165,6 +173,7 @@ export type TSchedule = {
   inFlight?: Array<{ conversationId: string }>;
   runCount: number;
   failureCount: number;
+  consecutiveFailureCount?: number;
   configRevision?: number;
   createdAt: string;
   updatedAt: string;

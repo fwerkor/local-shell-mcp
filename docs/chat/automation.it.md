@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 01c14c19cf5addf99299993b57542259bcb40bbfb13600758b516a86c89e716b -->
+<!-- i18n-source-sha256: 72a188360245fc957fcc32837975ac7a4a6ef0dea2b0d7ccdc93cc927c1f2db6 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Obiettivi, chat di routine e lavoro che richiede tempo per essere completato
 
@@ -31,6 +31,8 @@ Il meccanismo di gestione dei client esterni del MCP è separato; per informazio
 Apri la gestione dei chatter programmati. Crea un calendario con un nome descrittivo, un agente da utilizzare, un prompt, la zona fuso oraria e il ritmo di svolgimento delle conversazioni. Seleziona l’oggetto della conversazione; opzionalmente, puoi selezionare un progetto per iniziare una nuova conversazione. Salva e abilita il calendario. Utilizza il controllo dell’esecuzione manuale per verificare la configurazione prima di utilizzarlo.
 
 Le modalità di esecuzione supportate includono: orari orari, giornalieri, nei giorni feriali, settimanali, cronologia a cinque campi e esecuzione continua. L’esecuzione continua inizia per le successive occorrenze, dopo il tempo di ritardo configurato; un tempo di ritardo pari a zero può causare un carico continuo sul provider e sulla macchina. Gli orari di esecuzione regolari prevedono un intervallo minimo di cinque minuti. È necessario utilizzare un fuso orario specifico IANA, ad esempio `Asia/Shanghai` o `UTC`; è possibile verificare l’orario della prossima esecuzione dopo aver salvato le impostazioni.
+
+Per impostazione predefinita, le attività continue vengono disattivate dopo cinque errori consecutivi. Modifica il limite o impostalo a 0 per disabilitarlo. Un’esecuzione riuscita o interrotta e la riattivazione azzerano il contatore. Le statistiche cumulative vengono conservate.
 
 Esempio cron per le 09:00 nei giorni feriali:
 
