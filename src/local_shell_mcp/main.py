@@ -212,6 +212,9 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
             model_refresh_task = None
             if enabled:
                 from .webui.model_discovery import serve_model_refresh
+                from .webui.provider_plugins.packages import cleanup
+
+                cleanup()
 
                 model_refresh_task = asyncio.create_task(
                     serve_model_refresh(generation_store.database), name="model-catalog-refresh")
@@ -234,6 +237,9 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
 
                     await shutdown_schedule_worker()
                     await shutdown_generations()
+                    from .webui.provider_plugins.flows import shutdown as shutdown_plugin_flows
+
+                    await shutdown_plugin_flows()
                 if generation_retention_task is not None:
                     generation_retention_task.cancel()
                     await asyncio.gather(generation_retention_task, return_exceptions=True)

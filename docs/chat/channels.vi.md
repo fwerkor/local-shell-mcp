@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kênh truyền và các mô hình
 
@@ -33,11 +33,11 @@ Hãy sử dụng TLS cho các điểm cuối xa, hạn chế truy cập vào cá
 
 Các thông tin về OpenAI có thể được cấu hình trước khi bắt đầu sử dụng, bằng cách sử dụng các giá trị như `LOCAL_SHELL_MCP_MODEL_BASE_URL` (hoặc `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL`, và `LOCAL_SHELL_MCP_MODEL_API_KEY` (hoặc `OPENAI_API_KEY`). Các thông tin về Anthropic và Google cũng có thể được truy cập thông qua các giá trị như `ANTHROPIC_API_KEY` và `GOOGLE_KEY` / `GOOGLE_API_KEY`. Các thông tin được lưu trữ sẽ có hiệu lực hơn so với các mặc định do môi trường cung cấp. Hãy sử dụng các kênh có tên để kết nối nhiều điểm cuối khác nhau. Các mặc định được cấu hình trong môi trường không phải là cách để bảo vệ bí mật của dịch vụ.
 
-## Xác thực tài khoản ChatGPT
+## Plugin nhà cung cấp
 
-Kênh account/Codex sử dụng quy trình xác thực dựa trên tài khoản ChatGPT, thay vì sử dụng chìa khóa API thông thường. Hãy bắt đầu quá trình xác thực từ bảng quản lý kênh, sau đó đăng nhập vào trang xác thực chính thức. Trong trường hợp triển khai trên máy tính cục bộ, quá trình xác thực có thể diễn ra tự động. Nếu trình duyệt không thể truy cập được địa chỉ URL liên quan đến quá trình xác thực, hãy sao chép toàn bộ địa chỉ URL đó vào ô địa chỉ của trình duyệt và nhập vào hộp thoại xác thực. Không mong đợi sự thành công trong quá trình kết nối tại địa chỉ này.
+Trong cài đặt kênh, chọn OpenCode (tự động phát hiện plugin V1/V2) và cài đặt gói npm, kho Git HTTPS hoặc mô-đun cục bộ đáng tin cậy. Làm theo hướng dẫn xác thực rồi lưu kênh. Plugin chạy mã trên Controller; chỉ dùng mã đáng tin cậy và quyền truy cập nhà cung cấp được cấp phép.
 
-Coi URL callback là thông tin xác thực: không bao giờ gửi nó trong cuộc trò chuyện hoặc công khai. Controller lưu thông tin cấp quyền trên máy chủ và làm mới thông tin xác thực khi có thể. Cấp quyền lại nếu tài khoản hết hạn hoặc quyền truy cập bị thu hồi. Các mô hình khả dụng, giới hạn gói và cách sử dụng được phép do dịch vụ tài khoản thượng nguồn quyết định; LSM không cung cấp thêm hạn mức đăng ký.
+Kênh Codex tích hợp trước đây đã ngừng hoạt động. Xác thực lại kênh tài khoản hiện có bằng plugin tương thích để giữ tên và tham chiếu hội thoại. Thông tin xác thực cũ không được nhập tự động.
 
 ## Mô hình khám phá và các giới hạn liên quan đến bối cảnh
 

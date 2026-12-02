@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanal-kanal dan model-modelnya
 
@@ -33,11 +33,11 @@ Gunakan TLS untuk titik akhir yang berada di lokasi jauh. Batasi akses hanya ke 
 
 Profil yang disertakan dalam OpenAI dapat dikonfigurasi sebelum aplikasi dijalankan, menggunakan nilai-nilai seperti `LOCAL_SHELL_MCP_MODEL_BASE_URL` (atau `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL`, dan `LOCAL_SHELL_MCP_MODEL_API_KEY` (atau `OPENAI_API_KEY`). Profil yang disertakan dalam Anthropic dan Google dapat membaca nilai-nilai seperti `ANTHROPIC_API_KEY` dan `GOOGLE_KEY`/`GOOGLE_API_KEY`. Profil yang disimpan akan memiliki prioritas lebih tinggi dibandingkan alternatif yang dihasilkan oleh lingkungan tempat aplikasi berjalan. Gunakan saluran-saluran yang memiliki nama tertentu untuk menangani beberapa endpoint yang independen. Pengaturan default yang disesuaikan oleh lingkungan bukanlah alternatif untuk melindungi rahasia layanan tersebut.
 
-## Autentikasi akun ChatGPT
+## Plugin penyedia
 
-Kanal/Codex menggunakan proses otentikasi yang berbasis pada akun ChatGPT yang didukung, bukan kunci API biasa. Proses otentikasi dapat dilakukan melalui pengelolaan kanal tersebut, dan login dilakukan di halaman otentikasi resmi. Dalam konteks penyebaran lokal, proses callback dapat dilakukan secara otomatis. Jika browser tidak dapat terhubung ke listener yang digunakan untuk proses otentikasi, maka URL callback tersebut perlu dikopykan dari bar alamat browser dan dimasukkan ke dalam dialog otentikasi. Kegagalan koneksi di alamat loopback merupakan hal yang wajar dalam proses otentikasi ini.
+Di pengaturan kanal, pilih OpenCode (plugin V1/V2 terdeteksi otomatis) dan instal paket npm, repositori Git HTTPS, atau modul lokal tepercaya. Ikuti petunjuk autentikasi lalu simpan kanal. Plugin menjalankan kode pada Controller; gunakan hanya kode tepercaya dan akses penyedia yang sah.
 
-Perlakukan URL callback sebagai kredensial: jangan pernah mengirimkannya di chat atau memublikasikannya. Controller menyimpan otorisasi di server dan memperbarui kredensial jika memungkinkan. Lakukan otorisasi ulang jika akun kedaluwarsa atau akses dicabut. Model yang tersedia, batas paket, dan penggunaan yang diizinkan ditentukan layanan akun hulu; LSM tidak menyediakan kuota langganan tambahan.
+Kanal Codex bawaan sebelumnya telah dihentikan. Otorisasi ulang kanal akun yang ada dengan plugin kompatibel agar nama dan referensi percakapan tetap terjaga. Kredensial lama tidak diimpor otomatis.
 
 ## Penemuan model dan batasan konteks
 

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 # 渠道与模型
 
 ## 配置渠道
@@ -32,11 +32,11 @@
 
 启动前可以通过 `LOCAL_SHELL_MCP_MODEL_BASE_URL`（或 `OPENAI_BASE_URL`）、`LOCAL_SHELL_MCP_MODEL` 和 `LOCAL_SHELL_MCP_MODEL_API_KEY`（或 `OPENAI_API_KEY`）配置内置 OpenAI 渠道。内置 Anthropic、Google 渠道分别读取 `ANTHROPIC_API_KEY` 和 `GOOGLE_KEY` / `GOOGLE_API_KEY`。已经保存的内置渠道优先于环境变量派生的默认值；多个独立端点应使用命名渠道。环境变量同样需要作为服务凭证保护。
 
-## ChatGPT 账户授权
+## 供应商插件
 
-账户/Codex 渠道采用受支持的 ChatGPT 账户授权流程，不需要普通 API Key。从渠道管理发起授权，在官方授权页面登录。本地部署可以自动接收回调。如果浏览器无法访问 loopback 监听器，从地址栏复制完整回调 URL，粘贴到授权对话框。手动流程中 loopback 页面出现连接失败是正常的。
+在渠道管理中选择 OpenCode 供应商（自动识别 V1 和 V2），安装可信的 npm 包、HTTPS Git 仓库或本地模块。插件可以声明认证方式、输入字段及模型。按照插件提供的授权流程登录，并保存渠道。插件将在控制端执行代码，请仅安装可信的插件，并遵守供应商的授权范围。
 
-回调 URL 属于凭证，不应发送到聊天中或公开分享。Controller 在服务端保存授权并在可行时刷新凭证。账户失效或授权撤销后需要重新授权。模型可用性、套餐额度与使用规则取决于上游账户服务，LSM 不会提供额外订阅额度。
+旧版内置 Codex 渠道已停用；在原渠道旁选择重新授权，使用兼容插件重新登录即可保留渠道名称和会话引用。不会自动导入旧凭据。
 
 ## 自动发现模型与上下文长度
 

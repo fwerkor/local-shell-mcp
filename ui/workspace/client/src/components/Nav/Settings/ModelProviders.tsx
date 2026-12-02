@@ -5,6 +5,7 @@ import useLocalize from '~/hooks/useLocalize';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiBaseUrl, request, QueryKeys } from 'librechat-data-provider';
+import ProviderPluginDialog from './ProviderPluginDialog';
 import SamplingFields, { samplingDraft, parseSampling } from '~/components/Endpoints/SamplingFields';
 import type { Sampling, SamplingDraft } from '~/components/Endpoints/SamplingFields';
 
@@ -32,6 +33,7 @@ type Profile = {
   configured: boolean;
   auth_method?: string;
   oauth_error?: string | null;
+  provider_plugin?: string;
   source: Source;
   routes?: Record<string, Member[]>;
   strategy?: string;
@@ -44,14 +46,6 @@ type Draft = { name: string; provider: Kind; base: string; models: string;
   contexts: Record<string, string>; sampling: Record<string, SamplingDraft>; apiKey: string;
   strategy: string; affinity: boolean; virtualModels: VirtualModel[] };
 type Editor = { original: Profile | null };
-type AccountMethod = { id: string; label: TranslationKeys; defaultName: string };
-const accountMethods: AccountMethod[] = [
-  { id: 'chatgpt', label: 'com_lsm_channel_oauth_chatgpt', defaultName: 'Codex' },
-];
-type Authorization = { method: AccountMethod; name: string; reauthorize: boolean; manual: boolean;
-  flow?: string; authorizationUrl?: string };
-export const isLoopback = (hostname = window.location.hostname) => /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\]|::1)$/i.test(hostname);
-const statusPath = (url: string, flow: string) => url + '/oauth/status?flow=' + encodeURIComponent(flow);
 
 const input = 'w-full rounded-lg border border-border-medium bg-surface-primary px-3 py-2 text-sm text-text-primary';
 const button = 'rounded-lg border border-border-medium px-3 py-2 text-sm text-text-primary hover:bg-surface-secondary disabled:opacity-40';
@@ -89,17 +83,13 @@ export default function ModelProviders() {
   const [loading, setLoading] = useState(true);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [addMenu, setAddMenu] = useState(false);
+  const [pluginDialog, setPluginDialog] = useState<{ name?: string; plugin?: string } | null>(null);
   const addMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (addMenu) {
       addMenuRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
   }, [addMenu]);
-  const [authorization, setAuthorization] = useState<Authorization | null>(null);
-  const [callback, setCallback] = useState('');
-  const [oauthBusy, setOauthBusy] = useState(false);
-  const [oauthError, setOauthError] = useState('');
-  const [callbackSent, setCallbackSent] = useState(false);
   const [draft, setDraft] = useState<Draft>(newDraft);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [forceDelete, setForceDelete] = useState<string | null>(null);
@@ -173,107 +163,6 @@ export default function ModelProviders() {
     setError('');
     setSuccess('');
   };
-  const beginOAuth = async (pending: Authorization) => {
-    setOauthBusy(true);
-    setOauthError('');
-    setCallbackSent(false);
-    // Open synchronously with the initiating click to avoid popup blockers.
-    const popup = window.open('', '_blank');
-    if (popup) popup.opener = null;
-    try {
-      const result = await request.post(url + '/oauth/start', {
-        method: pending.method.id, name: pending.name, reauthorize: pending.reauthorize,
-        manual: pending.manual,
-      }) as { flow: string; authorization_url: string; manual: boolean };
-      setAuthorization({ ...pending, flow: result.flow, authorizationUrl: result.authorization_url, manual: result.manual });
-      if (popup) popup.location.href = result.authorization_url;
-    } catch (reason) {
-      popup?.close();
-      setOauthError(errorMessage(reason));
-    } finally {
-      setOauthBusy(false);
-    }
-  };
-  const selectAccount = (method: AccountMethod, profile?: Profile) => {
-    setAddMenu(false);
-    setEditor(null);
-    setError('');
-    setSuccess('');
-    setCallback('');
-    setOauthError('');
-    setCallbackSent(false);
-    let name = profile?.name ?? method.defaultName;
-    for (let suffix = 2; !profile && channels.some((item) => item.name?.toLowerCase() === name.toLowerCase()); suffix++) {
-      name = method.defaultName + ' ' + suffix;
-    }
-    const pending = { method, name, reauthorize: Boolean(profile), manual: !isLoopback() };
-    setAuthorization(pending);
-    if (!pending.manual) void beginOAuth(pending);
-  };
-  const cancelOAuth = async () => {
-    const flow = authorization?.flow;
-    setAuthorization(null);
-    setCallback('');
-    setCallbackSent(false);
-    setOauthError('');
-    if (flow) {
-      try { await request.delete(statusPath(url, flow)); } catch { /* expired or already completed */ }
-    }
-  };
-  const submitCallback = async () => {
-    if (!authorization?.flow || !callback.trim()) return;
-    setOauthBusy(true);
-    setOauthError('');
-    try {
-      await request.post(statusPath(url, authorization.flow), { callback_url: callback.trim() });
-      setCallback('');
-      setCallbackSent(true);
-    } catch (reason) {
-      setOauthError(errorMessage(reason));
-    } finally {
-      setOauthBusy(false);
-    }
-  };
-  useEffect(() => {
-    if (!authorization?.flow) return;
-    let live = true;
-    let timer: number | undefined;
-    const poll = async () => {
-      try {
-        const result = await request.get(statusPath(url, authorization.flow!)) as
-          { status: string; name?: string; error?: string };
-        if (!live) return;
-        if (result.status === 'complete') {
-          const data = await request.get<Profiles>(url);
-          if (!live) return;
-          setProfiles(data.providers);
-          const connected = data.providers.find((item) => item.name === result.name);
-          if (connected) beginEdit(connected);
-          setAuthorization(null);
-          setCallback('');
-          setSuccess(localize('com_lsm_channel_oauth_connected'));
-          await Promise.all([QueryKeys.models, QueryKeys.endpoints, QueryKeys.tokenConfig].map((name) =>
-            client.invalidateQueries({ queryKey: [name], refetchType: 'all' })));
-          return;
-        }
-        if (result.status !== 'pending') {
-          setOauthError(result.error ?? localize('com_lsm_channel_oauth_ended'));
-          setAuthorization((current) => current ? { ...current, flow: undefined, authorizationUrl: undefined } : null);
-          setCallbackSent(false);
-          return;
-        }
-        if (live) timer = window.setTimeout(() => void poll(), 1000);
-      } catch (reason) {
-        if (live) {
-          setOauthError(errorMessage(reason));
-          setAuthorization((current) => current ? { ...current, flow: undefined, authorizationUrl: undefined } : null);
-          setCallbackSent(false);
-        }
-      }
-    };
-    void poll();
-    return () => { live = false; if (timer != null) window.clearTimeout(timer); };
-  }, [authorization?.flow, url]);
   const original = editor?.original;
   const base = draft.base.trim().replace(/\/+$/, '');
   const apiKey = draft.apiKey.trim();
@@ -446,25 +335,16 @@ export default function ModelProviders() {
       setBusy(false);
     }
   };
-  const callbackFields = <>
-    <label className="block space-y-1"><span>{localize('com_lsm_channel_oauth_callback_url')}</span>
-      <textarea className={input} autoComplete="off" spellCheck={false} rows={3}
-        value={callback} onChange={(event) => setCallback(event.target.value)}
-        disabled={callbackSent} placeholder="http://127.0.0.1:…/auth/callback?…" />
-    </label>
-    <button type="button" className={button} disabled={oauthBusy || callbackSent || !callback.trim()}
-      onClick={() => void submitCallback()}>{callbackSent ? localize('com_lsm_channel_oauth_completing') : localize('com_lsm_channel_oauth_complete')}</button>
-  </>;
   return <div className="space-y-4">
     <div className="space-y-3">
       <p className="text-sm text-text-secondary">{localize('com_lsm_channel_description')}</p>
       <div>
-        <button type="button" disabled={busy || authorization != null} onClick={() => setAddMenu((value) => !value)}
+        <button type="button" disabled={busy || pluginDialog != null} onClick={() => setAddMenu((value) => !value)}
           aria-label={localize('com_lsm_channel_add')} aria-expanded={addMenu} aria-haspopup="menu" className={button}>{localize('com_lsm_channel_add')} ▾</button>
         {addMenu && <div ref={addMenuRef} role="menu" aria-label={localize('com_lsm_channel_add')} className="mt-1 w-max min-w-0 max-w-full rounded-lg border border-border-medium bg-surface-primary p-1 shadow-lg">
           <button role="menuitem" type="button" onClick={() => beginAdd()} className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize('com_lsm_channel_manual_config')}</button>
-          {accountMethods.map((method) => <button role="menuitem" type="button" key={method.id}
-            onClick={() => selectAccount(method)} className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize(method.label)}</button>)}
+          <button role="menuitem" type="button" onClick={() => { setAddMenu(false); setPluginDialog({}); }}
+            className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">OpenCode · {localize('com_lsm_channel_provider')}</button>
           <button role="menuitem" type="button" onClick={() => beginAdd(true)}
             className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize('com_lsm_channel_virtual')}</button>
         </div>}
@@ -478,7 +358,8 @@ export default function ModelProviders() {
           <div className="min-w-0 flex-1">
             <p className="break-words font-medium text-text-primary">{channelLabel(profile)}</p>
             <p className="text-xs text-text-secondary">{protocolLabel(profile.provider)} · {localize('com_lsm_channel_model_count', { count: profile.models.length })}
-              {profile.auth_method && ' · ' + localize('com_lsm_channel_oauth_account', { name: accountMethods.find((method) => method.id === profile.auth_method)?.defaultName ?? profile.auth_method })}
+              {profile.provider_plugin && ' · OpenCode: ' + profile.provider_plugin}
+              {profile.auth_method && ' · ' + localize('com_lsm_channel_oauth_account', { name: profile.auth_method })}
               {profile.source === 'environment'  ? localize('com_lsm_channel_environment') : ''}
               {profile.source === 'saved' ? localize('com_lsm_channel_legacy') : ''}
             </p>
@@ -489,12 +370,15 @@ export default function ModelProviders() {
             </p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {profile.provider_plugin && <button type="button" className={button} disabled={busy || editor != null}
+              onClick={() => { setBusy(true); setError(''); void request.post(url + '/plugins', { action: 'refresh', name: profile.name })
+                .then(() => refresh()).catch((reason) => setError(errorMessage(reason))).finally(() => setBusy(false)); }}
+              aria-label={localize('com_lsm_channel_refresh_name', { name: channelLabel(profile) })}>{localize('com_ui_refresh')}</button>}
             {profile.auto_discover && <button type="button" className={button} disabled={busy || editor != null}
               onClick={() => void refreshSaved(profile)} aria-label={localize('com_lsm_channel_refresh_name', { name: channelLabel(profile) })}>{localize('com_ui_refresh')}</button>}
-            {accountMethods.filter((method) => method.id === profile.auth_method).map((method) =>
-              <button type="button" key={method.id} className={button} disabled={busy || authorization != null}
-                onClick={() => selectAccount(method, profile)}>{localize('com_lsm_channel_oauth_reauthorize')}</button>)}
-            <button type="button" className={button} disabled={busy || authorization != null} onClick={() => beginEdit(profile)} aria-label={localize('com_lsm_channel_edit_name', { name: channelLabel(profile) })}>{localize('com_ui_edit')}</button>
+            {(profile.provider_plugin || profile.auth_method) && profile.name && <button type="button" className={button} disabled={busy || pluginDialog != null}
+              onClick={() => setPluginDialog({ name: profile.name, plugin: profile.provider_plugin })}>{localize('com_lsm_channel_oauth_reauthorize')}</button>}
+            <button type="button" className={button} disabled={busy || pluginDialog != null} onClick={() => beginEdit(profile)} aria-label={localize('com_lsm_channel_edit_name', { name: channelLabel(profile) })}>{localize('com_ui_edit')}</button>
             {profile.source !== 'environment' && (
               confirmDelete === channelId(profile) ? <>
                 {forceDelete === channelId(profile)
@@ -513,37 +397,9 @@ export default function ModelProviders() {
         </li>)}
       </ul> : <p className="rounded-lg border border-dashed border-border-medium p-5 text-sm text-text-secondary">{localize('com_lsm_channel_empty')}</p>
     )}
-    {authorization && (authorization.manual ?
-      <div role="dialog" aria-modal="true" aria-label={localize('com_lsm_channel_oauth_connect')} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-        <section className="max-h-full w-full max-w-md space-y-4 overflow-y-auto rounded-xl border border-border-medium bg-surface-primary p-5 text-sm text-text-primary shadow-lg">
-          <h3 className="text-lg font-semibold">{localize(authorization.method.label)}</h3>
-          <p>{localize('com_lsm_channel_oauth_manual_intro')}</p>
-          <ol className="list-decimal space-y-2 pl-5">
-            <li>{localize('com_lsm_channel_oauth_manual_step1')}</li>
-            <li>{localize('com_lsm_channel_oauth_manual_step2')}</li>
-            <li>{localize('com_lsm_channel_oauth_manual_step3')}</li>
-          </ol>
-          {!authorization.flow ? <button type="button" className={button} disabled={oauthBusy} onClick={() => void beginOAuth(authorization)}>{localize('com_lsm_channel_oauth_start')}</button> :
-            <>
-              {callbackFields}
-              {authorization.authorizationUrl && <a className="block underline" href={authorization.authorizationUrl} target="_blank" rel="noreferrer">{localize('com_lsm_channel_oauth_reopen')}</a>}
-            </>}
-          {oauthError && <p role="alert" className="text-status-error">{oauthError}</p>}
-          <button type="button" className={button} disabled={oauthBusy} onClick={() => void cancelOAuth()}>{localize('com_ui_cancel')}</button>
-        </section>
-      </div> :
-      <div className="space-y-2 rounded-lg border border-border-medium p-3 text-sm text-text-primary">
-        <p role="status">{authorization.flow ? localize('com_lsm_channel_oauth_waiting') : oauthBusy ? localize('com_lsm_channel_oauth_opening') : localize('com_lsm_channel_oauth_authorization')}</p>
-        {authorization.authorizationUrl && <a className="underline" href={authorization.authorizationUrl} target="_blank" rel="noreferrer">{localize('com_lsm_channel_oauth_reopen')}</a>}
-        {oauthError && <p role="alert" className="text-status-error">{oauthError}</p>}
-        {!authorization.flow && !oauthBusy && <button type="button" className={button} onClick={() => void beginOAuth(authorization)}>{localize('com_lsm_channel_oauth_start')}</button>}
-        {authorization.flow && <details className="space-y-2">
-          <summary className="cursor-pointer">{localize('com_lsm_channel_oauth_missing_callback')}</summary>
-          <p>{localize('com_lsm_channel_oauth_local_help')}</p>
-          {callbackFields}
-        </details>}
-        <button type="button" className={button} disabled={oauthBusy} onClick={() => void cancelOAuth()}>{localize('com_ui_cancel')}</button>
-      </div>)}
+    {pluginDialog && <ProviderPluginDialog url={url + '/plugins'}
+      replacement={pluginDialog.name ? { name: pluginDialog.name, plugin: pluginDialog.plugin } : undefined}
+      onClose={() => setPluginDialog(null)} onSaved={async () => { await refresh(); setPluginDialog(null); setSuccess(localize('com_lsm_channel_saved')); }} />}
     {editor && <Dialog open onClose={closeEditor} className="relative z-[60]">
       <div className="fixed inset-0 bg-black/50" aria-hidden="true" />
       <div className="fixed inset-0 flex items-center justify-center p-2 sm:p-4">
@@ -638,9 +494,9 @@ export default function ModelProviders() {
                   </select>
                 </label>
                 <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_base_url')}</span>
-                  <input aria-label={localize('com_lsm_channel_model_base_url')} className={input} value={draft.base} disabled={Boolean(original?.auth_method)} onChange={(event) => setDraft({ ...draft, base: event.target.value })} required />
+                  <input aria-label={localize('com_lsm_channel_model_base_url')} className={input} value={draft.base} disabled={Boolean(original?.auth_method || original?.provider_plugin)} onChange={(event) => setDraft({ ...draft, base: event.target.value })} required />
                 </label>
-                {original?.auth_method ? <div className="space-y-1 text-sm text-text-primary">
+                {original?.provider_plugin ? <p className="text-text-secondary">OpenCode: {original.provider_plugin}</p> : original?.auth_method ? <div className="space-y-1 text-sm text-text-primary">
                   <span>{localize('com_lsm_channel_oauth_authorization')}</span>
                   <p className="text-text-secondary">{original.oauth_error ? localize('com_lsm_channel_oauth_required') : localize('com_lsm_channel_oauth_auto_refresh')}</p>
                 </div> : <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_key')}</span>
@@ -650,7 +506,7 @@ export default function ModelProviders() {
                   <label className="flex items-center justify-between gap-3 text-sm font-medium text-text-primary">
                     <span>{localize('com_lsm_channel_discover_toggle')}</span>
                     <input type="checkbox" role="switch" aria-label={localize('com_lsm_channel_discover_toggle')}
-                      checked={draft.autoDiscover} onChange={(event) => toggleDiscovery(event.target.checked)} />
+                      checked={draft.autoDiscover} disabled={Boolean(original?.provider_plugin)} onChange={(event) => toggleDiscovery(event.target.checked)} />
                   </label>
                   {draft.autoDiscover ? <>
                     <div className="flex flex-wrap items-center justify-between gap-2">

@@ -3,9 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { request } from 'librechat-data-provider';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import ModelProviders, { isLoopback } from './ModelProviders';
+import ModelProviders from './ModelProviders';
 
-let mockLocale: 'en' | 'zh-Hans' = 'en';
+let mockLocale: string = 'en';
 
 jest.mock('~/hooks/useLocalize', () => ({
   __esModule: true,
@@ -178,99 +178,56 @@ it('uses the existing channel form for the fourth, Responses protocol', async ()
   }));
 });
 
-it('recognizes loopback hosts without relying on the API address', () => {
-  for (const host of ['localhost', '127.0.0.1', '127.1.2.3', '[::1]', '::1']) {
-    expect(isLoopback(host)).toBe(true);
-  }
-  for (const host of ['192.168.1.1', 'localhost.example.org', '127.0.0.1.example.org', 'lsm.invalid']) {
-    expect(isLoopback(host)).toBe(false);
-  }
+it('installs a provider plugin and uses the unified OAuth code flow', async () => {
+  get.mockImplementation(async (target) => target.endsWith('/plugins') ?
+    { plugins: [], installed: {} } : { providers: [] });
+  post.mockImplementation(async (_target, body) => {
+    const params = body as Record<string, unknown>;
+    if (params.action === 'install') return { plugin: 'fixture', plugins: ['fixture'], installed: { fixture: 'fixture-plugin@1' } };
+    if (params.action === 'inspect') return { providers: [{ id: 'fixture', name: 'Fixture', methods: [{ index: 0, type: 'oauth', label: 'Browser' }] }] };
+    if (params.action === 'prompt') return { complete: true };
+    if (params.action === 'authorize') return { flow: 'fixture-flow', url: 'https://login.example.invalid/authorize', instructions: 'Enter the fixture code', method: 'code' };
+    if (params.action === 'status') return { state: 'pending' };
+    return { ok: true };
+  });
+  mount();
+  await screen.findByText(/No channels added yet/);
+  fireEvent.click(screen.getByRole('button', { name: 'Add channel' }));
+  expect(screen.queryByRole('menuitem', { name: 'Continue with ChatGPT' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('menuitem', { name: 'OpenCode · Model provider' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.change(within(dialog).getByPlaceholderText('package@version'), { target: { value: 'fixture-plugin@1' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Install plugin' }));
+  await screen.findByRole('option', { name: 'fixture-plugin@1' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+  await screen.findByRole('option', { name: 'Browser' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Start authorization' }));
+  expect(await within(dialog).findByText('Enter the fixture code')).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText('Authorization code'), { target: { value: 'fixture-code' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Complete authorization' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(path + '/plugins', {
+    action: 'code', flow: 'fixture-flow', code: 'fixture-code',
+  }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(path + '/plugins', { action: 'cancel', flow: 'fixture-flow' }));
 });
 
-it('shows the remote callback instructions before opening the official authorization page', async () => {
-  const popup = jest.spyOn(window, 'open').mockReturnValue(null);
-  try {
-    post.mockResolvedValueOnce({ flow: 'mock-flow', authorization_url: 'https://auth.openai.com/example', manual: true });
-    get.mockImplementation(async (target) => target.includes('/oauth/status') ?
-      { status: 'pending' } : { providers: [] });
-    mount();
-    await screen.findByText(/No channels added yet/);
-    fireEvent.click(screen.getByRole('button', { name: 'Add channel' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Continue with ChatGPT' }));
-    expect(screen.getByRole('dialog', { name: 'Connect account' })).toBeInTheDocument();
-    expect(popup).not.toHaveBeenCalled();
-    expect(post).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Start authorization' }));
-    const field = await screen.findByLabelText('Full callback URL');
-    expect(popup).toHaveBeenCalledTimes(1);
-    expect(post).toHaveBeenCalledWith(path + '/oauth/start', {
-      method: 'chatgpt', name: 'Codex', reauthorize: false, manual: true,
-    });
-    expect(screen.getByRole('button', { name: 'Complete authorization' })).toBeDisabled();
-    fireEvent.change(field, { target: { value: 'http://127.0.0.1:1455/auth/callback?code=mock' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Complete authorization' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith(path + '/oauth/status?flow=mock-flow', {
-      callback_url: 'http://127.0.0.1:1455/auth/callback?code=mock',
-    }));
-    expect(await screen.findByRole('button', { name: 'Completing authorization…' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  } finally {
-    popup.mockRestore();
-  }
+it('offers plugin reauthorization for a legacy account without changing the channel name', async () => {
+  get.mockImplementation(async (target) => target.endsWith('/plugins') ?
+    { plugins: ['fixture'], installed: { fixture: 'fixture-plugin' } } :
+    { providers: [{ ...existing, name: 'Legacy', auth_method: 'chatgpt', oauth_error: 'reconnect', configured: false }] });
+  post.mockResolvedValue({ providers: [{ id: 'fixture', name: 'Fixture', methods: [{ index: 0, type: 'api', label: 'API key' }] }] });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Reauthorize' }));
+  const dialog = await screen.findByRole('dialog');
+  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Continue' })).toBeEnabled());
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+  const name = await within(dialog).findByLabelText('Channel name');
+  expect(name).toHaveValue('Legacy');
+  expect(name).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 });
-
-it('allows pasting the same callback when the local listener is unreachable', async () => {
-  const popup = jest.spyOn(window, 'open').mockReturnValue(null);
-  try {
-    post.mockResolvedValueOnce({ flow: 'container-flow', authorization_url: 'https://auth.openai.com/example', manual: false });
-    get.mockImplementation(async (target) => target.includes('/oauth/status') ?
-      { status: 'pending' } : { providers: [] });
-    mount();
-    await screen.findByText(/No channels added yet/);
-    fireEvent.click(screen.getByRole('button', { name: 'Add channel' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Continue with ChatGPT' }));
-    const start = screen.queryByRole('button', { name: 'Start authorization' });
-    if (start) fireEvent.click(start);
-    fireEvent.click(await screen.findByText('Callback not received?'));
-    const field = await screen.findByLabelText('Full callback URL');
-    fireEvent.change(field, { target: { value: 'http://127.0.0.1:1455/auth/callback?code=mock&state=mock' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Complete authorization' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith(path + '/oauth/status?flow=container-flow', {
-      callback_url: 'http://127.0.0.1:1455/auth/callback?code=mock&state=mock',
-    }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  } finally {
-    popup.mockRestore();
-  }
-});
-
-it('localizes the manual account authorization instructions and callback controls', async () => {
-  mockLocale = 'zh-Hans';
-  const popup = jest.spyOn(window, 'open').mockReturnValue(null);
-  try {
-    post.mockResolvedValueOnce({ flow: 'localized-flow', authorization_url: 'https://auth.openai.com/example', manual: true });
-    get.mockImplementation(async (target) => target.includes('/oauth/status') ?
-      { status: 'pending' } : { providers: [] });
-    mount();
-    const messages = jest.requireActual('~/locales/zh-Hans/translation.json');
-    fireEvent.click(await screen.findByRole('button', { name: messages.com_lsm_channel_add }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '使用 ChatGPT 账号继续' }));
-    expect(screen.getByRole('dialog', { name: '连接账号' })).toBeInTheDocument();
-    expect(screen.getByText('当前通过非回环地址访问 LSM 实例，需要手动完成 OAuth 回调。')).toBeInTheDocument();
-    expect(screen.getByText(/出现连接错误属于正常现象/)).toBeInTheDocument();
-    expect(screen.getByText(/请勿在其他地方分享此链接/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '开始授权' }));
-    expect(await screen.findByLabelText('完整回调 URL')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '完成授权' })).toBeDisabled();
-    expect(screen.getByRole('link', { name: '重新打开授权页面' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: messages.com_ui_cancel }));
-  } finally {
-    popup.mockRestore();
-    mockLocale = 'en';
-  }
-});
-
 
 it('opens the editor above settings and cancels without modifying the saved channel', async () => {
   get.mockResolvedValue({ providers: [{ ...existing, auto_discover: false }] });

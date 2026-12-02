@@ -1149,18 +1149,19 @@ async def test_worker_stream_download_cancellation_kills_curl(tmp_path, monkeypa
     _client(tmp_path, monkeypatch)
     monkeypatch.setattr(remote, "_worker_identity_path", lambda: _worker_identity(tmp_path))
     monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
-    started = threading.Event()
+    loop = asyncio.get_running_loop()
+    started = loop.create_future()
     killed = threading.Event()
 
     class FakeProcess:
         def __init__(self, command, **kwargs):
             del command, kwargs
             self.returncode = None
-            started.set()
+            loop.call_soon_threadsafe(started.set_result, None)
 
         def communicate(self, timeout=None):
             del timeout
-            assert killed.wait(10)
+            assert killed.wait(60)
             self.returncode = -9
             return b"", b"cancelled"
 
@@ -1180,18 +1181,21 @@ async def test_worker_stream_download_cancellation_kills_curl(tmp_path, monkeypa
             60,
         )
     )
-    # Do not occupy another executor thread merely to wait for startup:
-    # on saturated Windows CI executors this can starve the worker under test.
-    for _ in range(100):
-        if started.is_set():
-            break
-        if task.done():
-            await task  # Expose the actual startup error instead of timing out.
-        await asyncio.sleep(0.1)
-    assert started.is_set()
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    # Wait for the actual subprocess constructor without polling or reserving
+    # another executor thread. Slow CI filesystem setup is not a cancellation bug.
+    try:
+        done, _ = await asyncio.wait(
+            {started, task}, timeout=60, return_when=asyncio.FIRST_COMPLETED
+        )
+        if task in done:
+            await task  # Preserve startup exceptions.
+            pytest.fail("Download exited before cancellation")
+        assert started in done, "Download subprocess did not start within 60 seconds"
+    finally:
+        if not task.done():
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
 
     assert killed.is_set()
     assert "transfer_download_url" not in remote.REMOTE_NON_CANCELLABLE_WORKER_TOOLS

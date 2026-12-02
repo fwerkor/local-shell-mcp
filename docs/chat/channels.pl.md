@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanały i modele
 
@@ -33,11 +33,11 @@ Używaj protokołu TLS przy komunikacji z dalekimi końcówkami. Ogranicz dostę
 
 Wbudowany profil OpenAI można konfigurować przed uruchomieniem za pomocą `LOCAL_SHELL_MCP_MODEL_BASE_URL` (lub `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` oraz `LOCAL_SHELL_MCP_MODEL_API_KEY` (lub `OPENAI_API_KEY`). Wbudowane profile Anthropic i Google mogą korzystać z `ANTHROPIC_API_KEY` i `GOOGLE_KEY` / `GOOGLE_API_KEY`. Wbudowane profile mają pierwszeństwo nad domynowymi ustawieniami środowiska. Używaj kanałów nazwanych dla wielu niezależnych końcówek. Domynowe ustawienia środowiska nie są alternatywą dla ochrony tajemnic usługi.
 
-## Autoryzacja konta ChatGPT
+## Wtyczki dostawców
 
-Kanał „Account/Codex” wykorzystuje autoryzację za pomocą aktywowanego konta ChatGPT, a nie zwykłego klucza API. Autoryzacę należy przeprowadzić poprzez zarządzanie kanałami i logowanie się na oficjalnej stronie autoryzacji. W przypadku lokalnego wdrożenia, zwrot danych może zostać zrealizowany automatycznie. Jeśli przeglądarce nie uda się dotrzeć do odbiornika danych, należy kopić całą adresę URL zwrotu danych i wkleić ją do okna dialogowego związanego z autoryzacją. W tym manualnym procesie może wystąpić błąd połączenia na stronie odbiornika danych.
+W ustawieniach kanału wybierz OpenCode (wtyczki V1/V2 są wykrywane automatycznie) i zainstaluj zaufany pakiet npm, repozytorium Git HTTPS lub moduł lokalny. Postępuj zgodnie z instrukcjami uwierzytelniania i zapisz kanał. Wtyczki wykonują kod na Controllerze; używaj tylko zaufanego kodu i autoryzowanego dostępu do dostawcy.
 
-Traktuj URL wywołania zwrotnego jak dane uwierzytelniające: nigdy nie przesyłaj go w rozmowie ani nie publikuj. Controller przechowuje autoryzację na serwerze i w miarę możliwości odnawia dane uwierzytelniające. Ponownie autoryzuj konto po wygaśnięciu lub cofnięciu dostępu. Dostępne modele, limity planu i dozwolone użycie określa nadrzędna usługa konta; LSM nie zapewnia dodatkowego limitu subskrypcji.
+Dawny wbudowany kanał Codex został wycofany. Ponownie autoryzuj istniejący kanał konta za pomocą zgodnej wtyczki, aby zachować jego nazwę i odwołania do rozmów. Stare dane uwierzytelniające nie są importowane automatycznie.
 
 ## Oznaczanie modeli i ograniczenia kontekstowe
 

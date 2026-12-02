@@ -97,6 +97,7 @@ RUN set -eux; \
   install -d "/app/src/local_shell_mcp/helpers/linux-${helper_arch}"; \
   install -m 0755 /tmp/local-shell-mcp-tmux "/app/src/local_shell_mcp/helpers/linux-${helper_arch}/tmux"; \
   rm -f /tmp/local-shell-mcp-tmux
+COPY --from=ui-builder /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=ui-builder /source/src/local_shell_mcp/ui_static /app/src/local_shell_mcp/ui_static
 COPY --from=react-bundler /out/frontend.tar.gz /app/src/local_shell_mcp/webui/frontend.tar.gz
 # Browser automation is optional; neither Playwright nor browser runtimes

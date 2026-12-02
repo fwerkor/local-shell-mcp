@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanallar ve modeller
 
@@ -33,11 +33,11 @@ Uzak uç noktalarda TLS kullanılmalıdır. Erişim, yalnızca güvenilir özel 
 
 Güçlendirilmiş OpenAI profili, uygulama başlatılmadan önce `LOCAL_SHELL_MCP_MODEL_BASE_URL` (veya `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` ve `LOCAL_SHELL_MCP_MODEL_API_KEY` (veya `OPENAI_API_KEY`) ayarlarından oluşturulabilir. Güçlendirilmiş Anthropic ve Google profilleri ise sırasıyla `ANTHROPIC_API_KEY` ve `GOOGLE_KEY`/`GOOGLE_API_KEY` değerlerini okuyabilirler. Kaydedilen güçlendirilmiş profiller, çevresel olarak oluşturulan alternatiflerden daha üstün durumdadır; birden fazla bağımsız uç nokta için isimli kanallar kullanılmalıdır. Çevresel olarak ayarlanan varsayılan değerler, servis sırlarını korumanın bir alternatifi değildir.
 
-## ChatGPT hesabının yetkilendirilmesi
+## Sağlayıcı eklentileri
 
-Bu kanal, normal bir API anahtarı yerine, desteklenen ChatGPT hesabı yetkilendirme işlemini kullanır. Yetkilendirme işlemi, kanal yönetimi bölümünden başlar ve resmi yetkilendirme sayfasında oturum açılır. Yerel bir dağıtım durumunda, çağrı döngüsü otomatik olarak tamamlanabilir. Eğer tarayıcı, loopback dinleyicisine ulaşamıyorsa, çağrı döngüsünün tüm URL’sini adres çubuğundan kopyalayıp yetkilendirme dialogına yapıştırın. Bu manuel işlemde, loopback adresinde bir bağlantı sorunu beklenmektedir.
+Kanal ayarlarında OpenCode’u seçin (V1/V2 sağlayıcı eklentileri otomatik algılanır) ve güvenilir bir npm paketi, HTTPS Git deposu veya yerel modül kurun. Kimlik doğrulama adımlarını izleyip kanalı kaydedin. Eklentiler Controller üzerinde kod çalıştırır; yalnızca güvenilir kod ve yetkili sağlayıcı erişimi kullanın.
 
-Geri çağırma URL'sini kimlik bilgisi olarak ele alın; asla sohbette göndermeyin veya yayımlamayın. Controller yetkilendirmeyi sunucuda saklar ve mümkün olduğunda kimlik bilgilerini yeniler. Hesabın süresi dolarsa veya erişim iptal edilirse yeniden yetkilendirin. Kullanılabilir modelleri, plan sınırlarını ve izin verilen kullanımı üst hesap hizmeti belirler; LSM ek abonelik kotası sağlamaz.
+Önceki yerleşik Codex kanalı kaldırılmıştır. Kanal adını ve konuşma başvurularını korumak için mevcut hesap kanalını uyumlu bir eklentiyle yeniden yetkilendirin. Eski kimlik bilgileri otomatik içe aktarılmaz.
 
 ## Model keşfi ve bağlam sınırları
 

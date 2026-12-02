@@ -1,0 +1,208 @@
+"""Optional provider runtime and HTTPX streaming adapter."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+import os
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+
+import httpx
+
+HOST = Path(__file__).with_name("host.mjs")
+MAX_FRAME = 2 * 1024 * 1024
+
+
+def registry() -> dict[str, Path]:
+    from .packages import entries
+    result = entries()
+    # Retain support for an optional local development manifest.
+    location = os.environ.get("LOCAL_SHELL_MCP_PROVIDER_PLUGIN_MANIFEST")
+    if location:
+        raw = json.loads(Path(location).read_text(encoding="utf-8"))
+        if not isinstance(raw, dict) or len(raw) > 64:
+            raise ValueError("Invalid provider plugin manifest")
+        for name, entry in raw.items():
+            if not isinstance(name, str) or not name or not isinstance(entry, str):
+                raise ValueError("Invalid provider plugin manifest")
+            path = Path(entry)
+            if not path.is_absolute() or not path.is_file():
+                raise ValueError("Invalid plugin module path")
+            result[name] = path.resolve()
+    return result
+
+
+class PluginError(ValueError):
+    """Sanitized runtime error, never include plugin output or credentials."""
+
+
+class Process:
+    def __init__(self, process, timeout):
+        self.process = process
+        self.timeout = timeout
+        self.id = 0
+        self.busy = False
+        self.on_auth = None
+        self.release_account_lock = lambda: None
+
+    async def send(self, method, params):
+        self.id += 1
+        self.busy = True
+        wire = json.dumps({"id": self.id, "method": method, "params": params}).encode() + b"\n"
+        try:
+            self.process.stdin.write(wire)
+            await asyncio.wait_for(self.process.stdin.drain(), self.timeout)
+        except (TimeoutError, OSError) as exc:
+            raise PluginError("Provider plugin request failed") from exc
+
+    async def receive(self):
+        try:
+            while True:
+                data = await asyncio.wait_for(self.process.stdout.readline(), self.timeout)
+                if not data:
+                    raise PluginError("Provider plugin stopped")
+                frame = json.loads(data)
+                if not isinstance(frame, dict) or frame.get("id") != self.id or "error" in frame:
+                    raise PluginError("Provider plugin operation failed")
+                if frame.get("event") == "auth":
+                    if self.on_auth is None:
+                        raise PluginError("Unexpected provider plugin credential update")
+                    self.on_auth(frame["auth"])
+                    continue
+                if "event" not in frame:
+                    self.busy = False
+                return frame
+        except (TimeoutError, OSError, ValueError, KeyError) as exc:
+            raise PluginError("Provider plugin operation failed") from exc
+
+    async def call(self, method, params):
+        await self.send(method, params)
+        result = await self.receive()
+        if "result" not in result or "event" in result:
+            raise PluginError("Invalid provider plugin response")
+        return result["result"]
+
+    async def close(self):
+        if self.process.stdin:
+            self.process.stdin.close()
+        if self.process.returncode is None and not self.busy:
+            # Give V2's setup cleanup a chance on a normal unload, without
+            # letting a plugin hold the controller open during cancellation.
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self.process.wait(), 0.5)
+        if self.process.returncode is None:
+            with suppress(ProcessLookupError):
+                self.process.kill()
+        await self.process.wait()
+
+
+# Cap concurrent subprocesses across model and configuration calls.
+_slots = asyncio.Semaphore(16)
+
+
+@asynccontextmanager
+async def open_plugin(name, timeout=30):
+    entry = registry().get(name)
+    if entry is None:
+        raise PluginError("Provider plugin is not installed")
+    async with open_entry(entry, timeout, plugin_id=name) as value:
+        yield value
+
+
+@asynccontextmanager
+async def open_entry(entry, timeout=30, *, plugin_id=None):
+    from .packages import bun_path, root, runtime_env
+    bun = bun_path()
+    if not bun:
+        raise PluginError("Provider plugins require Bun")
+    env = runtime_env()
+    async with _slots:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                bun, str(HOST), cwd=str(entry.parent), env=env,
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL, limit=MAX_FRAME,
+            )
+        except OSError as exc:
+            raise PluginError("Could not start provider plugin runtime") from exc
+        host = Process(proc, timeout)
+        try:
+            storage = root() / "storage" / hashlib.sha256(
+                (plugin_id or str(entry)).encode()).hexdigest()
+            catalog = await host.call("init", {"entry": str(entry), "storage": str(storage)})
+            yield host, catalog
+        finally:
+            await host.close()
+
+
+class PluginStream(httpx.AsyncByteStream):
+    def __init__(self, host, context):
+        self.host = host
+        self.context = context
+        self.closed = False
+
+    async def __aiter__(self):
+        try:
+            while True:
+                frame = await self.host.receive()
+                if "result" in frame and "event" not in frame:
+                    return
+                if frame.get("event") != "chunk":
+                    raise PluginError("Invalid provider plugin stream")
+                yield base64.b64decode(frame["data"], validate=True)
+        except (ValueError, KeyError) as exc:
+            raise httpx.ReadError("Provider plugin stream failed") from exc
+        finally:
+            await self.aclose()
+
+    async def aclose(self):
+        if not self.closed:
+            self.closed = True
+            await self.context.__aexit__(None, None, None)
+
+
+class PluginTransport(httpx.AsyncBaseTransport):
+    def __init__(self, binding, protocol, timeout):
+        self.binding = binding
+        self.protocol = protocol
+        self.timeout = timeout
+
+    async def handle_async_request(self, request):
+        if self.binding.get("channel"):
+            from .accounts import open_account
+            context = open_account(self.binding["channel"], timeout=self.timeout, expected=self.binding)
+            host, _, value, auth = await context.__aenter__()
+            if value["provider_plugin"]["models"].get(self.binding["model"]) != self.binding["wire_model"]:
+                await context.__aexit__(None, None, None)
+                raise PluginError("Plugin model changed; retry")
+        else:
+            context = open_plugin(self.binding["plugin"], self.timeout)
+            host, _ = await context.__aenter__()
+            auth = self.binding["auth"]
+        try:
+            await host.send("fetch", {
+                "provider": self.binding["provider"], "auth": auth,
+                "protocol": self.protocol, "wireModel": self.binding["wire_model"],
+                "model": self.binding.get("model"), "sessionID": self.binding.get("session_id"),
+                "url": str(request.url), "httpMethod": request.method,
+                "headers": dict(request.headers), "body": (await request.aread()).decode("utf-8"),
+            })
+            head = await host.receive()
+            host.release_account_lock()
+            if head.get("event") != "head" or not isinstance(head.get("status"), int):
+                raise PluginError("Invalid provider plugin response head")
+            # Fetch already decoded content-encoding; HTTPX must not decode it twice.
+            headers = [(key, val) for key, val in head["headers"]
+                       if key.lower() not in {"content-encoding", "content-length", "transfer-encoding"}]
+            return httpx.Response(head["status"], headers=headers, stream=PluginStream(host, context))
+        except BaseException:
+            await context.__aexit__(None, None, None)
+            raise
+
+
+def client_options(config):
+    if config.plugin:
+        return {"transport": PluginTransport({**config.plugin, "session_id": config.session_id}, config.provider, config.timeout_s)}
+    return {}

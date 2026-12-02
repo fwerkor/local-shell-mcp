@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanäle und Modelle
 
@@ -33,11 +33,11 @@ Verwenden Sie TLS für entfernte Endpunkte. Beschränken Sie den Zugriff auf ver
 
 Das integrierte OpenAI-Profil kann vor dem Start mit den Parametern `LOCAL_SHELL_MCP_MODEL_BASE_URL` (oder `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` und `LOCAL_SHELL_MCP_MODEL_API_KEY` (oder `OPENAI_API_KEY`) konfiguriert werden. Die integrierten Anthropic- und Google-Profilen können die Parametre `ANTHROPIC_API_KEY` und `GOOGLE_KEY` bzw. `GOOGLE_API_KEY` nutzen. Die gespeicherten integrierten Profile haben Vorrang vor den von der Umgebung abgeleiteten Ersatzwerten. Verwenden Sie benannte Kanäle für mehrere unabhängige Endpunkte. Umgebungsbedingte Standardwerte sind keine Alternative zur Schutzmaßnahme gegen die Veröffentlichung von Dienstgeheimnissen.
 
-## Autorisierung des ChatGPT-Kontos
+## Provider-Plugins
 
-Der Kanal „Account/Codex“ verwendet einen autorisierten Zugriff auf das ChatGPT-Konto, anstatt einen normalen API-Schlüssel. Beginnen Sie die Autorisierung über die Kanalverwaltung und loggen Sie sich auf der offiziellen Autorisierungsseite ein. Bei einer lokalen Implementierung kann die Autorisierung automatisch ablaufen. Wenn der Browser nicht auf den „Loopback-Listener“ zugreifen kann, kopieren Sie den gesamten Callback-URL-Code aus dem Adressfeld des Browsers und fügen Sie ihn in das Autorisierungsfenster ein. Bei diesem manuellen Prozess ist eine Verbindungsunterbrechung am „Loopback-Adresse“ zu erwarten.
+Wähle in den Kanaleinstellungen OpenCode (V1/V2-Provider-Plugins werden automatisch erkannt) und installiere ein vertrauenswürdiges npm-Paket, HTTPS-Git-Repository oder lokales Modul. Folge den Authentifizierungsanweisungen und speichere den Kanal. Plugins führen Code auf dem Controller aus; nutze nur vertrauenswürdigen Code und autorisierten Providerzugriff.
 
-Behandeln Sie die Callback-URL wie Zugangsdaten: Senden Sie sie niemals in einem Chat und veröffentlichen Sie sie nicht. Der Controller speichert die Autorisierung serverseitig und erneuert die Zugangsdaten, wenn möglich. Autorisieren Sie das Konto erneut, wenn es abläuft oder der Zugriff widerrufen wird. Verfügbare Modelle, Tarifgrenzen und zulässige Nutzung werden vom vorgelagerten Kontodienst festgelegt; LSM stellt kein zusätzliches Abonnementkontingent bereit.
+Der frühere integrierte Codex-Kanal wurde eingestellt. Autorisiere einen vorhandenen Kontokanal mit einem kompatiblen Plugin erneut, um seinen Namen und Konversationsverweise zu behalten. Alte Zugangsdaten werden nicht automatisch importiert.
 
 ## Entdeckung von Modellen und Kontextbegrenzungen
 

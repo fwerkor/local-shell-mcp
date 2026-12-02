@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: bb7b6aa220cafcc7318d2cc50e01ae98fb5ea2f1ff04c87d5cc7b90a7b322134 -->
+<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canais e modelos
 
@@ -33,11 +33,11 @@ Use o TLS para endpoints remotos. Restreia o acesso a gateways privados confiáv
 
 O perfil integrado do OpenAI pode ser configurado antes do lançamento, usando `LOCAL_SHELL_MCP_MODEL_BASE_URL` (ou `OPENAI_BASE_URL`), `LOCAL_SHELL_MCP_MODEL` e `LOCAL_SHELL_MCP_MODEL_API_KEY` (ou `OPENAI_API_KEY`). Os perfis integrados do Anthropic e Google podem ler `ANTHROPIC_API_KEY` e `GOOGLE_KEY`/`GOOGLE_API_KEY`, respectivamente. Os perfis integrados salvos têm prioridade sobre os padrões derivados do ambiente; use canais nomeados para vários endpoints independentes. Os padrões configurados pelo ambiente não são uma alternativa para proteger as senhas do serviço.
 
-## Autorização do conta ChatGPT
+## Plugins de provedores
 
-O canal de controle/Codex utiliza um fluxo de autorização baseado em uma conta ChatGPT, em vez de uma chave API comum. O processo de autorização deve ser iniciado a partir da gestão do canal, e o login deve ser feito na página oficial de autorização. Em uma implantação local, o processo de callback pode ser concluído automaticamente. Se o navegador não conseguir se conectar ao listener de loopback, basta copiar o URL completo do campo de endereço e colá-lo na caixa de diálogo de autorização. É esperado que ocorra algum tipo de falha de conexão no endereço de loopback nesse fluxo manual.
+Nas configurações do canal, escolha OpenCode (detecção automática de plugins V1/V2) e instale um pacote npm, repositório Git HTTPS ou módulo local confiável. Siga as instruções de autenticação e salve o canal. Os plugins executam código no Controller; use somente código confiável e acesso autorizado ao provedor.
 
-Trate a URL de retorno como uma credencial: nunca a envie em uma conversa nem a publique. O Controller armazena a autorização no servidor e renova as credenciais quando possível. Autorize novamente a conta se ela expirar ou se o acesso for revogado. Os modelos disponíveis, os limites do plano e o uso permitido são determinados pelo serviço de conta de origem; o LSM não fornece cota adicional de assinatura.
+O antigo canal Codex integrado foi descontinuado. Autorize novamente um canal de conta existente com um plugin compatível para preservar o nome e as referências das conversas. As credenciais antigas não são importadas automaticamente.
 
 ## Descoberta de modelos e limites de contexto
 
