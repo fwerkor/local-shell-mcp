@@ -316,3 +316,21 @@ async def test_context_identity_prefers_agent_channel_and_handles_removed_channe
     assert snapshot['model'] == 'test'
     assert snapshot['providerInputTokens'] == 1024
     assert snapshot['breakdown']['maxContextTokens'] == 0
+
+
+def test_context_usage_preserves_unattributed_tool_tokens():
+    messages = [
+        {'role': 'user', 'content': 'Run a tool'},
+        {'role': 'assistant', 'content': None, 'tool_calls': [
+            None, {'id': 'unattributed'}, {'id': 'known', 'function': {'name': 'read'}},
+        ]},
+        {'role': 'tool', 'tool_call_id': 'unattributed', 'content': 'Unnamed result'},
+        {'role': 'tool', 'tool_call_id': 'known', 'content': 'Named result'},
+    ]
+    tools = [{'type': 'function', 'function': {'name': 'read'}}, {'type': 'web_search'}]
+    budget = calculate_budget(messages, tools, 2000)
+    breakdown = context_usage_snapshot(messages, tools, 2000)['breakdown']
+    assert breakdown['messageTokens'] == budget.message_tokens
+    assert breakdown['toolMessageTokens'] > breakdown['toolMessageTokenCounts']['read']
+    assert set(breakdown['toolMessageTokenCounts']) == {'read'}
+    assert breakdown['toolTokenCounts'] == {'read': budget.tool_schema_tokens}
