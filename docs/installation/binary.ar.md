@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 82ce274658cd32db1ede81a091f89cfc7a8baf230fac17072f569ac062db0fd5 -->
+<!-- i18n-source-sha256: 9e35f1335e5ecd4e49837056db200cfc8e87937f733b15368bf059a6e95b88d5 -->
 # Standalone binary runtime
 
 نوصي **بملف Controller تنفيذي واحد** من GitHub Releases، دون Python أو Docker أو نسخة مصدر.
@@ -13,7 +13,6 @@
 |---|---|
 | `local-shell-mcp-linux-x86_64` | `.tar.gz` |
 | `local-shell-mcp-linux-aarch64` | `.tar.gz` |
-| `local-shell-mcp-macos-x86_64` | `.tar.gz` |
 | `local-shell-mcp-macos-aarch64` | `.tar.gz` |
 | `local-shell-mcp-windows-x86_64` | `.zip` |
 

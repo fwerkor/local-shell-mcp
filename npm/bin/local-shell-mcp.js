@@ -15,7 +15,6 @@ function platformAsset() {
   const assets = {
     "linux/x64": "local-shell-mcp-linux-x86_64",
     "linux/arm64": "local-shell-mcp-linux-aarch64",
-    "darwin/x64": "local-shell-mcp-macos-x86_64",
     "darwin/arm64": "local-shell-mcp-macos-aarch64",
     "win32/x64": "local-shell-mcp-windows-x86_64.exe"
   };

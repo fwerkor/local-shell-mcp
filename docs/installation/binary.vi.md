@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 82ce274658cd32db1ede81a091f89cfc7a8baf230fac17072f569ac062db0fd5 -->
+<!-- i18n-source-sha256: 9e35f1335e5ecd4e49837056db200cfc8e87937f733b15368bf059a6e95b88d5 -->
 # Runtime binary độc lập
 
 Khuyến nghị **tệp thực thi Controller duy nhất** từ GitHub Releases, không cần Python, Docker hay mã nguồn.
@@ -13,7 +13,6 @@ GitHub Releases build executable tự chứa cho các nền tảng phổ biến:
 |---|---|
 | `local-shell-mcp-linux-x86_64` | `.tar.gz` |
 | `local-shell-mcp-linux-aarch64` | `.tar.gz` |
-| `local-shell-mcp-macos-x86_64` | `.tar.gz` |
 | `local-shell-mcp-macos-aarch64` | `.tar.gz` |
 | `local-shell-mcp-windows-x86_64` | `.zip` |
 
