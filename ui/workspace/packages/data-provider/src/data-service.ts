@@ -1601,13 +1601,24 @@ export function getActiveCompaction(
   );
 }
 
-export function requestLiveCompaction(conversationId: string): Promise<LiveCompactionReceipt> {
-  return request.post(endpoints.liveCompaction(), { conversationId });
+export function requestLiveCompaction(
+  conversationId: string,
+  parentMessageId?: string | null,
+  clientRequestId?: string,
+): Promise<LiveCompactionReceipt> {
+  return request.post(endpoints.liveCompaction(), {
+    conversationId,
+    parentMessageId,
+    clientRequestId,
+  });
 }
 
-export function getLiveCompactionStatus(
-  receipt: LiveCompactionReceipt,
-): Promise<{ status: 'pending' | 'complete' | 'failed' }> {
+export function getLiveCompactionStatus(receipt: LiveCompactionReceipt): Promise<{
+  status: 'pending' | 'complete' | 'failed';
+  responseMessageId?: string;
+  generationCreatedAt?: number;
+  responseMessage?: s.TMessage;
+}> {
   return request.get(endpoints.liveCompactionStatus(receipt.runId, receipt.requestId));
 }
 

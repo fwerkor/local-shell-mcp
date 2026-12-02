@@ -1181,7 +1181,7 @@ class AgentRunner:
                 if not summary_context_rejected(error):
                     raise
                 limits.context_limit = estimated
-            if summary_context_rejected(error):
+            if summary_context_rejected(error) and not getattr(error, 'summary_context_measured', False):
                 limits.reduce_context(estimated)
             logging.getLogger(__name__).warning('Full context summary failed; trying adaptive fragments (context=%s)', limits.context_limit)
             if agent_runtime._retryable_model_error(error) and agent_runtime._MODEL_RETRY_DELAYS:
@@ -1237,7 +1237,12 @@ class AgentRunner:
         return summary
 
     async def _request_summary(self, profile, summary_messages, limits, *, retry=True, retry_capacity=True):
-        from .compaction import rejected_summary_output_limit, summary_capacity_error
+        from .compaction import (
+            rejected_summary_context_usage,
+            rejected_summary_output_limit,
+            summary_capacity_error,
+        )
+        from .context_budget import message_token_count
 
         # Partial text is never committed. Capacity adjustments are independent
         # of the normal transient retry budget and apply to subsequent fragments.
@@ -1248,15 +1253,40 @@ class AgentRunner:
         while True:
             self._check_grant()
             limit = limits.budget(summary_messages)
+            logging.getLogger(__name__).info(
+                'Context summary budget: raw_input=%d calibration_ratio=%.5f window=%s output=%s',
+                sum(map(message_token_count, summary_messages)), limits.calibration_ratio,
+                limits.context_limit, limit)
             if limit == 0:
                 raise _SummaryResponseError('Insufficient context for summary generation')
             try:
-                summary = await self._request_summary_once(profile, summary_messages, limit)
+                summary = await self._request_summary_once(profile, summary_messages, limit, limits=limits)
                 self._check_grant()
                 return summary
             except RuntimeSafetyError:
                 raise
             except Exception as error:
+                measured = rejected_summary_context_usage(error, limit)
+                if measured is not None:
+                    window, actual = measured
+                    limits.context_limit = min(limits.context_limit or window, window)
+                    raw = sum(map(message_token_count, summary_messages))
+                    if raw:
+                        limits.calibration_ratio = max(limits.calibration_ratio, actual / raw)
+                    # Do not halve an accurately reported window merely because
+                    # the previous output allowance was too large.
+                    error.summary_context_measured = True
+                    lower_budget = limits.budget(summary_messages)
+                    logging.getLogger(__name__).warning(
+                        'Provider rejected summary context: reported_window=%d inferred_input_lower_bound=%d '
+                        'requested_output=%s next_output=%s', window, actual, limit, lower_budget)
+                    if (limit is not None and lower_budget is not None
+                            and 0 < lower_budget < limit and adjustments < 20):
+                        failures.append(error)
+                        adjustments += 1
+                        logging.getLogger(__name__).warning(
+                            'Provider reported summary context usage; retrying with %d output tokens', lower_budget)
+                        continue
                 lower = rejected_summary_output_limit(error, limit)
                 if lower is not None and adjustments < 20:
                     failures.append(error)
@@ -1285,7 +1315,7 @@ class AgentRunner:
             delay -= interval
             self._check_grant()
 
-    async def _request_summary_once(self, profile, summary_messages, limit):
+    async def _request_summary_once(self, profile, summary_messages, limit, *, limits=None):
         from contextlib import aclosing
 
         from .tokenizer import count_tokens
@@ -1317,6 +1347,26 @@ class AgentRunner:
                     finish_reason = value.reason.lower()
                 else:
                     raise _SummaryResponseError('Summary provider returned a tool call instead of text')
+        if usage is not None and usage.input_tokens > 0:
+            from .context_budget import message_token_count
+
+            raw = sum(map(message_token_count, summary_messages))
+            if raw:
+                # Summary requests carry no tool schema. Use confirmed input
+                # usage to update the same per-model calibration as ordinary
+                # turns; keep the current attempt conservative across fragments.
+                if limits is not None:
+                    limits.calibration_ratio = max(limits.calibration_ratio, usage.input_tokens / raw)
+                try:
+                    calibration = self.store.token_calibration(
+                        self.owner, self.generation.run_id, profile.provider, profile.model)
+                    updated = calibration.observe(provider_input_tokens=usage.input_tokens,
+                                                  raw_sent_this_turn=raw, instruction_overhead=0)
+                    if updated != calibration:
+                        self.store.record_token_calibration(
+                            self.owner, self.generation.run_id, profile.provider, profile.model, updated)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning('Summary token calibration failed (%s)', type(exc).__name__)
         summary = ''.join(chunks).strip()
         body_tokens = count_tokens(summary, exact=False)
         reasoning_tokens = usage.reasoning_tokens if usage else None
@@ -1354,19 +1404,30 @@ class AgentRunner:
         )
         from .content_filters import inspect_content, model_message_fragments
         from .context_budget import message_token_count, summary_generation_budget
-        from .storage import WorkspaceRepository
-        from .tokenizer import count_tokens
+        from .context_calibration import clamp_calibration_ratio
 
         # Preserve the original records in order, including the semantic index.
         # An image is not a text fragment; never silently replace it with base64.
+        from .mcp_projection import project_artifact_messages
+        from .storage import WorkspaceRepository
+        from .tokenizer import count_tokens
+
         records = []
-        for message in messages:
+        for message in project_artifact_messages(messages, profile.provider):
             content = message.get('content')
             if isinstance(content, str) and content.startswith('<summary>\n') and message.get('role') == 'system':
                 continue
             if content is not None and not isinstance(content, str):
                 raise _SummaryResponseError('Fragmented compaction requires text-only history')
-            records.append(json.dumps(message, ensure_ascii=False, default=str))
+            # ToolMessage.raw_result, artifact payloads and checkpoint metadata
+            # are host-only; content already contains the model-visible result.
+            # Serializing them here duplicated large tool results and could
+            # expose data that the normal provider projection deliberately omits.
+            record = {key: message[key] for key in (
+                'role', 'content', 'name', 'tool_call_id', 'tool_calls',
+                'function_call', 'reasoning_content', 'thinking', 'reasoning',
+            ) if key in message}
+            records.append(json.dumps(record, ensure_ascii=False, separators=(',', ':'), default=str))
         if semantic_appendix:
             records.append(semantic_appendix.encode('utf-8', 'backslashreplace').decode('utf-8'))
         source = '\n'.join(records)
@@ -1383,7 +1444,12 @@ class AgentRunner:
             # Balance remaining input and output space. If a previous checkpoint
             # grows, the next fragment shrinks to accommodate it automatically.
             remaining = summary_generation_budget(fixed, limits.context_limit, calibration_ratio=limits.calibration_ratio)
-            room = min(source_budget, (remaining or 0) // 2)
+            # remaining is measured in calibrated provider tokens, whereas
+            # count_tokens(source) is measured in local tokenizer tokens.
+            # Convert units before choosing a fragment; otherwise calibration
+            # ratios above two can exhaust the entire request window.
+            ratio = max(1.0, clamp_calibration_ratio(limits.calibration_ratio))
+            room = min(source_budget, int((remaining or 0) / (2 * ratio)))
             if room < 128 or rounds >= 64:
                 raise _SummaryResponseError('Insufficient bounded summary capacity')
             lo, hi = offset, min(len(source), offset + room * 8)
@@ -1405,7 +1471,7 @@ class AgentRunner:
             except Exception as error:
                 if not summary_capacity_error(error) or room <= 256:
                     raise
-                if summary_context_rejected(error):
+                if summary_context_rejected(error) and not getattr(error, 'summary_context_measured', False):
                     limits.reduce_context(sum(map(message_token_count, request)))
                 # Retry the same source offset with a smaller fragment. Prior
                 # checkpoints remain provisional until every record is covered.

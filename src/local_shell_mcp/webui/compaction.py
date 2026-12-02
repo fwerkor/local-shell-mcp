@@ -61,6 +61,35 @@ def summary_capacity_error(error: Exception) -> bool:
     return summary_context_rejected(error)
 
 
+
+def rejected_summary_context_usage(error: Exception, requested: int | None) -> tuple[int, int] | None:
+    """Recover the provider's reported window and input count (or lower bound).
+
+    A context error without explicit counts is not evidence of a particular
+    tokenizer ratio. Only subtract the requested completion allowance when
+    the provider explicitly reports the combined input and output limit.
+    """
+    import re
+
+    if not summary_context_rejected(error):
+        return None
+    problem = _provider_capacity_problem(error)
+    window = re.search(r'maximum context (?:length|window)(?: is| of|:)?\s*([0-9][0-9,]*)\s*tokens', problem)
+    if window is None:
+        return None
+    capacity = int(window.group(1).replace(',', ''))
+    direct = re.search(r'([0-9][0-9,]*)\s*(?:tokens\s+)?in the messages', problem)
+    if direct is not None:
+        actual = int(direct.group(1).replace(',', ''))
+    else:
+        combined = re.search(r'input and output limit come to (?:at least )?([0-9][0-9,]*)\s*tokens', problem)
+        if combined is None or requested is None or requested <= 0:
+            return None
+        actual = int(combined.group(1).replace(',', '')) - requested
+    if not 0 < capacity <= 10**12 or not 0 < actual <= 10**12:
+        return None
+    return capacity, actual
+
 def rejected_summary_output_limit(error: Exception, requested: int | None) -> int | None:
     """Learn an explicit provider output ceiling without adding a summary cap."""
     import re

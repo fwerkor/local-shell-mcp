@@ -283,10 +283,26 @@ async def test_live_compaction_http_is_owner_scoped_and_obeys_settings(database,
             'text': '',
             'compact': True,
         })
-        assert (await client.get(url, params=query, headers=alice)).json() == {'active': True}
+        manual_receipt = {'runId': manual.run_id, 'requestId': 'manual'}
+        assert (await client.get(url, params=query, headers=alice)).json() == {
+            'active': True, 'receipt': manual_receipt}
+        assert (await client.get(f"{url}/{manual.run_id}/manual", headers=alice)).json() == {'status': 'pending'}
         assert (await client.get(url, params=query, headers=bob)).json() == {'active': False}
         assert (await client.post(url, json=body, headers=alice)).status_code == 409
+        assert (await client.post(url, json={**body, 'parentMessageId': run.response_message_id},
+                                  headers=alice)).json() == manual_receipt
+        assert (await client.post(url, json={**body, 'parentMessageId': run.response_message_id},
+                                  headers=bob)).status_code == 404
         assert store.finish('alice', manual.run_id, status='error', text='')
+        terminal = (await client.get(f"{url}/{manual.run_id}/manual", headers=alice)).json()
+        assert terminal['status'] == 'failed'
+        assert terminal['responseMessageId'] == manual.response_message_id
+        assert terminal['responseMessage']['messageId'] == manual.response_message_id
+        assert terminal['responseMessage']['parentMessageId'] == manual.user_message_id
+        assert terminal['responseMessage']['content'][-1]['type'] == 'error'
+        snapshot, _ = store.resume_snapshot('alice', manual.run_id)
+        assert snapshot['userMessage'] == {'messageId': manual.user_message_id,
+                                            'conversationId': manual.conversation_id, 'text': ''}
         assert (await client.get(url, params=query, headers=alice)).json() == {'active': False}
 
 
