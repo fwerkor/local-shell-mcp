@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 # 渠道与模型
 
 ## 配置渠道

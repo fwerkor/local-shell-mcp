@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanały i modele
 
@@ -35,7 +35,7 @@ Wbudowany profil OpenAI można konfigurować przed uruchomieniem za pomocą `LOC
 
 ## Wtyczki dostawców
 
-W ustawieniach kanału wybierz OpenCode (wtyczki V1/V2 są wykrywane automatycznie) i zainstaluj zaufany pakiet npm, repozytorium Git HTTPS lub moduł lokalny. Postępuj zgodnie z instrukcjami uwierzytelniania i zapisz kanał. Wtyczki wykonują kod na Controllerze; używaj tylko zaufanego kodu i autoryzowanego dostępu do dostawcy.
+W ustawieniach kanału wybierz Integrację wtyczek (wtyczki dostawców V1/V2 są wykrywane automatycznie) i zainstaluj zaufany pakiet npm, repozytorium Git HTTPS lub moduł lokalny. Przejrzyj [ekosystem OpenCode](https://opencode.ai/docs/ecosystem/) lub [wtyczki Magpie](https://github.com/magpie-community/plugins), aby znaleźć zgodne wtyczki uwierzytelniania dostawców; wtyczki ogólnego przeznaczenia mogą nie działać. Postępuj zgodnie z instrukcjami uwierzytelniania i zapisz kanał. Wtyczki wykonują kod na Controllerze; używaj tylko zaufanego kodu i autoryzowanego dostępu do dostawcy.
 
 Dawny wbudowany kanał Codex został wycofany. Ponownie autoryzuj istniejący kanał konta za pomocą zgodnej wtyczki, aby zachować jego nazwę i odwołania do rozmów. Stare dane uwierzytelniające nie są importowane automatycznie.
 

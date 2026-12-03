@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canali e modelli
 
@@ -35,7 +35,7 @@ Il profilo integrato di OpenAI può essere configurato prima dell’avvio del se
 
 ## Plugin dei provider
 
-Nelle impostazioni del canale scegli OpenCode (rilevamento automatico dei plugin V1/V2) e installa un pacchetto npm, un repository Git HTTPS o un modulo locale affidabile. Segui le istruzioni di autenticazione e salva il canale. I plugin eseguono codice sul Controller; usa solo codice affidabile e accesso autorizzato al provider.
+Nelle impostazioni del canale scegli Integrazione plugin (rilevamento automatico dei plugin dei provider V1/V2) e installa un pacchetto npm, un repository Git HTTPS o un modulo locale affidabile. Consulta l’[ecosistema OpenCode](https://opencode.ai/docs/ecosystem/) o i [plugin Magpie](https://github.com/magpie-community/plugins) per trovare plugin compatibili per l’autenticazione dei provider; i plugin generici potrebbero non funzionare. Segui le istruzioni di autenticazione e salva il canale. I plugin eseguono codice sul Controller; usa solo codice affidabile e accesso autorizzato al provider.
 
 Il precedente canale Codex integrato è stato ritirato. Autorizza nuovamente un canale account esistente con un plugin compatibile per mantenere il nome e i riferimenti alle conversazioni. Le vecchie credenziali non vengono importate automaticamente.
 

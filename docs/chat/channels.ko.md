@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # 채널과 모델들
 
@@ -35,7 +35,7 @@ OpenAI와 호환되는 서버가 Controller 자체에서 수신을 받도록 하
 
 ## 공급자 플러그인
 
-채널 설정에서 OpenCode를 선택하고(V1/V2 공급자 플러그인 자동 감지) 신뢰할 수 있는 npm 패키지, HTTPS Git 저장소 또는 로컬 모듈을 설치합니다. 인증 안내에 따라 채널을 저장하세요. 플러그인은 Controller에서 코드를 실행하므로 신뢰할 수 있는 코드와 승인된 공급자 접근만 사용하세요.
+채널 설정에서 플러그인 연동을 선택하고(V1/V2 공급자 플러그인 자동 감지) 신뢰할 수 있는 npm 패키지, HTTPS Git 저장소 또는 로컬 모듈을 설치합니다. [OpenCode 생태계](https://opencode.ai/docs/ecosystem/) 또는 [Magpie 플러그인](https://github.com/magpie-community/plugins)에서 호환되는 공급자 인증 플러그인을 찾을 수 있습니다. 범용 플러그인은 작동하지 않을 수 있습니다. 인증 안내에 따라 채널을 저장하세요. 플러그인은 Controller에서 코드를 실행하므로 신뢰할 수 있는 코드와 승인된 공급자 접근만 사용하세요.
 
 기존 내장 Codex 채널은 폐지되었습니다. 호환 플러그인으로 기존 계정 채널을 다시 인증하면 채널 이름과 대화 참조를 유지할 수 있습니다. 이전 자격 증명은 자동으로 가져오지 않습니다.
 

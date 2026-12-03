@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canales y modelos
 
@@ -35,7 +35,7 @@ El perfil integrado de OpenAI puede configurarse antes del lanzamiento, utilizan
 
 ## Complementos de proveedores
 
-En la configuración del canal, selecciona OpenCode (detección automática de complementos V1/V2) e instala un paquete npm, repositorio Git HTTPS o módulo local de confianza. Sigue las instrucciones de autenticación y guarda el canal. Los complementos ejecutan código en el Controller; usa solo código de confianza y acceso autorizado al proveedor.
+En la configuración del canal, selecciona Integración de complementos (detección automática de complementos de proveedores V1/V2) e instala un paquete npm, repositorio Git HTTPS o módulo local de confianza. Consulta el [ecosistema de OpenCode](https://opencode.ai/docs/ecosystem/) o los [complementos de Magpie](https://github.com/magpie-community/plugins) para encontrar complementos compatibles de autenticación de proveedores; los complementos de uso general podrían no funcionar. Sigue las instrucciones de autenticación y guarda el canal. Los complementos ejecutan código en el Controller; usa solo código de confianza y acceso autorizado al proveedor.
 
 El antiguo canal Codex integrado se ha retirado. Vuelve a autorizar un canal de cuenta existente con un complemento compatible para conservar su nombre y las referencias de conversación. Las credenciales antiguas no se importan automáticamente.
 

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanal-kanal dan model-modelnya
 
@@ -35,7 +35,7 @@ Profil yang disertakan dalam OpenAI dapat dikonfigurasi sebelum aplikasi dijalan
 
 ## Plugin penyedia
 
-Di pengaturan kanal, pilih OpenCode (plugin V1/V2 terdeteksi otomatis) dan instal paket npm, repositori Git HTTPS, atau modul lokal tepercaya. Ikuti petunjuk autentikasi lalu simpan kanal. Plugin menjalankan kode pada Controller; gunakan hanya kode tepercaya dan akses penyedia yang sah.
+Di pengaturan kanal, pilih Integrasi plugin (plugin penyedia V1/V2 terdeteksi otomatis) dan instal paket npm, repositori Git HTTPS, atau modul lokal tepercaya. Telusuri [ekosistem OpenCode](https://opencode.ai/docs/ecosystem/) atau [plugin Magpie](https://github.com/magpie-community/plugins) untuk menemukan plugin autentikasi penyedia yang kompatibel; plugin serbaguna mungkin tidak berfungsi. Ikuti petunjuk autentikasi lalu simpan kanal. Plugin menjalankan kode pada Controller; gunakan hanya kode tepercaya dan akses penyedia yang sah.
 
 Kanal Codex bawaan sebelumnya telah dihentikan. Otorisasi ulang kanal akun yang ada dengan plugin kompatibel agar nama dan referensi percakapan tetap terjaga. Kredensial lama tidak diimpor otomatis.
 

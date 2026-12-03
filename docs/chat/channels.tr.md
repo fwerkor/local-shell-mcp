@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanallar ve modeller
 
@@ -35,7 +35,7 @@ Güçlendirilmiş OpenAI profili, uygulama başlatılmadan önce `LOCAL_SHELL_MC
 
 ## Sağlayıcı eklentileri
 
-Kanal ayarlarında OpenCode’u seçin (V1/V2 sağlayıcı eklentileri otomatik algılanır) ve güvenilir bir npm paketi, HTTPS Git deposu veya yerel modül kurun. Kimlik doğrulama adımlarını izleyip kanalı kaydedin. Eklentiler Controller üzerinde kod çalıştırır; yalnızca güvenilir kod ve yetkili sağlayıcı erişimi kullanın.
+Kanal ayarlarında Eklenti entegrasyonunu seçin (V1/V2 sağlayıcı eklentileri otomatik algılanır) ve güvenilir bir npm paketi, HTTPS Git deposu veya yerel modül kurun. Uyumlu sağlayıcı kimlik doğrulama eklentileri için [OpenCode ekosistemine](https://opencode.ai/docs/ecosystem/) veya [Magpie eklentilerine](https://github.com/magpie-community/plugins) göz atın; genel amaçlı eklentiler çalışmayabilir. Kimlik doğrulama adımlarını izleyip kanalı kaydedin. Eklentiler Controller üzerinde kod çalıştırır; yalnızca güvenilir kod ve yetkili sağlayıcı erişimi kullanın.
 
 Önceki yerleşik Codex kanalı kaldırılmıştır. Kanal adını ve konuşma başvurularını korumak için mevcut hesap kanalını uyumlu bir eklentiyle yeniden yetkilendirin. Eski kimlik bilgileri otomatik içe aktarılmaz.
 
