@@ -178,7 +178,7 @@ export default function ChatToolManagement({
                     disabled={disabled(item.id)}
                     onToggle={() => toggle(item.id)}
                   />
-                  {state?.setIsPinned && (
+                  {item.id !== 'web_search' && state?.setIsPinned && (
                     <button
                       type="button"
                       className="mt-1 flex items-center gap-1 rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover"
