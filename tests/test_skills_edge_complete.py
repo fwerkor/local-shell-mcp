@@ -274,3 +274,69 @@ def test_scan_load_read_and_legacy_activation(tmp_path):
                 related_files=[],
             ),
         )
+
+
+def test_skill_scan_reports_missing_entry_and_dangling_links(tmp_path):
+    from local_shell_mcp.agent_bridge.skills import load_agent_skill, scan_agent_skills
+
+    root = tmp_path / 'skills'
+    root.mkdir()
+    (root / 'missing').mkdir()
+    good = root / 'good'
+    good.mkdir()
+    (good / 'SKILL.md').write_text('# Good\n\nDescription.', encoding='utf-8')
+    try:
+        (root / 'dangling').symlink_to(root / 'absent', target_is_directory=True)
+        (good / 'dangling.txt').symlink_to(good / 'absent.txt')
+        (good / 'cycle').symlink_to(good, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip('Symlinks unavailable')
+    result = scan_agent_skills(tmp_path)
+    assert list(result.skills) == ['good']
+    assert any('missing SKILL.md' in warning for warning in result.warnings)
+    assert any('dangling' in warning for warning in result.warnings)
+    loaded = load_agent_skill(tmp_path, 'good')
+    assert loaded['related_files'] == []
+    assert any('dangling.txt' in warning for warning in loaded['warnings'])
+    limited = scan_agent_skills(tmp_path, max_scan_entries=1)
+    assert any('scan stopped after 1 entries' in warning for warning in limited.warnings)
+
+
+def test_skill_scan_invalid_directory_and_unreadable_directory(tmp_path, monkeypatch):
+    import os
+
+    from local_shell_mcp.agent_bridge.skills import scan_agent_skills
+
+    assert scan_agent_skills(tmp_path, '../outside').warnings
+    skills = tmp_path / 'skills'
+    skills.mkdir()
+    original = os.scandir
+
+    def deny(path):
+        if Path(path) == skills:
+            raise PermissionError('simulated directory read failure')
+        return original(path)
+
+    monkeypatch.setattr(os, 'scandir', deny)
+    result = scan_agent_skills(tmp_path)
+    assert not result.skills
+    assert any('simulated directory read failure' in warning for warning in result.warnings)
+
+
+def test_skill_reader_detects_growth_during_read(tmp_path, monkeypatch):
+    import os
+
+    from local_shell_mcp.agent_bridge.skills import _open_regular_file
+
+    path = tmp_path / 'entry.md'
+    path.write_text('1234', encoding='utf-8')
+    original = os.read
+
+    def growing_read(fd, size):
+        with path.open('ab') as handle:
+            handle.write(b'5678')
+        return original(fd, size)
+
+    monkeypatch.setattr(os, 'read', growing_read)
+    with pytest.raises(ValueError, match='exceeds maximum size'):
+        _open_regular_file(path, 4)

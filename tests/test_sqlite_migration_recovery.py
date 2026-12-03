@@ -171,3 +171,53 @@ def test_changing_legacy_snapshot_aborts_whole_import_and_retries(tmp_path, monk
         assert db.execute("SELECT COUNT(*) FROM legacy_imports").fetchone()[0] == 0
     assert state.migrate_files() == 1
     assert state.read_bytes("released.json") == legacy.read_bytes()
+
+
+def test_webui_schema_upgrade_preserves_terminal_runs_and_schedule_defaults(tmp_path):
+    from local_shell_mcp.sqlite_store import SQLiteDatabase
+    from local_shell_mcp.webui.generations import GenerationStore
+
+    database = SQLiteDatabase(tmp_path)
+    store = GenerationStore(database)
+    finished, _ = store.begin('alice', {'text': 'Completed turn'})
+    assert store.finish('alice', finished.run_id, status='complete', text='Done')
+    running, _ = store.begin('alice', {'text': 'Active turn'})
+    with database.connect() as db:
+        terminal_at = db.execute('SELECT updated_at FROM runs WHERE id=?',
+                                 (finished.run_id,)).fetchone()[0]
+        db.execute("INSERT INTO webui_schedules "
+                   "(id,owner,request_id,config,enabled,next_run,created_at,updated_at) "
+                   "VALUES('schedule','alice','request','{}',1,100,1,1)")
+        for index in ('idx_conversations_unread', 'idx_runs_event_retention',
+                      'idx_agent_event_delivery_batch'):
+            db.execute(f'DROP INDEX {index}')
+        for table, columns in [
+            ('conversations', ['unread_marker']),
+            ('runs', ['terminal_at', 'events_compacted']),
+            ('webui_schedules', ['consecutive_failure_count', 'disabled_reason']),
+            ('agent_event_deliveries', ['coalesce_key', 'coalesce_until',
+                                        'batch_root_id', 'batch_count', 'batch_bytes']),
+        ]:
+            for column in columns:
+                db.execute(f'ALTER TABLE {table} DROP COLUMN {column}')
+    for _ in range(2):
+        upgraded = SQLiteDatabase(tmp_path)
+        with upgraded.connect() as db:
+            rows = {row['id']: row for row in db.execute(
+                'SELECT id,status,terminal_at,events_compacted FROM runs')}
+            assert rows[finished.run_id]['status'] == 'complete'
+            assert rows[finished.run_id]['terminal_at'] == terminal_at
+            assert rows[running.run_id]['status'] == 'running'
+            assert rows[running.run_id]['terminal_at'] is None
+            assert all(row['events_compacted'] == 0 for row in rows.values())
+            schedule = db.execute('SELECT * FROM webui_schedules WHERE id=?',
+                                  ('schedule',)).fetchone()
+            assert schedule['enabled'] == 1 and schedule['next_run'] == 100
+            assert schedule['consecutive_failure_count'] == 0
+            assert schedule['disabled_reason'] is None
+            event_columns = {row['name'] for row in db.execute(
+                'PRAGMA table_info(agent_event_deliveries)')}
+            assert {'coalesce_key', 'coalesce_until', 'batch_root_id',
+                    'batch_count', 'batch_bytes'} <= event_columns
+            assert db.execute('SELECT unread_marker FROM conversations WHERE id=?',
+                              (finished.conversation_id,)).fetchone()[0] is None

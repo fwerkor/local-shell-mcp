@@ -346,3 +346,156 @@ async def test_prior_execution_lease_prevents_schedule_replay(state, monkeypatch
         row = db.execute('SELECT status,run_id FROM webui_schedule_runs WHERE id=?',
                          (occurrence[0],)).fetchone()
     assert row['status'] == 'started' and row['run_id'] == generation.run_id
+
+
+@pytest.mark.parametrize("expression,allowed", [
+    ("0,59 0,23 * * 1", True),
+    ("0,59 0,23 * * *", False),
+    ("0,59 0,23 1 * *", True),
+])
+def test_cron_midnight_interval(expression, allowed):
+    from starlette.exceptions import HTTPException
+
+    cadence = {'frequency': 'cron', 'expression': expression}
+    if allowed:
+        schedule_routes._validate_cadence_interval(cadence)
+    else:
+        with pytest.raises(HTTPException, match='at least five minutes'):
+            schedule_routes._validate_cadence_interval(cadence)
+
+
+@pytest.mark.parametrize("expression,expected", [
+    ("0 9 * * 1", (2026, 12, 7)),
+    ("0 9 6 * 1", (2026, 12, 6)),
+    ("0 9 8 * 1", (2026, 12, 7)),
+])
+def test_sparse_cron_day_predicates(expression, expected):
+    from datetime import UTC, datetime
+
+    start = int(datetime(2026, 12, 3, tzinfo=UTC).timestamp() * 1000)
+    parsed = schedule_routes._parse_cadence({'frequency': 'cron', 'expression': expression})
+    result = schedule_routes._next_sparse_cron(parsed, UTC, start, start + 300_000)
+    assert result == int(datetime(*expected, 9, tzinfo=UTC).timestamp() * 1000)
+
+
+def test_continuous_next_run_respects_configured_delay():
+    assert schedule_routes.next_run(
+        {'frequency': 'continuous', 'delayMinutes': 7}, 'UTC', after_ms=1000
+    ) == 421000
+
+
+@pytest.mark.asyncio
+async def test_schedule_target_validation_and_active_edit(state):
+    app, repo, agent = state
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url='http://test') as c:
+        for extra, detail in [
+            ({'target': 'invalid'}, 'Unsupported schedule target'),
+            ({'targetConversationId': 7}, 'Invalid schedule conversation'),
+            ({'target': 'existing'}, 'Schedule conversation required'),
+        ]:
+            result = await c.post('/api/schedules', json={**_config(agent), **extra})
+            assert (result.status_code, result.text) == (400, detail)
+        created = await c.post('/api/schedules', json=_config(agent))
+        assert created.status_code == 201
+        sid = created.json()['id']
+        result = await c.patch('/api/schedules/' + sid, json={'target': 'existing'})
+        assert (result.status_code, result.text) == (400, 'Schedule conversation required')
+        claim = schedule_routes._claim_due(repo.database, owner='alice', sid=sid, manual=True)
+        assert len(claim) == 1
+        result = await c.patch('/api/schedules/' + sid, json={'target': 'reuse'})
+        assert (result.status_code, result.text) == (409, 'Cannot change target while schedule is running')
+        result = await c.get('/api/schedules/' + sid)
+        assert result.json().get('target', 'new') == 'new'
+
+
+@pytest.mark.asyncio
+async def test_lowering_continuous_failure_limit_disables_schedule(state):
+    app, repo, agent = state
+    cadence = {'frequency': 'continuous', 'delayMinutes': 0, 'maxConsecutiveFailures': 5}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url='http://test') as c:
+        created = await c.post('/api/schedules', json=_config(agent, cadence))
+        assert created.status_code == 201
+        sid = created.json()['id']
+        claim = schedule_routes._claim_due(repo.database, owner='alice', sid=sid, manual=True)
+        assert len(claim) == 1
+        schedule_routes._settle(repo.database, claim[0][0], 'error', error='test failure')
+        updated = await c.patch('/api/schedules/' + sid, json={
+            'cadence': {**cadence, 'maxConsecutiveFailures': 1},
+        })
+        assert updated.status_code == 200
+        result = updated.json()
+        assert result['enabled'] is False
+        assert result['nextRunAt'] is None
+        assert result['disabledReason'] == 'too_many_failures'
+        assert result['consecutiveFailureCount'] == 1
+
+
+@pytest.mark.asyncio
+async def test_schedule_failed_admission_returns_conflict_and_refresh_missing_run(state, monkeypatch):
+    app, repo, agent = state
+    async def fail(occurrence, database):
+        schedule_routes._settle(database, occurrence[0], 'error', error='admission failed')
+    monkeypatch.setattr(schedule_routes, '_dispatch', fail)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url='http://test') as c:
+        created = await c.post('/api/schedules', json=_config(agent))
+        sid = created.json()['id']
+        run = await c.post('/api/schedules/' + sid + '/run')
+        assert (run.status_code, run.text) == (409, 'Schedule could not start')
+        assert (await c.get('/api/schedules/' + sid)).json()['failureCount'] == 1
+        with repo.database.connect() as db:
+            now = _now()
+            for offset, (occurrence_id, run_id) in enumerate([('missing', 'not-a-run'), ('unbound', None)], 1):
+                db.execute('INSERT INTO webui_schedule_runs '
+                           '(id,owner,schedule_id,due_at,status,run_id,created_at,updated_at) '
+                           'VALUES(?,?,?,?,?,?,?,?)',
+                           (occurrence_id, 'alice', sid, now // 1000 + offset * 60_000, 'started', run_id, now, now))
+        schedule_routes._refresh(repo.database)
+        with repo.database.connect() as db:
+            statuses = dict(db.execute("SELECT id,status FROM webui_schedule_runs "
+                                       "WHERE id IN ('missing','unbound')").fetchall())
+        assert statuses == {'missing': 'interrupted', 'unbound': 'started'}
+
+
+@pytest.mark.asyncio
+async def test_scheduler_worker_recovers_after_iteration_failure(state, monkeypatch):
+    import asyncio
+
+    _, repo, _ = state
+    dispatched = asyncio.Event()
+    attempts = []
+    async def dispatch(item, database):
+        assert database is repo.database
+        attempts.append(item)
+        dispatched.set()
+
+    def refresh(database):
+        if not attempts and not errors:
+            errors.append('failed')
+            raise RuntimeError('transient SQLite failure')
+
+    errors = []
+    monkeypatch.setattr(schedule_routes, '_refresh', refresh)
+    monkeypatch.setattr(schedule_routes, '_recover_claimed', lambda db: [])
+    monkeypatch.setattr(schedule_routes, '_claim_due',
+                        lambda db: [] if attempts else [('occurrence',)])
+    monkeypatch.setattr(schedule_routes, '_dispatch', dispatch)
+    original_sleep = asyncio.sleep
+
+    async def sleep(delay):
+        if delay == 20:
+            await original_sleep(0)
+        else:
+            await original_sleep(delay)
+
+    monkeypatch.setattr(schedule_routes.asyncio, 'sleep', sleep)
+    await schedule_routes.start_schedule_worker(repo.database)
+    try:
+        await asyncio.wait_for(dispatched.wait(), timeout=2)
+        assert errors == ['failed']
+        assert attempts == [('occurrence',)]
+    finally:
+        await schedule_routes.shutdown_schedule_worker()
+    assert schedule_routes._WORKER is None
