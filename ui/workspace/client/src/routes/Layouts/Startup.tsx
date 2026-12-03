@@ -23,7 +23,7 @@ export default function StartupLayout({ isAuthenticated }: { isAuthenticated?: b
       const hasPendingRedirect =
         new URLSearchParams(window.location.search).has(REDIRECT_PARAM) || hasStoredRedirect();
       if (!hasPendingRedirect) {
-        navigate('/control/workspace', { replace: true });
+        navigate('/c/new', { replace: true });
       }
     }
     if (data) {

@@ -23,7 +23,9 @@ def test_unified_react_workspace_is_first_party_and_vendored_backend_is_removed(
     source = WORKSPACE / "client" / "src" / "routes" / "index.tsx"
     text = source.read_text(encoding="utf-8")
     assert text.count("path: 'control/:section?'") == 1
-    assert 'Navigate to="/control/workspace"' in text
+    assert 'index: true,\n              element: <ChatEntryRedirect />' in text
+    assert "path: 'c',\n              element: <ChatEntryRedirect />" in text
+    assert "path: 'c/:conversationId'" in text
     assert (WORKSPACE / "LICENSE").is_file()
     assert (WORKSPACE / "README.md").is_file()
     assert (WORKSPACE / "bun.lock").is_file()
