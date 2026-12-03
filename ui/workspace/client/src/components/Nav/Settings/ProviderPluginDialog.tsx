@@ -22,6 +22,7 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
   const callbacks = useRef({ localize, onSaved });
   callbacks.current = { localize, onSaved };
   const [registry, setRegistry] = useState<Registry>({ plugins: [], installed: {} });
+  const [loadingRegistry, setLoadingRegistry] = useState(true);
   const [plugin, setPlugin] = useState(replacement?.plugin ?? '');
   const [source, setSource] = useState('');
   const [catalog, setCatalog] = useState<Provider[] | null>(null);
@@ -51,7 +52,7 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
     let live = true;
     request.get<Registry>(url).then((list) => {
       if (live) setList(list);
-    }).catch(() => { if (live) setError(callbacks.current.localize('com_ui_error_connection')); });
+    }).catch(() => { if (live) setError(callbacks.current.localize('com_ui_error_connection')); }).finally(() => { if (live) setLoadingRegistry(false); });
     return () => { live = false; };
   }, [url, setList]);
 
@@ -156,26 +157,32 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
     <div className="fixed inset-0 bg-black/50" aria-hidden="true" />
     <div className="fixed inset-0 flex items-center justify-center p-4">
       <DialogPanel className="max-h-full w-full max-w-xl space-y-4 overflow-y-auto rounded-xl border border-border-medium bg-surface-dialog p-5 text-sm text-text-primary shadow-xl">
-        <DialogTitle className="font-semibold">OpenCode · {replacement ? localize('com_lsm_channel_oauth_reauthorize') : localize('com_lsm_channel_add')}</DialogTitle>
+        <DialogTitle className="font-semibold">{replacement ? localize('com_lsm_channel_oauth_reauthorize') : localize('com_lsm_channel_plugin_entry')}</DialogTitle>
         {!authorization && <>
-          <label className="block space-y-1"><span>OpenCode</span>
+          {catalog === null && <div className="space-y-2 text-sm text-text-secondary">
+            <p>{localize('com_lsm_channel_plugin_help')}</p>
+            <div className="flex flex-wrap gap-3">
+              <a className="underline" href="https://opencode.ai/docs/ecosystem/" target="_blank" rel="noreferrer">OpenCode ecosystem</a>
+              <a className="underline" href="https://github.com/magpie-community/plugins" target="_blank" rel="noreferrer">Magpie plugins</a>
+            </div>
+          </div>}
+          {registry.plugins.length > 0 ? <label className="block space-y-1"><span>{localize('com_lsm_channel_plugin_installed')}</span>
             <select className={input} disabled={busy || catalog !== null} value={plugin} onChange={(event) => setPlugin(event.target.value)}>
-              {!registry.plugins.length && <option value="">—</option>}
               {registry.plugins.map((id) => <option key={id} value={id}>{registry.installed[id] ?? id}</option>)}
             </select>
-          </label>
+          </label> : !loadingRegistry && !error && <p role="status" className="text-text-secondary">{localize('com_lsm_channel_plugin_empty')}</p>}
           {catalog === null && <>
             <label className="block space-y-1"><span>npm / Git / {localize('com_ui_file')}</span>
               <input className={input} disabled={busy} value={source} onChange={(event) => setSource(event.target.value)} placeholder="package@version" />
             </label>
             <p className="text-xs text-text-secondary">{localize('com_lsm_channel_plugin_trust')}</p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={button} disabled={busy || !source.trim()} onClick={() => void changePackage('install')}>{localize('com_lsm_channel_plugin_install')}</button>
+              <button type="button" className={button} disabled={busy || loadingRegistry || !source.trim()} onClick={() => void changePackage('install')}>{localize('com_lsm_channel_plugin_install')}</button>
               {registry.installed[plugin] && <>
                 <button type="button" className={button} disabled={busy} onClick={() => void changePackage('update')}>{localize('com_ui_update')}</button>
                 <button type="button" className={button} disabled={busy} onClick={() => void changePackage('remove')}>{localize('com_ui_delete')}</button>
               </>}
-              <button type="button" className={button} disabled={busy || !plugin} onClick={() => void inspect()}>{localize('com_ui_continue')}</button>
+              {plugin && <button type="button" className={button} disabled={busy || loadingRegistry} onClick={() => void inspect()}>{localize('com_ui_continue')}</button>}
             </div>
           </>}
           {catalog !== null && (catalog.length === 0 ? <p role="status">{localize('com_ui_error_connection')}</p> : <>

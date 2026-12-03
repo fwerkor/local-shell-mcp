@@ -194,8 +194,11 @@ it('installs a provider plugin and uses the unified OAuth code flow', async () =
   await screen.findByText(/No channels added yet/);
   fireEvent.click(screen.getByRole('button', { name: 'Add channel' }));
   expect(screen.queryByRole('menuitem', { name: 'Continue with ChatGPT' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('menuitem', { name: 'OpenCode · Model provider' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Plugin integration' }));
   const dialog = screen.getByRole('dialog');
+  expect(await within(dialog).findByText('No plugins installed yet. Install one below to get started.')).toBeInTheDocument();
+  expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('link', { name: 'OpenCode ecosystem' })).toHaveAttribute('href', 'https://opencode.ai/docs/ecosystem/');
   fireEvent.change(within(dialog).getByPlaceholderText('package@version'), { target: { value: 'fixture-plugin@1' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Install plugin' }));
   await screen.findByRole('option', { name: 'fixture-plugin@1' });
