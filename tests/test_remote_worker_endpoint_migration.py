@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import stat
+from io import BytesIO
 from urllib.error import HTTPError
 
 import pytest
@@ -68,7 +69,7 @@ def poll_payload(**extra):
     "http://new.test", "https://user:password@new.test", "https://new.test/mcp",
     "https://new.test?", "https://new.test#fragment", "https://new.test:0",
     "https://new.test:invalid", "https://new.test\\evil", "https://new.test\n",
-    "https://new%2etest", "//new.test", "", "https://[::1",
+    "https://new%2etest", "//new.test", "", "https://[::1", "https://bad_host.test",
 ])
 def test_reject_non_origin_targets(value):
     with pytest.raises(ValueError):
@@ -164,6 +165,37 @@ def test_resume_checks_enrolled_token_and_disallows_redirects(monkeypatch):
         endpoint.verify_resume(NEW, ACCESS)
 
 
+@pytest.mark.parametrize(("status", "body", "message"), [
+    (201, b'{"ok":true,"data":{}}', "verification failed"),
+    (200, b"x" * 65537, "response too large"),
+    (200, b'[]', "verification failed"),
+    (200, b'{"ok":false,"data":{}}', "verification failed"),
+    (200, b'{"ok":true,"data":[]}', "verification failed"),
+])
+def test_endpoint_post_rejects_invalid_responses(monkeypatch, status, body, message):
+    class Response(BytesIO):
+        pass
+
+    response = Response(body)
+    response.status = status
+
+    class Opener:
+        def open(self, request, timeout):
+            assert request.full_url == NEW + "/remote/endpoint-proof"
+            assert request.get_method() == "POST"
+            assert timeout == 8
+            return response
+
+    def build_opener(handler):
+        assert isinstance(handler, endpoint._NoRedirect)
+        return Opener()
+
+    monkeypatch.setattr(endpoint.urllib.request, "build_opener", build_opener)
+    with pytest.raises(RuntimeError, match=message):
+        endpoint.endpoint_post(NEW, "/remote/endpoint-proof", {})
+    assert response.closed
+
+
 def test_endpoint_record_preserves_identity_and_runtime_metadata():
     enrolled_worker()
     original = state.read_worker_config()
@@ -179,6 +211,21 @@ def test_endpoint_record_preserves_identity_and_runtime_metadata():
     assert state.read_worker_config() == original
     assert remote._read_worker_identity(OLD)["access"] == ACCESS
     assert state.read_worker_endpoint_migration()["retry_after"] == 123
+
+
+@pytest.mark.parametrize("changes", [
+    {"version": 2}, {"source": None}, {"target": None}, {"target": OLD},
+    {"selected": "https://other.test"}, {"retry_after": "later"}, {"retry_after": float("inf")},
+])
+def test_invalid_migration_record_never_changes_enrolled_endpoint(changes):
+    enrolled_worker()
+    record = state.select_worker_endpoint(OLD, NEW, NEW)
+    path = state.worker_endpoint_migration_path()
+    path.write_text(json.dumps({**record, **changes}), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid worker endpoint migration record"):
+        state.recover_worker_endpoint_migration()
+    assert state.read_worker_config()["server"] == NEW
+    assert remote._read_worker_identity(NEW)["access"] == ACCESS
 
 
 @pytest.mark.parametrize("fail_file", ["identity.json", "config.json"])
