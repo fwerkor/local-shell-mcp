@@ -37,10 +37,13 @@ from .remote_worker_service import (
     worker_run_lock,
 )
 from .remote_worker_state import (
+    clear_worker_endpoint_migration,
     ensure_user_bin_on_path,
     install_launcher,
     read_worker_config,
+    read_worker_endpoint_migration,
     worker_bootstrap_path,
+    worker_runtime_dir,
     worker_state_dir,
     write_worker_config,
 )
@@ -140,6 +143,7 @@ async def enroll_worker(
         runtime_digest=runtime_digest,
         runtime_version=runtime_version,
     )
+    clear_worker_endpoint_migration()
     return config
 
 
@@ -161,8 +165,9 @@ def _load_config_or_migrate() -> dict[str, Any]:
 async def run_enrolled_worker() -> None:
     config = _load_config_or_migrate()
     identity = remote._read_worker_identity(str(config["server"]))  # noqa: SLF001
-    if not identity:
+    if not identity and read_worker_endpoint_migration() is None:
         raise RuntimeError("worker identity is missing or invalid; run the join command again")
+    identity = identity or {}
     await remote.run_worker(
         str(config["server"]),
         "",
@@ -250,7 +255,11 @@ def _prepare_worker_start() -> None:
     config = _load_config_or_migrate()
     if sys.platform == "win32":
         _prepare_windows_maintenance()
-    install_or_update_runtime(str(config["server"]))
+    # Let the cached runtime recover a migrated endpoint even if the new
+    # origin is unavailable at service startup. Its normal polling loop
+    # still negotiates runtime upgrades after reconnecting.
+    if read_worker_endpoint_migration() is None or not worker_runtime_dir().is_dir():
+        install_or_update_runtime(str(config["server"]))
     install_launcher()
     ensure_user_bin_on_path()
     refresh_installed_service_definition()

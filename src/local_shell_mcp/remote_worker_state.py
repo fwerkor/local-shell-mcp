@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
+import math
 import os
 import shlex
 import stat
 import sys
 from pathlib import Path
 from typing import Any
+
+from .remote_worker_endpoint import https_origin
 
 _CONFIG_FILE_NAME = "config.json"
 _PATH_MARKER = "# local-shell-mcp"
@@ -69,6 +73,7 @@ def _atomic_write_text(
     mode: int = 0o600,
     *,
     preserve_existing_mode: bool = False,
+    durable: bool = False,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     effective_mode = mode
@@ -76,10 +81,23 @@ def _atomic_write_text(
         with contextlib.suppress(OSError):
             effective_mode = stat.S_IMODE(path.stat().st_mode)
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(content, encoding="utf-8")
-    with contextlib.suppress(OSError):
-        temporary.chmod(effective_mode)
+    with temporary.open("w", encoding="utf-8") as handle:
+        if durable and os.name != "nt":
+            temporary.chmod(effective_mode)
+        else:
+            with contextlib.suppress(OSError):
+                temporary.chmod(effective_mode)
+        handle.write(content)
+        if durable:
+            handle.flush()
+            os.fsync(handle.fileno())
     temporary.replace(path)
+    if durable and os.name != "nt":
+        descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(descriptor)
+        finally:
+            os.close(descriptor)
 
 
 def read_worker_config() -> dict[str, Any]:
@@ -90,6 +108,95 @@ def read_worker_config() -> dict[str, Any]:
     if not str(data.get("server") or ""):
         raise ValueError(f"worker config does not contain a server: {path}")
     return data
+
+
+def worker_endpoint_migration_path() -> Path:
+    return worker_state_dir() / "endpoint-migration.json"
+
+
+def _endpoint_identity() -> tuple[Path, dict[str, Any]]:
+    path = worker_state_dir() / "identity.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("access"), str) or not data["access"]:
+        raise ValueError("worker endpoint migration requires an enrolled identity")
+    return path, data
+
+
+def _endpoint_identity_fingerprint(identity: dict[str, Any]) -> str:
+    return hashlib.sha256(identity["access"].encode("utf-8")).hexdigest()
+
+
+def read_worker_endpoint_migration() -> dict[str, Any] | None:
+    try:
+        migration = json.loads(worker_endpoint_migration_path().read_text(encoding="utf-8"))
+        _, identity = _endpoint_identity()
+    except FileNotFoundError:
+        return None
+    if not isinstance(migration, dict) or migration.get("version") != 1:
+        raise ValueError("invalid worker endpoint migration record")
+    if migration.get("identity") != _endpoint_identity_fingerprint(identity):
+        return None
+    source, target = migration.get("source"), migration.get("target")
+    if (
+        not isinstance(source, str) or not isinstance(target, str)
+        or https_origin(source) == https_origin(target)
+        or migration.get("selected") not in {source, target}
+        or not isinstance(migration.get("retry_after"), (int, float))
+        or not math.isfinite(migration["retry_after"])
+    ):
+        raise ValueError("invalid worker endpoint migration record")
+    endpoints = {source, target}
+    if identity.get("server") not in endpoints or read_worker_config()["server"] not in endpoints:
+        return None
+    return migration
+
+
+def _write_endpoint_json(path: Path, data: dict[str, Any]) -> None:
+    _atomic_write_text(path, json.dumps(data, indent=2, sort_keys=True) + "\n", durable=True)
+
+
+def recover_worker_endpoint_migration() -> dict[str, Any] | None:
+    migration = read_worker_endpoint_migration()
+    if migration is None:
+        return None
+    config = read_worker_config()
+    identity_path, identity = _endpoint_identity()
+    endpoints = {migration["source"], migration["target"]}
+    if config["server"] not in endpoints or identity.get("server") not in endpoints:
+        # An explicit re-enrollment or manual change supersedes an old record.
+        return None
+    selected = migration["selected"]
+    if identity["server"] != selected:
+        _write_endpoint_json(identity_path, {**identity, "server": selected})
+    if config["server"] != selected:
+        _write_endpoint_json(worker_config_path(), {**config, "server": selected})
+    return migration
+
+
+def select_worker_endpoint(
+    source: str, target: str, selected: str, *, retry_after: float = 0,
+) -> dict[str, Any]:
+    if https_origin(source) == https_origin(target) or selected not in {source, target}:
+        raise ValueError("invalid worker endpoint selection")
+    config = read_worker_config()
+    _, identity = _endpoint_identity()
+    if config["server"] not in {source, target} or identity.get("server") not in {source, target}:
+        raise ValueError("worker configuration does not match the migration endpoints")
+    migration = {
+        "version": 1, "identity": _endpoint_identity_fingerprint(identity),
+        "source": source, "target": target, "selected": selected, "retry_after": retry_after,
+    }
+    # The durable decision is published before either of the two existing files.
+    # An interrupted write is repaired from this record at the next startup.
+    _write_endpoint_json(worker_endpoint_migration_path(), migration)
+    recovered = recover_worker_endpoint_migration()
+    if recovered is None:
+        raise RuntimeError("could not recover worker endpoint migration")
+    return recovered
+
+
+def clear_worker_endpoint_migration() -> None:
+    worker_endpoint_migration_path().unlink(missing_ok=True)
 
 
 def write_worker_config(

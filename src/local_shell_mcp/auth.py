@@ -32,6 +32,7 @@ PUBLIC_PATHS = {
     "/remote/worker-bundle.tgz",
     "/remote/register",
     "/remote/resume",
+    "/remote/endpoint-proof",
     "/remote/poll",
     "/remote/heartbeat",
     "/remote/result",

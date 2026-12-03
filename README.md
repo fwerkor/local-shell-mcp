@@ -192,6 +192,9 @@ This is intended for:
 
 See the [remote workers guide](https://fwerkor.github.io/local-shell-mcp/guides/remote-workers/).
 
+To move enrolled workers to another HTTPS ingress of the **same controller**, keep both origins reachable, update the controller and worker runtime, then set `LOCAL_SHELL_MCP_REMOTE_WORKER_MIGRATION_URL=https://new.example.com` on the controller. The target must be an HTTPS origin without a path. Workers validate the controller's enrolled identity, finish active tool requests and preserve their credentials and result outbox before switching. Offline workers receive the offer when they return; old runtimes must upgrade first. A failed verification leaves the old origin selected; after migration the worker can fall back to the previous origin if it is still reachable. The machine list's `info.controller_endpoint` and `info.endpoint_migration_target` report the last poll and desired origin. Keep the original ingress until all required workers have migrated. This option does not change OAuth or the public URL used for new enrollment; configure `LOCAL_SHELL_MCP_PUBLIC_BASE_URL` separately if needed. Existing long-lived connections may still depend on the original ingress until they reconnect. Remove the migration setting to stop offering new moves; this does not undo existing migrations.
+
+
 ## Agent waiting
 
 WebUI Agents have a controller-local `sleep` tool for retry backoff and polling. Call
@@ -298,6 +301,7 @@ Important options:
 | `LOCAL_SHELL_MCP_AUTH_MODE` | Use `oauth` for public deployments. |
 | `LOCAL_SHELL_MCP_ALLOW_FULL_CONTAINER` | Disable workspace restrictions only in disposable containers/VMs. |
 | `LOCAL_SHELL_MCP_REMOTE_ENABLED` | Enable or disable remote worker control tools. |
+| `LOCAL_SHELL_MCP_REMOTE_WORKER_MIGRATION_URL` | Optional HTTPS origin for enrolled worker endpoint migration (disabled by default). |
 | `LOCAL_SHELL_MCP_UI_ENABLED` | Mount or disable the shared OpenTUI/WebUI human interface. |
 | `LOCAL_SHELL_MCP_UI_PATH` | WebUI mount path on the same service; default `/ui`. |
 | `LOCAL_SHELL_MCP_UI_WALLPAPER` | Select `bing`, `aurora`, or `none` for the OpenTUI browser console background. |
