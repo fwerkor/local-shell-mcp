@@ -262,3 +262,27 @@ async def test_source_generation_shutdown_cancels_live_tasks(context):
     await routes.shutdown_generations()
     assert task.cancelled() and waiting.is_set()
     routes._TASKS.pop('stoptest', None)
+
+
+@pytest.mark.asyncio
+async def test_compaction_anchor_validation_and_running_request_reuse(context):
+    db, store, _, _, app = context
+    run, _ = store.begin('local', {'text': 'Hello'})
+    url = '/api/agents/chat/compact'
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url='http://test') as client:
+        assert (await client.get(url)).status_code == 400
+        response = await client.post(url, json={
+            'conversationId': run.conversation_id, 'parentMessageId': run.user_message_id,
+        })
+        assert response.status_code == 202, response.text
+        receipt = response.json()
+        assert receipt['runId'] == run.run_id
+        store.settle_live_compaction('local', run.run_id, receipt['requestId'], success=True)
+        assert store.finish('local', run.run_id, status='complete', text='Done')
+        for anchor in ('', None, 12):
+            response = await client.post(url, json={
+                'conversationId': run.conversation_id, 'parentMessageId': anchor,
+            })
+            assert response.status_code == 400
+            assert response.text == 'Compaction requires an existing message'

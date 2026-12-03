@@ -957,3 +957,35 @@ async def test_plugin_route_validation_and_duplicate_channel(setup_profiles, mon
         assert (await client.post(path, headers=_ADMIN, json=body)).status_code == 200
         assert (await client.post(path, headers=_ADMIN, json=body)).status_code == 409
         assert (await client.post(path, headers=_ADMIN, json={**body, 'name': 'Missing', 'replace': True})).status_code == 409
+
+
+def test_virtual_channel_validation_detects_nested_cycle_and_shared_descendants():
+    from local_shell_mcp.webui.provider_profiles import _validate_virtual_graph
+
+    def virtual(name, *channels):
+        return {'name': name, 'provider': 'virtual',
+                'routes': {'model': [{'channel': ch} for ch in channels]}}
+
+    root = virtual('Root', 'Left', 'Right')
+    channels = {'Left': virtual('Left', 'Shared'), 'Right': virtual('Right', 'Shared'),
+                'Shared': virtual('Shared', 'Unavailable')}
+
+    def lookup(name):
+        if name not in channels:
+            raise ValueError('Unknown channel')
+        return channels[name]
+
+    _validate_virtual_graph(root, lookup)
+    channels['Shared'] = virtual('Shared', 'Left')
+    with pytest.raises(ValueError, match='Recursive virtual channel reference: Left'):
+        _validate_virtual_graph(root, lookup)
+
+
+def test_legacy_oauth_channel_is_not_configured():
+    from local_shell_mcp.webui.provider_profiles import configured, profile
+
+    assert not configured({'provider': 'openai', 'oauth_id': 'legacy',
+                           'base_url': 'http://localhost:1234/v1', 'models': ['model'],
+                           'api_key': 'legacy-key'})
+    with pytest.raises(ValueError, match='Invalid model channel'):
+        profile(None)
