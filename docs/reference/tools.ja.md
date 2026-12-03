@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a001346d6c822445b8f5642ac02baa410a5550892c4a3954171187432918f1b -->
+<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
 # Tools reference
 
 このページは実際の MCP tool schema から構成されます。Public tool surface を変更した後は `python scripts/generate-tools-reference.py` を実行して English reference を更新します。
@@ -551,7 +551,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `remote_transfer`
 
-controller と remote machine の間で file/directory を copy する tracked job を開始します。remote upload は resumable raw-binary chunk を使い、`job_list`、`job_tail`、`job_stop`、`job_retry` で transfer を管理します。
+controller と remote machine の間で file/directory を copy する tracked job を開始します。どちらの transfer 方向も接続が切れると resume します。upload は resumable raw-binary chunk を使い、download は最後に受信した byte から続行します。`job_list`、`job_tail`、`job_stop`、`job_retry` で transfer を管理します。
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

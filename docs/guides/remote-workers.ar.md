@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Workers بعيدة
 
 تسمح remote workers لـ `local-shell-mcp` بالتحكم في أجهزة تستطيع إرسال طلبات HTTP(S) صادرة لكنها لا تستطيع قبول اتصالات SSH واردة.
@@ -45,6 +45,8 @@ local-shell-mcp worker uninstall-service
 
 تدعم workers جلسات shell/persistent shell، وtracked jobs، وعمليات filesystem، وtransfer internals، وتنفيذ Python، وpatches، وPlaywright حيث تكون التبعيات مثبتة. يستخدم Git أوامر قياسية عبر `run_shell(machine=...)`.
 
+تنجو عمليات النقل من انقطاع الاتصال. ترسل uploads chunks raw-binary قابلة للاستئناف، وتكمل downloads من آخر بايت تم استلامه، لذا فإن سقوط tunnel يكلف إعادة محاولة واحدة بدلًا من الملف بأكمله. يعيد worker محاولة أخطاء الشبكة المؤقتة مع backoff، ويفشل فورًا عند أخطاء HTTP الدائمة، ولا يعتمد ملف الوجهة إلا بعد تطابق SHA-256 الكامل.
+
 ## الأمان والإصدارات
 
 يعطي worker المنضم MCP client تحكماً في بيئته المهيأة. استخدم invite TTLs قصيرة، وwork directories أو حسابات مخصصة، وراجع audit logs، وألغ workers بعد انتهاء المهمة. تثبت الدعوة المُنشأة worker code يطابق إصدار control server.
@@ -52,3 +54,5 @@ local-shell-mcp worker uninstall-service
 ## استكشاف الأخطاء
 
 إذا لم يظهر worker، فتحقق من وصول HTTPS الصادر، وإمكانية الوصول إلى public base URL، وانتهاء الدعوة، ووقت النظام، وlogs الخاصة بـ control server.
+
+إذا توقف نقل كبير أو أعاد المحاولة مرارًا، فغالبًا العنق ليس الأداة بل الرابط بين worker وcontroller. تمر عمليات النقل البعيدة عبر public base URL الخاص بـ controller، لذا يشترك المقطعان في هذا المسار. راقب تقدم retry عبر `job_tail`، ثم فكّر في تمكين peer-to-peer transfer لـ workers على الشبكة الخاصة نفسها، أو نقل tunnel endpoint أقرب إلى workers.

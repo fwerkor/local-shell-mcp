@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Remote Worker
 
 Remote Worker ermöglichen `local-shell-mcp` die Steuerung von Maschinen, die ausgehende HTTP(S)-Anfragen senden können, aber keine eingehenden SSH-Verbindungen akzeptieren können.
@@ -45,6 +45,8 @@ Das Worker-Log liegt als `worker.log` im Worker-State-Verzeichnis.
 
 Worker unterstützen Shell/Persistent-Shell-Sitzungen, verfolgte Jobs, Filesystem-Operationen, Transfer-Interna, Python-Ausführung, Patches sowie Playwright, sofern die Abhängigkeiten installiert sind. Git verwendet Standardbefehle über `run_shell(machine=...)`.
 
+Transfers überstehen eine unterbrochene Verbindung. Uploads senden fortsetzbare Raw-Binary-Chunks, Downloads fahren beim zuletzt empfangenen Byte fort, sodass ein Tunnelabbruch nur einen Retry kostet statt der ganzen Datei. Der Worker wiederholt transiente Netzwerkfehler mit Backoff, scheitert bei dauerhaften HTTP-Fehlern sofort und übernimmt eine Zieldatei erst, wenn die vollständige SHA-256 übereinstimmt.
+
 ## Sicherheit und Versionierung
 
 Ein verbundener Worker gibt dem MCP client Kontrolle über seine konfigurierte Umgebung. Verwenden Sie kurze Invite-TTLs, dedizierte Arbeitsverzeichnisse oder Benutzerkonten, prüfen Sie Audit-Logs und widerrufen Sie Worker nach der Aufgabe. Die generierte Einladung installiert Worker-Code, der zur Version des Kontrollservers passt.
@@ -52,3 +54,5 @@ Ein verbundener Worker gibt dem MCP client Kontrolle über seine konfigurierte U
 ## Fehlerbehebung
 
 Wenn ein Worker nicht erscheint, prüfen Sie ausgehenden HTTPS-Zugriff, Erreichbarkeit der Public Base URL, Ablauf der Einladung, Systemzeit und Logs des Kontrollservers.
+
+Wenn ein großer Transfer stockt oder wiederholt neu startet, ist meist die Strecke zwischen Worker und Controller der Engpass und nicht das Tool. Remote-Transfers werden über die Public Base URL des Controllers weitergeleitet, sodass beide Abschnitte diesen Pfad teilen. Prüfen Sie den Retry-Fortschritt mit `job_tail` und erwägen Sie Peer-to-Peer-Transfer für Worker im selben privaten Netz oder einen Tunnel-Endpunkt näher an den Workern.

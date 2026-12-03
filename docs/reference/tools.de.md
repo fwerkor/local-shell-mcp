@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a001346d6c822445b8f5642ac02baa410a5550892c4a3954171187432918f1b -->
+<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
 # Tool-Referenz
 
 Diese Seite wird aus den tatsächlichen MCP-Tool-Schemas aufgebaut. Führen Sie nach Änderungen an der öffentlichen Tool-Oberfläche `python scripts/generate-tools-reference.py` aus, um die English-Referenz zu aktualisieren.
@@ -551,7 +551,7 @@ Wenn `machine` angegeben ist, benötigt der Aufruf zusätzlich `remote:use` und 
 
 ### `remote_transfer`
 
-Startet einen verfolgten Job, der eine Datei oder ein Verzeichnis zwischen Controller und Remote-Maschinen kopiert. Remote-Uploads verwenden fortsetzbare Raw-Binary-Chunks; verwalten Sie den Transfer mit `job_list`, `job_tail`, `job_stop` und `job_retry`.
+Startet einen verfolgten Job, der eine Datei oder ein Verzeichnis zwischen Controller und Remote-Maschinen kopiert. Beide Transferrichtungen werden nach einer unterbrochenen Verbindung fortgesetzt: Uploads verwenden fortsetzbare Raw-Binary-Chunks, Downloads fahren beim zuletzt empfangenen Byte fort. Verwalten Sie den Transfer mit `job_list`, `job_tail`, `job_stop` und `job_retry`.
 
 | Parameter | Typ | Erforderlich/default | Beschreibung |
 |---|---|---|---|

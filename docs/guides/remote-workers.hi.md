@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Remote workers
 
 Remote workers `local-shell-mcp` को उन machines को control करने देते हैं जो outbound HTTP(S) requests कर सकती हैं लेकिन inbound SSH connections स्वीकार नहीं कर सकतीं।
@@ -45,6 +45,8 @@ Worker log worker state directory में `worker.log` के रूप मे
 
 Workers shell/persistent shell sessions, tracked jobs, filesystem operations, transfer internals, Python execution, patches और dependencies installed होने पर Playwright support करते हैं। Git standard commands `run_shell(machine=...)` से उपयोग करता है।
 
+Transfers connection टूटने पर भी चलते रहते हैं। Uploads resumable raw-binary chunks भेजते हैं और downloads अंतिम received byte से आगे बढ़ते हैं, इसलिए tunnel गिरने पर पूरी file नहीं बल्कि एक retry का नुकसान होता है। Worker transient network failures को backoff के साथ retry करता है, permanent HTTP errors पर तुरंत fail होता है, और पूरा SHA-256 मिलने के बाद ही destination file commit करता है।
+
 ## Security and versioning
 
 Joined worker MCP client को configured environment पर control देता है। Short invite TTLs, dedicated work directories/accounts उपयोग करें, audit logs review करें और task के बाद workers revoke करें। Generated invite control server version से matching worker code install करता है।
@@ -52,3 +54,5 @@ Joined worker MCP client को configured environment पर control देत�
 ## Troubleshooting
 
 Worker न दिखे तो outbound HTTPS access, public base URL reachability, invite expiry, system time और control-server logs जाँचें।
+
+अगर बड़ा transfer अटक जाए या बार-बार retry करे, तो bottleneck आमतौर पर worker और controller के बीच का link होता है, tool नहीं। Remote transfers controller के public base URL से relay होते हैं, इसलिए दोनों हिस्से यही रास्ता साझा करते हैं। `job_tail` से retry प्रगति देखें, फिर उसी private network के workers के लिए peer-to-peer transfer सक्षम करने या tunnel endpoint को workers के नज़दीक ले जाने पर विचार करें।

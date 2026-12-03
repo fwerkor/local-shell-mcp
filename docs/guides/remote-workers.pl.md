@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Zdalne workers
 
 Remote workers pozwalają `local-shell-mcp` kontrolować maszyny, które mogą wykonywać wychodzące żądania HTTP(S), ale nie mogą przyjmować przychodzących połączeń SSH.
@@ -45,6 +45,8 @@ Worker log jest zapisywany w worker state directory jako `worker.log`.
 
 Workers obsługują shell/persistent shell sessions, tracked jobs, operacje filesystem, transfer internals, wykonywanie Python, patches oraz Playwright, jeśli zależności są zainstalowane. Git używa standardowych poleceń przez `run_shell(machine=...)`.
 
+Transfery przetrwają przerwane połączenie. Uploads wysyłają wznawialne raw-binary chunks, a downloads kontynuują od ostatniego odebranego bajtu, więc zerwany tunel kosztuje jeden retry, a nie cały plik. Worker ponawia przejściowe błędy sieci z backoffem, natychmiast kończy się przy trwałym błędzie HTTP i zatwierdza plik docelowy dopiero po zgodności pełnego SHA-256.
+
 ## Bezpieczeństwo i wersjonowanie
 
 Dołączony worker daje MCP client kontrolę nad skonfigurowanym środowiskiem. Używaj krótkich invite TTL, dedykowanych work directories lub kont, przeglądaj audit logs i unieważniaj workers po zadaniu. Wygenerowane zaproszenie instaluje worker code zgodny z wersją control server.
@@ -52,3 +54,5 @@ Dołączony worker daje MCP client kontrolę nad skonfigurowanym środowiskiem. 
 ## Rozwiązywanie problemów
 
 Jeśli worker się nie pojawia, sprawdź outbound HTTPS access, osiągalność public base URL, invite expiry, system time i logi control server.
+
+Jeśli duży transfer utyka lub wielokrotnie ponawia próby, wąskim gardłem jest zwykle łącze między workerem a controllerem, a nie narzędzie. Transfery zdalne są przekazywane przez public base URL controllera, więc oba odcinki dzielą tę ścieżkę. Sprawdź postęp retry przez `job_tail`, a następnie rozważ transfer peer-to-peer dla workerów w tej samej sieci prywatnej lub endpoint tunelu bliżej workerów.

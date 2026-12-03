@@ -44,6 +44,8 @@ The worker log is stored under the worker state directory as `worker.log`.
 
 Workers support shell and persistent shell sessions, tracked jobs, filesystem operations, transfer internals, Python execution, patches, and Playwright where dependencies are installed. Git uses standard commands through `run_shell(machine=...)`.
 
+Transfers survive an interrupted connection. Uploads send resumable raw-binary chunks and downloads continue from the last received byte, so a dropped tunnel costs one retry rather than the whole file. The worker retries transient network failures with backoff, fails fast on permanent HTTP errors, and only commits a destination file after the full SHA-256 matches.
+
 ## Security and versioning
 
 A joined worker gives the MCP client control over its configured environment. Use short invite TTLs, dedicated work directories or accounts, review audit logs, and revoke workers when finished. The generated invite installs worker code matching the control server version.
@@ -51,3 +53,5 @@ A joined worker gives the MCP client control over its configured environment. Us
 ## Troubleshooting
 
 Check outbound HTTPS access, public base URL reachability, invite expiry, system time, and control-server logs when a worker does not appear.
+
+If a large transfer stalls or retries repeatedly, the link between the worker and the controller is probably the bottleneck rather than the tool. Remote transfers relay through the controller's public base URL, so both legs share that path. Check `job_tail` for retry progress, then consider enabling peer-to-peer transfer for workers on the same private network, or moving the tunnel endpoint closer to the workers.

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a001346d6c822445b8f5642ac02baa410a5550892c4a3954171187432918f1b -->
+<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
 # 工具参考
 
 本页由实际 MCP tool schema 生成。公开工具接口变更后，运行 `python scripts/generate-tools-reference.py` 更新 English 参考页。
@@ -551,7 +551,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `remote_transfer`
 
-启动被跟踪的 job，在 controller 与远程机器之间复制文件或目录。远程上传使用可续传的 raw-binary chunk；使用 `job_list`、`job_tail`、`job_stop` 和 `job_retry` 管理传输。
+启动被跟踪的 job，在 controller 与远程机器之间复制文件或目录。两个传输方向都会在连接中断后续传：上传使用可续传的 raw-binary chunk，下载从最后一个已接收的字节继续。使用 `job_list`、`job_tail`、`job_stop` 和 `job_retry` 管理传输。
 
 | 参数 | 类型 | 必填/默认值 | 说明 |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # 원격 workers
 
 Remote worker를 사용하면 outbound HTTP(S) 요청은 보낼 수 있지만 inbound SSH 연결은 받을 수 없는 머신을 `local-shell-mcp`가 제어할 수 있습니다.
@@ -45,6 +45,8 @@ worker log는 worker state directory의 `worker.log`에 저장됩니다.
 
 Worker는 shell/persistent shell session, tracked job, filesystem operation, transfer internals, Python execution, patch 및 의존성이 설치된 경우 Playwright를 지원합니다. Git은 `run_shell(machine=...)`에서 표준 command를 사용합니다.
 
+transfer는 연결이 끊겨도 계속됩니다. upload는 resumable raw-binary chunk를 보내고 download는 마지막으로 받은 byte부터 이어지므로, tunnel이 끊겨도 file 전체가 아니라 retry 한 번만 손실됩니다. worker는 일시적 network failure를 backoff로 retry하고, 영구적 HTTP error에서는 즉시 실패하며, 전체 SHA-256이 일치한 뒤에만 destination file을 확정합니다.
+
 ## 보안 및 버전
 
 등록된 worker는 MCP client에 구성된 환경에 대한 제어 권한을 제공합니다. 짧은 invite TTL, 전용 work directory/account를 사용하고 audit log를 검토하며 작업 후 worker를 revoke하십시오. 생성된 초대는 control server version과 일치하는 worker code를 설치합니다.
@@ -52,3 +54,5 @@ Worker는 shell/persistent shell session, tracked job, filesystem operation, tra
 ## 문제 해결
 
 worker가 나타나지 않으면 outbound HTTPS access, public base URL 접근성, invite expiry, system time, control-server log를 확인하십시오.
+
+큰 transfer가 멈추거나 retry를 반복한다면 bottleneck은 대개 tool이 아니라 worker와 controller 사이의 회선입니다. remote transfer는 controller의 public base URL을 통해 중계되므로 두 구간이 그 경로를 공유합니다. `job_tail`로 retry 진행 상황을 확인한 뒤, 같은 private network의 worker라면 peer-to-peer transfer를 켜거나 tunnel endpoint를 worker 가까이 옮기는 것을 고려하십시오.

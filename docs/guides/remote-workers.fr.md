@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Workers distants
 
 Les remote workers permettent à `local-shell-mcp` de contrôler des machines capables d’émettre des requêtes HTTP(S) sortantes mais incapables d’accepter des connexions SSH entrantes.
@@ -45,6 +45,8 @@ Le log du worker est stocké dans le worker state directory sous `worker.log`.
 
 Les workers prennent en charge les shell/persistent shell sessions, tracked jobs, opérations filesystem, transfer internals, exécution Python, patches et Playwright lorsque les dépendances sont installées. Git utilise des commandes standard via `run_shell(machine=...)`.
 
+Les transferts survivent à une connexion interrompue. Les uploads envoient des chunks raw-binary reprenables et les downloads continuent depuis le dernier octet reçu : une coupure du tunnel coûte un retry au lieu du fichier entier. Le worker réessaie les erreurs réseau transitoires avec backoff, échoue immédiatement sur une erreur HTTP permanente et ne valide le fichier de destination qu’une fois le SHA-256 complet vérifié.
+
 ## Sécurité et versionnement
 
 Un worker joint donne au MCP client le contrôle de son environnement configuré. Utilisez des invite TTL courts, des work directories ou comptes dédiés, examinez les audit logs et révoquez les workers après la tâche. L’invitation générée installe un code worker correspondant à la version du control server.
@@ -52,3 +54,5 @@ Un worker joint donne au MCP client le contrôle de son environnement configuré
 ## Dépannage
 
 Si un worker n’apparaît pas, vérifiez l’accès HTTPS sortant, l’accessibilité du public base URL, l’expiration de l’invitation, l’heure système et les logs du control server.
+
+Si un gros transfert stagne ou réessaie en boucle, le goulot d’étranglement est généralement la liaison entre le worker et le controller, pas l’outil. Les transferts distants passent par le public base URL du controller, donc les deux segments partagent ce chemin. Regardez la progression des retries avec `job_tail`, puis envisagez le transfert pair-à-pair pour les workers du même réseau privé, ou un endpoint de tunnel plus proche des workers.

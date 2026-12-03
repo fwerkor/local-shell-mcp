@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a001346d6c822445b8f5642ac02baa410a5550892c4a3954171187432918f1b -->
+<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
 # Tools referansı
 
 Bu page gerçek MCP tool schemas üzerinden oluşturulur. Public tool surface değiştiğinde English reference güncellemek için `python scripts/generate-tools-reference.py` çalıştırın.
@@ -551,7 +551,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `remote_transfer`
 
-Controller ile remote machine’ler arasında file veya directory kopyalayan tracked job başlatır. Remote upload resumable raw-binary chunk kullanır; transfer’ı `job_list`, `job_tail`, `job_stop` ve `job_retry` ile yönetin.
+Controller ile remote machine’ler arasında file veya directory kopyalayan tracked job başlatır. Her iki transfer yönü de bağlantı koptuğunda devam eder: upload resumable raw-binary chunk kullanır ve download son alınan byte’tan sürer. transfer’ı `job_list`, `job_tail`, `job_stop` ve `job_retry` ile yönetin.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

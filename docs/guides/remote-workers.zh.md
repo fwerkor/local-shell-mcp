@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # 远程 workers
 
 Remote worker 让 `local-shell-mcp` 可以控制只能发起出站 HTTP(S) 请求、但无法接受入站 SSH 连接的机器。
@@ -45,6 +45,8 @@ worker 日志保存在 worker state directory 下的 `worker.log`。
 
 Worker 支持 shell 和 persistent shell session、tracked job、filesystem 操作、transfer internals、Python 执行、patch，以及在依赖已安装时使用 Playwright。Git 通过 `run_shell(machine=...)` 执行标准命令。
 
+传输能在连接中断后继续。上传发送可续传的 raw-binary chunk，下载从最后一个已接收的字节继续，因此隧道掉线只会损失一次重试，而不是整个文件。worker 会对瞬时网络故障退避重试，对永久 HTTP 错误快速失败，并且只有在完整 SHA-256 校验一致后才提交目标文件。
+
 ## 安全与版本
 
 已加入的 worker 会让 MCP client 获得对其配置环境的控制能力。请使用较短的 invite TTL、专用工作目录或账号，检查 audit log，并在任务完成后撤销 worker。生成的邀请会安装与 control server 版本匹配的 worker code。
@@ -52,3 +54,5 @@ Worker 支持 shell 和 persistent shell session、tracked job、filesystem 操�
 ## 故障排查
 
 worker 未出现时，检查出站 HTTPS 访问、public base URL 可达性、邀请是否过期、系统时间以及 control-server log。
+
+如果大文件传输停滞或反复重试，瓶颈通常在工作节点与 controller 之间的链路，而不是工具本身。远程传输经 controller 的 public base URL 中转，两段都共用这条路径。用 `job_tail` 查看重试进度，然后考虑对同一私有网络内的 worker 启用点对点传输，或把隧道端点移到离 worker 更近的位置。

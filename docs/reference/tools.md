@@ -546,7 +546,7 @@ When `machine` is supplied, the call additionally requires `remote:use` and runs
 
 ### `remote_transfer`
 
-Start a tracked job that copies a file or directory between the controller and remote machines. Remote uploads use resumable raw-binary chunks; use job_list, job_tail, job_stop, and job_retry to manage the transfer.
+Start a tracked job that copies a file or directory between the controller and remote machines. Both transfer directions resume after a dropped connection: uploads use resumable raw-binary chunks and downloads continue from the last received byte. Use job_list, job_tail, job_stop, and job_retry to manage the transfer.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

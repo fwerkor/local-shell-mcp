@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Workers remotos
 
 Los remote workers permiten que `local-shell-mcp` controle máquinas que pueden realizar solicitudes HTTP(S) salientes pero no aceptar conexiones SSH entrantes.
@@ -45,6 +45,8 @@ El log del worker se almacena como `worker.log` bajo el worker state directory.
 
 Los workers admiten shell y persistent shell sessions, tracked jobs, operaciones filesystem, transfer internals, ejecución Python, patches y Playwright donde estén instaladas las dependencias. Git usa comandos estándar mediante `run_shell(machine=...)`.
 
+Las transferencias sobreviven a una conexión interrumpida. Los uploads envían chunks raw-binary reanudables y las descargas continúan desde el último byte recibido, así que un túnel caído cuesta un reintento en lugar del archivo completo. El worker reintenta fallos de red transitorios con backoff, falla rápido ante errores HTTP permanentes y solo confirma el archivo destino cuando coincide el SHA-256 completo.
+
 ## Seguridad y versionado
 
 Un worker unido da al MCP client control sobre su entorno configurado. Use invite TTL cortos, work directories o cuentas dedicadas, revise audit logs y revoque los workers al finalizar. La invitación generada instala código de worker que coincide con la versión del control server.
@@ -52,3 +54,5 @@ Un worker unido da al MCP client control sobre su entorno configurado. Use invit
 ## Solución de problemas
 
 Si un worker no aparece, compruebe el acceso HTTPS saliente, la accesibilidad del public base URL, la expiración de la invitación, la hora del sistema y los logs del control server.
+
+Si una transferencia grande se atasca o reintenta repetidamente, el cuello de botella suele ser el enlace entre el worker y el controller, no la herramienta. Las transferencias remotas se retransmiten por el public base URL del controller, así que ambos tramos comparten esa ruta. Revise el progreso de reintentos con `job_tail` y considere habilitar la transferencia punto a punto para workers en la misma red privada, o acercar el endpoint del túnel a los workers.

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Workers remotos
 
 Remote workers permitem que `local-shell-mcp` controle máquinas que podem fazer requisições HTTP(S) de saída, mas não podem aceitar conexões SSH de entrada.
@@ -45,6 +45,8 @@ O log do worker fica no worker state directory como `worker.log`.
 
 Workers suportam shell/persistent shell sessions, tracked jobs, operações filesystem, transfer internals, execução Python, patches e Playwright onde as dependências estiverem instaladas. Git usa comandos padrão via `run_shell(machine=...)`.
 
+As transferências sobrevivem a uma conexão interrompida. Uploads enviam chunks raw-binary retomáveis e downloads continuam a partir do último byte recebido, então um túnel que cai custa um retry em vez do arquivo inteiro. O worker repete falhas de rede transitórias com backoff, falha rápido em erros HTTP permanentes e só confirma o arquivo de destino depois que o SHA-256 completo confere.
+
 ## Segurança e versionamento
 
 Um worker conectado dá ao MCP client controle sobre o ambiente configurado. Use invite TTLs curtos, work directories ou contas dedicadas, revise audit logs e revogue workers ao finalizar. O convite gerado instala código do worker correspondente à versão do control server.
@@ -52,3 +54,5 @@ Um worker conectado dá ao MCP client controle sobre o ambiente configurado. Use
 ## Solução de problemas
 
 Se um worker não aparecer, verifique acesso HTTPS de saída, alcance do public base URL, expiração do convite, hora do sistema e logs do control server.
+
+Se uma transferência grande trava ou repete várias vezes, o gargalo costuma ser o enlace entre o worker e o controller, não a ferramenta. Transferências remotas passam pelo public base URL do controller, então os dois trechos compartilham esse caminho. Verifique o progresso dos retries com `job_tail` e considere habilitar transferência ponto a ponto para workers na mesma rede privada, ou aproximar o endpoint do túnel dos workers.

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a001346d6c822445b8f5642ac02baa410a5550892c4a3954171187432918f1b -->
+<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
 # مرجع الأدوات
 
 تُبنى هذه الصفحة من MCP tool schemas الفعلية. شغّل `python scripts/generate-tools-reference.py` بعد تغيير public tool surface لتحديث English reference.
@@ -551,7 +551,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `remote_transfer`
 
-يبدأ job متتبعًا ينسخ ملفًا أو مجلدًا بين controller والأجهزة البعيدة. تستخدم uploads البعيدة chunks raw-binary قابلة للاستئناف؛ أدر النقل باستخدام `job_list` و`job_tail` و`job_stop` و`job_retry`.
+يبدأ job متتبعًا ينسخ ملفًا أو مجلدًا بين controller والأجهزة البعيدة. يستأنف كلا اتجاهي النقل بعد انقطاع الاتصال: تستخدم uploads chunks raw-binary قابلة للاستئناف وتكمل downloads من آخر بايت تم استلامه. أدر النقل باستخدام `job_list` و`job_tail` و`job_stop` و`job_retry`.
 
 | المعامل | النوع | مطلوب/default | الوصف |
 |---|---|---|---|

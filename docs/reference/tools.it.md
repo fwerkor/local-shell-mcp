@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a001346d6c822445b8f5642ac02baa410a5550892c4a3954171187432918f1b -->
+<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
 # Riferimento strumenti
 
 Questa pagina è costruita dagli effettivi schema MCP. Esegui `python scripts/generate-tools-reference.py` dopo modifiche alla superficie pubblica degli strumenti per aggiornare il riferimento English.
@@ -551,7 +551,7 @@ Quando viene fornito `machine`, la chiamata richiede anche `remote:use` e viene 
 
 ### `remote_transfer`
 
-Avvia un job tracciato che copia un file o directory tra il controller e macchine remote. Gli upload remoti usano chunk raw-binary riprendibili; gestisci il transfer con `job_list`, `job_tail`, `job_stop` e `job_retry`.
+Avvia un job tracciato che copia un file o directory tra il controller e macchine remote. Entrambe le direzioni di transfer riprendono dopo una connessione interrotta: gli upload usano chunk raw-binary riprendibili e i download continuano dall'ultimo byte ricevuto. Gestisci il transfer con `job_list`, `job_tail`, `job_stop` e `job_retry`.
 
 | Parametro | Tipo | Obbligatorio/default | Descrizione |
 |---|---|---|---|
