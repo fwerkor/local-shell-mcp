@@ -396,6 +396,12 @@ def fetch_manifest(server: str) -> dict[str, Any]:
     bundle_url = str(data.get("url") or "")
     if len(digest) != 64 or not bundle_url:
         raise ValueError("remote worker manifest is incomplete")
+    # Controller manifests historically contain the public OAuth origin.
+    # For the standard bundled runtime route, fetch through the same ingress
+    # as the manifest so an old public origin is not required after migration.
+    parsed = urllib.parse.urlsplit(bundle_url)
+    if parsed.path == "/remote/worker-bundle.tgz" and not parsed.fragment:
+        bundle_url = urllib.parse.urlunsplit(("", "", parsed.path, parsed.query, ""))
     data["url"] = urllib.parse.urljoin(server.rstrip("/") + "/", bundle_url)
     return data
 

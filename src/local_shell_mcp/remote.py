@@ -4,6 +4,7 @@ import asyncio
 import base64
 import contextlib
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -61,6 +62,13 @@ from .models import ok_result as _ok
 from .patch_ops import git_apply_command, git_apply_prefix, normalize_patch_text
 from .peer_transfer import close_peer_receiver, open_peer_receiver
 from .playwright_ops import playwright_run_script
+from .remote_worker_endpoint import (
+    https_origin,
+    identity_proof,
+    valid_proof_field,
+    verify_controller,
+    verify_resume,
+)
 from .search_ops import grep, tree
 from .settings import get_settings, safe_settings_dump
 from .shell_ops import (
@@ -129,6 +137,7 @@ REMOTE_WORKER_TRANSFER_LANE = "transfer"
 REMOTE_WORKER_INTERACTIVE_CONCURRENCY = 4
 REMOTE_QUEUE_TIMEOUT_S = 30.0
 REMOTE_COMPATIBLE_UPGRADE_RETRY_S = 120.0
+REMOTE_ENDPOINT_MIGRATION_RETRY_S = 120.0
 REMOTE_RESULT_GRACE_S = 120.0
 REMOTE_WORKER_RESULT_OUTBOX_MAX_ITEMS = 1_024
 REMOTE_WORKER_RESULT_OUTBOX_MAX_BYTES = 256 * 1024 * 1024
@@ -1178,6 +1187,24 @@ class RemoteManager:
             "reset_generation": worker.reset_generation,
         }
 
+    def endpoint_proof(self, payload: dict[str, Any]) -> dict[str, Any]:
+        target = get_settings().remote_worker_migration_url
+        name, origin, nonce, proof = (payload.get(key) for key in ("name", "origin", "nonce", "proof"))
+        if (
+            not target or origin != target or not isinstance(name, str)
+            or not name or len(name) > MAX_REMOTE_MACHINE_NAME_LENGTH
+            or not valid_proof_field(nonce) or not valid_proof_field(proof)
+        ):
+            raise PermissionError("worker endpoint verification rejected")
+        with self._state_lock:
+            self._load_registry_unlocked()
+            worker = self.workers.get(name)
+            if worker is None or not hmac.compare_digest(
+                proof, identity_proof(worker.token, name, origin, nonce, "worker")
+            ):
+                raise PermissionError("worker endpoint verification rejected")
+            return {"proof": identity_proof(worker.token, name, origin, nonce, "controller")}
+
     def _default_machine_name(self, payload: dict[str, Any]) -> str:
         self._load_registry_unlocked()
         info = payload.get("info") if isinstance(payload.get("info"), dict) else {}
@@ -1302,10 +1329,27 @@ class RemoteManager:
             if protocol_version >= REMOTE_WORKER_LANE_PROTOCOL_VERSION:
                 _migrate_worker_lane_queues(worker)
             reset_generation = worker.reset_generation
+        connected_origin = None
+        if isinstance(payload.get("connected_server"), str):
+            with contextlib.suppress(ValueError):
+                connected_origin = https_origin(payload["connected_server"])
+        target = get_settings().remote_worker_migration_url
+        if connected_origin:
+            with self._state_lock:
+                worker.info["controller_endpoint"] = connected_origin
+                worker.info["endpoint_migration_ready"] = payload.get("endpoint_migration_ready") is True
+                worker.info["endpoint_migration_target"] = target
         if upgrade and upgrade["required"]:
             return {
                 "job": None,
                 "upgrade": upgrade,
+                "poll_timeout_s": configured_poll_timeout_s,
+                "reset_generation": reset_generation,
+            }
+        if target and connected_origin and connected_origin != target and payload.get("endpoint_migration_ready") is True:
+            return {
+                "job": None,
+                "endpoint_migration": {"target": target, "name": worker.name},
                 "poll_timeout_s": configured_poll_timeout_s,
                 "reset_generation": reset_generation,
             }
@@ -1875,6 +1919,18 @@ async def resume_endpoint(request: Any):  # noqa: ANN201
         )
     except Exception as exc:
         return _error(str(exc), type(exc).__name__, 401)
+
+
+async def endpoint_proof_endpoint(request: Any):  # noqa: ANN201
+    from starlette.responses import JSONResponse
+
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict):
+            raise ValueError("invalid proof request")
+        return JSONResponse(_ok(remote_manager().endpoint_proof(payload)))
+    except (ValueError, PermissionError):
+        return _error("worker endpoint verification rejected", "PermissionError", 401)
 
 
 async def poll_endpoint(request: Any):  # noqa: ANN201
@@ -4198,6 +4254,91 @@ class _WorkerLaneState:
     active_jobs: int = 0
     upgrading: bool = False
     upgrade_attempt: int = 0
+    endpoint_enabled: bool = False
+    endpoint_retry_after: float = 0
+    endpoint_fallback: str | None = None
+    endpoint_offer: tuple[str, str] | None = None
+    endpoint_next: str | None = None
+    access: str = field(default="", repr=False)
+    endpoint_probe_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    endpoint_probe_retry_at: float = 0
+
+
+async def _worker_poll_request(
+    server: str, headers: dict[str, str], timeout: float | None,
+    payload: dict[str, Any], state: _WorkerLaneState, state_changed: asyncio.Event,
+) -> dict[str, Any] | None:
+    url = f"{server}{REMOTE_API_PREFIX}/poll"
+    if not state.endpoint_enabled:
+        return await _worker_post_json_forever(url, payload, headers, timeout, "poll")
+    attempt = 0
+    while True:
+        try:
+            return await to_thread(_worker_post_json, url, payload, headers, timeout)
+        except Exception as exc:  # noqa: BLE001
+            if state.endpoint_offer:
+                # Do not retry a failed old-origin poll while draining. A
+                # successful response, including a claimed job, is never dropped.
+                return None
+            retryable = _worker_error_is_retryable(exc)
+            if state.endpoint_fallback and not state.upgrading and (attempt >= 2 or not retryable):
+                async with state.endpoint_probe_lock:
+                    if not state.endpoint_offer and time.monotonic() >= state.endpoint_probe_retry_at:
+                        try:
+                            await to_thread(verify_resume, state.endpoint_fallback, state.access)
+                        except urllib.error.HTTPError as fallback_error:
+                            if not retryable and fallback_error.code == 401:
+                                raise exc from fallback_error
+                        except Exception:  # noqa: BLE001
+                            pass
+                        else:
+                            state.endpoint_offer = (state.endpoint_fallback, "")
+                            state_changed.set()
+                        finally:
+                            state.endpoint_probe_retry_at = time.monotonic() + 10.0
+                    if state.endpoint_offer:
+                        return None
+            if not retryable and not state.endpoint_fallback:
+                raise
+            delay = _worker_retry_delay(attempt)
+            attempt += 1
+            _worker_log_retry("poll", exc, delay)
+            await asyncio.sleep(delay)
+
+
+def _worker_endpoint_offer(payload: dict[str, Any], server: str, state: _WorkerLaneState) -> tuple[str, str] | None:
+    if not state.endpoint_enabled or state.endpoint_retry_after > _utc():
+        return None
+    offer = payload.get("endpoint_migration")
+    if not isinstance(offer, dict) or not isinstance(offer.get("name"), str) or not offer["name"]:
+        return None
+    try:
+        target = https_origin(offer.get("target"))
+        if target == https_origin(server):
+            return None
+    except (ValueError, TypeError):
+        return None
+    return target, offer["name"]
+
+
+async def _apply_worker_endpoint_offer(server: str, state: _WorkerLaneState) -> str:
+    from .remote_worker_state import select_worker_endpoint
+
+    assert state.endpoint_offer is not None
+    target, name = state.endpoint_offer
+    if target == state.endpoint_fallback and not name:
+        await to_thread(verify_resume, target, state.access)
+        await to_thread(
+            select_worker_endpoint, target, server, target,
+            retry_after=_utc() + REMOTE_ENDPOINT_MIGRATION_RETRY_S,
+        )
+    else:
+        # The original authenticated connection explicitly offered the target.
+        # Prove possession of the same worker identity before sending a token.
+        await to_thread(verify_controller, target, name, state.access)
+        await to_thread(verify_resume, target, state.access)
+        await to_thread(select_worker_endpoint, server, target, target)
+    return target
 
 
 async def _worker_poll_lane(
@@ -4210,54 +4351,92 @@ async def _worker_poll_lane(
     state_changed: asyncio.Event,
     upgrade_lock: asyncio.Lock,
 ) -> None:
+    from .remote_worker_state import worker_state_dir
+
     poll_request_timeout_s = initial_poll_request_timeout_s
     while True:
-        while state.upgrading:
+        while state.upgrading or state.endpoint_offer:
+            if state.endpoint_next:
+                return
             state_changed.clear()
-            if state.upgrading:
+            if state.upgrading or state.endpoint_offer:
                 await state_changed.wait()
-
+        if state.endpoint_next:
+            return
         state.polling += 1
         try:
             resources = await to_thread(_worker_resource_snapshot)
-            poll_body = await _worker_post_json_forever(
-                f"{server}{REMOTE_API_PREFIX}/poll",
-                _worker_poll_payload(poll_request_timeout_s, lane, resources),
-                headers,
-                poll_request_timeout_s,
-                "poll",
+            request_payload = _worker_poll_payload(poll_request_timeout_s, lane, resources)
+            if state.endpoint_enabled:
+                request_payload["connected_server"] = server
+                request_payload["endpoint_migration_ready"] = (
+                    state.endpoint_retry_after <= _utc()
+                    and not (worker_state_dir() / "runtime.pending.json").exists()
+                )
+            poll_body = await _worker_poll_request(
+                server, headers, poll_request_timeout_s, request_payload, state, state_changed,
             )
         except BaseException:
             state.polling -= 1
             state_changed.set()
             raise
 
-        payload = poll_body.get("data", {})
+        payload = poll_body.get("data", {}) if poll_body is not None else {}
         updated_poll_request_timeout_s = _worker_poll_request_timeout_s(payload)
         if updated_poll_request_timeout_s is not None:
             poll_request_timeout_s = updated_poll_request_timeout_s
         upgrade = payload.get("upgrade") if isinstance(payload, dict) else None
         upgrade_required = isinstance(upgrade, dict) and upgrade.get("required")
-        if not upgrade_required:
-            # Only perform the health-commit I/O for an actual trial upgrade.
-            # Normal polling remains unchanged and has no extra await point.
-            from .remote_worker_state import worker_state_dir
+        if (
+            poll_body is not None and not upgrade_required
+            and (worker_state_dir() / "runtime.pending.json").exists()
+        ):
+            from .remote_worker_installer import confirm_runtime_healthy
 
-            if (worker_state_dir() / "runtime.pending.json").exists():
-                from .remote_worker_installer import confirm_runtime_healthy
-
-                try:
-                    await to_thread(confirm_runtime_healthy)
-                except Exception as exc:  # noqa: BLE001
-                    _worker_log_retry("confirm worker upgrade", exc, 1.0)
+            try:
+                await to_thread(confirm_runtime_healthy)
+            except Exception as exc:  # noqa: BLE001
+                _worker_log_retry("confirm worker upgrade", exc, 1.0)
         job = payload.get("job") if isinstance(payload, dict) else None
-
         state.polling -= 1
         if job:
             state.active_jobs += 1
-        if upgrade_required:
+        if not state.endpoint_offer and upgrade_required:
             state.upgrading = True
+        if not job and not state.upgrading and not state.endpoint_offer:
+            state.endpoint_offer = _worker_endpoint_offer(payload, server, state)
         state_changed.set()
+
+        if job:
+            try:
+                await _run_worker_job(job, server, headers, heartbeat_interval_s)
+            finally:
+                state.active_jobs -= 1
+                state_changed.set()
+            continue
+
+        if state.endpoint_offer and not state.upgrading:
+            async with upgrade_lock:
+                if state.endpoint_next:
+                    return
+                if not state.endpoint_offer:
+                    continue
+                while state.polling or state.active_jobs:
+                    state_changed.clear()
+                    if state.polling or state.active_jobs:
+                        await state_changed.wait()
+                try:
+                    state.endpoint_next = await _apply_worker_endpoint_offer(server, state)
+                except Exception:  # noqa: BLE001
+                    # Do not log network response bodies or identity material.
+                    state.endpoint_retry_after = _utc() + REMOTE_ENDPOINT_MIGRATION_RETRY_S
+                    state.endpoint_offer = None
+                    print("Status: endpoint migration failed; retaining existing endpoint.", file=sys.stderr, flush=True)
+                finally:
+                    state_changed.set()
+                if state.endpoint_next:
+                    return
+            continue
 
         if upgrade_required:
             async with upgrade_lock:
@@ -4281,15 +4460,6 @@ async def _worker_poll_lane(
                     state.upgrade_attempt = 0
                     state.upgrading = False
                     state_changed.set()
-            continue
-
-        if not job:
-            continue
-        try:
-            await _run_worker_job(job, server, headers, heartbeat_interval_s)
-        finally:
-            state.active_jobs -= 1
-            state_changed.set()
 
 
 async def run_worker(
@@ -4313,7 +4483,29 @@ async def _run_worker_locked(
     workdir: str | None = None,
     persist: bool = False,
 ) -> None:  # noqa: ARG001
+    from .remote_worker_state import recover_worker_endpoint_migration
+
+    if not invite:
+        migration = recover_worker_endpoint_migration()
+        if migration:
+            server = migration["selected"]
+            name = None
+    while True:
+        next_server = await _run_worker_connection(server, invite, name, workdir)
+        if not next_server:
+            return
+        server, invite, name = next_server, "", None
+
+
+async def _run_worker_connection(
+    server: str, invite: str, name: str | None, workdir: str | None,
+) -> str | None:
     from .remote_worker_installer import ensure_platform_dependencies
+    from .remote_worker_state import (
+        read_worker_config,
+        read_worker_endpoint_migration,
+        select_worker_endpoint,
+    )
 
     dependency_status = await to_thread(ensure_platform_dependencies)
     if sys.platform == "win32" and not dependency_status.get("available"):
@@ -4340,6 +4532,9 @@ async def _run_worker_locked(
         "info": worker_details,
     }
     identity = _read_worker_identity(server, name)
+    migration = read_worker_endpoint_migration() if identity else None
+    if migration and migration["selected"] != server:
+        migration = None
     body: dict[str, Any] | None = None
     access = ""
     if identity:
@@ -4350,9 +4545,40 @@ async def _run_worker_locked(
         # controller returns the current canonical name below.
         resume_payload = {**register_payload, "name": None}
         resume_headers = {"Author" + "ization": "B" + "earer " + access}
-        body = await _worker_resume_or_none(
-            f"{server}{REMOTE_API_PREFIX}/res" + "ume", resume_payload, resume_headers, 30
-        )
+        if migration:
+            # A failed new route must never erase the enrolled identity or
+            # force a new invitation. Use bounded attempts and a known fallback.
+            attempt = 0
+            while body is None:
+                try:
+                    data = await to_thread(verify_resume, server, access, resume_payload)
+                    body = {"ok": True, "data": data}
+                except Exception as current_error:  # noqa: BLE001
+                    if server == migration["target"]:
+                        try:
+                            await to_thread(verify_resume, migration["source"], access)
+                            await to_thread(
+                                select_worker_endpoint, migration["source"], server, migration["source"],
+                                retry_after=_utc() + REMOTE_ENDPOINT_MIGRATION_RETRY_S,
+                            )
+                        except urllib.error.HTTPError as fallback_error:
+                            if (
+                                isinstance(current_error, urllib.error.HTTPError)
+                                and current_error.code == fallback_error.code == 401
+                            ):
+                                raise RuntimeError("enrolled worker identity rejected at both endpoints") from None
+                        except Exception:  # noqa: BLE001
+                            pass
+                        else:
+                            return migration["source"]
+                    elif isinstance(current_error, urllib.error.HTTPError) and current_error.code == 401:
+                        raise RuntimeError("enrolled worker identity rejected at the previous endpoint") from None
+                    await asyncio.sleep(_worker_retry_delay(attempt))
+                    attempt += 1
+        else:
+            body = await _worker_resume_or_none(
+                f"{server}{REMOTE_API_PREFIX}/res" + "ume", resume_payload, resume_headers, 30
+            )
     if body is None:
         body = await _worker_post_json_forever(
             f"{server}{REMOTE_API_PREFIX}/register", register_payload, None, 30, "register"
@@ -4388,7 +4614,16 @@ async def _run_worker_locked(
     configure_worker_stream(server, headers)
     global _WORKER_TERMINAL_SERVER, _WORKER_TERMINAL_TOKEN
     _WORKER_TERMINAL_SERVER, _WORKER_TERMINAL_TOKEN = server, access
-    lane_state = _WorkerLaneState()
+    lane_state = _WorkerLaneState(access=access)
+    try:
+        https_origin(server)
+        lane_state.endpoint_enabled = read_worker_config()["server"] == server
+    except (OSError, ValueError):
+        pass
+    if lane_state.endpoint_enabled and migration:
+        lane_state.endpoint_retry_after = migration["retry_after"]
+        if server == migration["target"]:
+            lane_state.endpoint_fallback = migration["source"]
     lane_state_changed = asyncio.Event()
     upgrade_lock = asyncio.Lock()
     lanes: tuple[str | None, ...]
@@ -4431,3 +4666,4 @@ async def _run_worker_locked(
         for task in [*lane_tasks, *sender_tasks]:
             task.cancel()
         await asyncio.gather(*lane_tasks, *sender_tasks, return_exceptions=True)
+    return lane_state.endpoint_next

@@ -136,6 +136,10 @@ def _validate_numeric_settings(settings: Settings) -> None:
 
 
 def _apply_common_settings_constraints(settings: Settings) -> None:
+    if settings.remote_worker_migration_url:
+        from .remote_worker_endpoint import https_origin
+
+        settings.remote_worker_migration_url = https_origin(settings.remote_worker_migration_url)
     _validate_numeric_settings(settings)
     if settings.stateless_controller:
         settings.disable_local = True
@@ -469,6 +473,7 @@ class _SettingsFields:
     remote_enabled: bool = True
     remote_invite_ttl_s: int = 7200
     remote_poll_timeout_s: int = 25
+    remote_worker_migration_url: str | None = None
     remote_job_timeout_s: int = 3600
     remote_max_pending_jobs: int = 256
     remote_cancelled_job_ttl_s: int = 3600
