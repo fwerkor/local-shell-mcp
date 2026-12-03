@@ -358,32 +358,36 @@ async def test_invalid_candidate_keeps_old_identity_and_does_not_starve_jobs(mon
 
 
 @pytest.mark.asyncio
-async def test_running_worker_falls_back_to_previous_verified_origin(monkeypatch):
+@pytest.mark.parametrize(("current", "alternate"), [(NEW, OLD), (OLD, NEW)])
+async def test_running_worker_falls_back_to_previous_verified_origin(monkeypatch, current, alternate):
     enrolled_worker()
-    state.select_worker_endpoint(OLD, NEW, NEW)
-    worker_state = remote._WorkerLaneState(endpoint_enabled=True, endpoint_fallback=OLD, access=ACCESS)
+    state.select_worker_endpoint(OLD, NEW, current)
+    worker_state = remote._WorkerLaneState(endpoint_enabled=True, endpoint_fallback=alternate, access=ACCESS)
 
     def unavailable(*args):
-        raise remote.WorkerHttpError(NEW, 401, "route unavailable")
+        raise remote.WorkerHttpError(current, 401, "route unavailable")
 
     calls = []
     monkeypatch.setattr(remote, "_worker_post_json", unavailable)
     monkeypatch.setattr(remote, "verify_resume", lambda origin, token: calls.append((origin, token)))
-    assert await remote._worker_poll_request(NEW, {}, 1, {}, worker_state, asyncio.Event()) is None
-    assert worker_state.endpoint_offer == (OLD, "")
-    assert await remote._apply_worker_endpoint_offer(NEW, worker_state) == OLD
-    assert calls == [(OLD, ACCESS), (OLD, ACCESS)]
-    assert state.read_worker_config()["server"] == OLD
-    assert remote._read_worker_identity(OLD)["access"] == ACCESS
+    assert await remote._worker_poll_request(current, {}, 1, {}, worker_state, asyncio.Event()) is None
+    assert worker_state.endpoint_offer == (alternate, "")
+    assert await remote._apply_worker_endpoint_offer(current, worker_state) == alternate
+    assert calls == [(alternate, ACCESS), (alternate, ACCESS)]
+    assert state.read_worker_config()["server"] == alternate
+    record = state.read_worker_endpoint_migration()
+    assert (record["source"], record["target"], record["selected"]) == (OLD, NEW, alternate)
+    assert remote._read_worker_identity(alternate)["access"] == ACCESS
     assert state.read_worker_endpoint_migration()["retry_after"] > remote._utc()
 
 
 @pytest.mark.asyncio
-async def test_startup_fallback_preserves_identity_when_new_origin_unavailable(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("current", "alternate"), [(NEW, OLD), (OLD, NEW)])
+async def test_startup_fallback_preserves_identity_when_selected_origin_unavailable(monkeypatch, tmp_path, current, alternate):
     from local_shell_mcp import remote_worker_installer
 
     enrolled_worker()
-    state.select_worker_endpoint(OLD, NEW, NEW)
+    state.select_worker_endpoint(OLD, NEW, current)
     monkeypatch.setattr(remote_worker_installer, "ensure_platform_dependencies", lambda: {"available": True})
     monkeypatch.setattr(remote, "worker_info", lambda *args: {})
     monkeypatch.setattr(remote, "worker_capabilities", lambda: [])
@@ -391,15 +395,153 @@ async def test_startup_fallback_preserves_identity_when_new_origin_unavailable(m
 
     def resume(origin, token, payload=None):
         assert token == ACCESS
-        if origin == NEW:
+        if origin == current:
             raise ConnectionError("unavailable")
         return {"name": NAME, "token": token}
 
     monkeypatch.setattr(remote, "verify_resume", resume)
-    selected = await remote._run_worker_connection(NEW, "", None, str(tmp_path))
-    assert selected == OLD
-    assert remote._read_worker_identity(OLD)["access"] == ACCESS
-    assert state.read_worker_config()["server"] == OLD
+    selected = await remote._run_worker_connection(current, "", None, str(tmp_path))
+    assert selected == alternate
+    assert remote._read_worker_identity(alternate)["access"] == ACCESS
+    assert state.read_worker_config()["server"] == alternate
+    record = state.read_worker_endpoint_migration()
+    assert (record["source"], record["target"], record["selected"]) == (OLD, NEW, alternate)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("current", "alternate"), [(NEW, OLD), (OLD, NEW)])
+@pytest.mark.parametrize("multiple_lanes", [False, True])
+async def test_claimed_job_survives_failed_start_heartbeat(monkeypatch, current, alternate, multiple_lanes):
+    enrolled_worker()
+    state.select_worker_endpoint(OLD, NEW, current)
+    worker_state = remote._WorkerLaneState(endpoint_enabled=True, endpoint_fallback=alternate, access=ACCESS)
+    changed, lock = asyncio.Event(), asyncio.Lock()
+    job = {"id": "claimed", "tool": "list_files", "args": {}, "reset_generation": 7}
+    claimed = asyncio.Event()
+    executed = []
+    attempts = []
+    results = []
+
+    async def poll(server, headers, timeout, payload, lane_state, state_changed):
+        if payload["lane"] == "interactive":
+            claimed.set()
+            return {"data": {"job": job}}
+        await claimed.wait()
+        # The second lane observes the same outage while a claimed job is starting.
+        while not worker_state.endpoint_offer:
+            await state_changed.wait()
+            state_changed.clear()
+        return None
+
+    def post(url, payload, headers, timeout):
+        assert url.endswith("/heartbeat")
+        assert payload["job_id"] == job["id"]
+        assert payload["starting"]
+        attempts.append(url)
+        if url.startswith(current):
+            raise remote.WorkerHttpError(current, 503, "ingress unavailable")
+        assert url.startswith(alternate)
+        return {"data": {"accepted": True, "reset_generation": 7}}
+
+    async def execute(tool, args):
+        executed.append((tool, args))
+        return {"ok": True}
+
+    monkeypatch.setattr(remote, "_worker_poll_request", poll)
+    monkeypatch.setattr(remote, "_worker_post_json", post)
+    monkeypatch.setattr(remote, "_worker_resource_snapshot", lambda: {})
+    monkeypatch.setattr(remote, "execute_worker_tool", execute)
+    monkeypatch.setattr(remote, "_worker_store_result_outbox", results.append)
+    monkeypatch.setattr(remote, "verify_resume", lambda origin, token: None)
+    lanes = ["interactive", "transfer"] if multiple_lanes else ["interactive"]
+    await asyncio.wait_for(asyncio.gather(*(remote._worker_poll_lane(
+        lane, current, {}, 1, 1, worker_state, changed, lock,
+    ) for lane in lanes)), 5)
+    assert attempts == [current + "/remote/heartbeat", alternate + "/remote/heartbeat"]
+    assert executed == [("list_files", {})]
+    assert len(results) == 1
+    assert results[0]["job_id"] == "claimed" and results[0]["ok"]
+    assert results[0]["reset_generation"] == 7
+    assert worker_state.endpoint_next == alternate
+    assert worker_state.active_jobs == worker_state.polling == 0
+    record = state.read_worker_endpoint_migration()
+    assert (record["source"], record["target"], record["selected"]) == (OLD, NEW, alternate)
+    assert remote._read_worker_identity(alternate)["access"] == ACCESS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("probe_succeeds", [False, True])
+async def test_job_retry_uses_original_if_alternate_unavailable(monkeypatch, probe_succeeds):
+    worker_state = remote._WorkerLaneState(endpoint_enabled=True, endpoint_fallback=OLD, access=ACCESS)
+    changed = asyncio.Event()
+    attempts = []
+
+    def post(url, payload, headers, timeout):
+        attempts.append(url)
+        if len(attempts) == 1 or url.startswith(OLD):
+            raise remote.WorkerHttpError(url, 503, "temporary outage")
+        return {"data": {"accepted": True}}
+
+    def probe(origin, token):
+        if not probe_succeeds:
+            raise ConnectionError("alternate unavailable")
+
+    monkeypatch.setattr(remote, "_worker_post_json", post)
+    monkeypatch.setattr(remote, "verify_resume", probe)
+    monkeypatch.setattr(remote, "_worker_retry_delay", lambda attempt: 0)
+    result = await asyncio.wait_for(remote._worker_post_json_forever(
+        NEW + "/remote/heartbeat", {"job_id": "claimed", "starting": True}, {}, 1,
+        failover=(worker_state, changed),
+    ), 5)
+    assert result["data"]["accepted"]
+    expected = [NEW, OLD, NEW] if probe_succeeds else [NEW, NEW]
+    assert attempts == [origin + "/remote/heartbeat" for origin in expected]
+    assert changed.is_set() == probe_succeeds
+
+
+@pytest.mark.asyncio
+async def test_job_retry_can_replace_planned_migration_with_verified_failover(monkeypatch):
+    worker_state = remote._WorkerLaneState(
+        endpoint_enabled=True, endpoint_fallback=OLD, endpoint_offer=(OLD, NAME), access=ACCESS,
+    )
+    changed = asyncio.Event()
+
+    def post(url, payload, headers, timeout):
+        if url.startswith(NEW):
+            raise remote.WorkerHttpError(url, 401, "old ingress unavailable")
+        return {"data": {"accepted": True}}
+
+    monkeypatch.setattr(remote, "_worker_post_json", post)
+    monkeypatch.setattr(remote, "verify_resume", lambda origin, token: None)
+    result = await asyncio.wait_for(remote._worker_post_json_forever(
+        NEW + "/remote/heartbeat", {"job_id": "claimed"}, {}, 1,
+        failover=(worker_state, changed),
+    ), 5)
+    assert result["data"]["accepted"]
+    assert worker_state.endpoint_offer == (OLD, "")
+    assert remote._worker_job_heartbeat_server(NEW, (worker_state, changed)) == OLD
+
+
+@pytest.mark.asyncio
+async def test_job_permanent_error_not_retried_if_alternate_rejects_identity(monkeypatch):
+    worker_state = remote._WorkerLaneState(endpoint_enabled=True, endpoint_fallback=OLD, access=ACCESS)
+    changed = asyncio.Event()
+    error = remote.WorkerHttpError(NEW, 401, "rejected")
+
+    def post(*args):
+        raise error
+
+    def reject(origin, token):
+        raise HTTPError(origin, 401, "rejected", {}, None)
+
+    monkeypatch.setattr(remote, "_worker_post_json", post)
+    monkeypatch.setattr(remote, "verify_resume", reject)
+    with pytest.raises(remote.WorkerHttpError) as exc:
+        await asyncio.wait_for(remote._worker_post_json_forever(
+            NEW + "/remote/heartbeat", {}, {}, 1, failover=(worker_state, changed),
+        ), 5)
+    assert exc.value is error
+    assert worker_state.endpoint_offer is None
 
 
 @pytest.mark.asyncio

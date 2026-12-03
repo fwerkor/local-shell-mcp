@@ -3830,16 +3830,37 @@ async def _worker_post_json_forever(
     headers: dict[str, str] | None = None,
     timeout: float | None = None,
     operation: str = "request",
+    *,
+    failover: tuple[_WorkerLaneState, asyncio.Event] | None = None,
 ) -> dict[str, Any]:
     attempt = 0
+    original_url = url
     cancellable = urllib.parse.urlsplit(url).path.endswith(f"{REMOTE_API_PREFIX}/result")
     while True:
+        url = original_url
+        if failover:
+            state, changed = failover
+            if state.endpoint_fallback and state.endpoint_offer == (state.endpoint_fallback, ""):
+                path = urllib.parse.urlsplit(original_url).path
+                # Both origins were authenticated before the migration record was written.
+                # Prefer the verified alternate, but keep the original usable if it recovers.
+                url = state.endpoint_fallback + path if attempt % 2 == 0 else original_url
         try:
             if cancellable:
                 return await _worker_post_json_cancellable(url, payload, headers, timeout)
             return await to_thread(_worker_post_json, url, payload, headers, timeout)
         except Exception as exc:  # noqa: BLE001
-            if not _worker_error_is_retryable(exc):
+            retryable = _worker_error_is_retryable(exc)
+            if failover and state.endpoint_fallback and not state.upgrading:
+                if state.endpoint_offer != (state.endpoint_fallback, ""):
+                    await _worker_probe_failover(state, changed, exc, retryable)
+                    if state.endpoint_offer == (state.endpoint_fallback, ""):
+                        attempt = 0
+                        continue
+                elif url == original_url and not retryable:
+                    attempt = 0
+                    continue
+            if not retryable:
                 raise
             delay_s = _worker_retry_delay(attempt)
             attempt += 1
@@ -3981,6 +4002,8 @@ async def _execute_worker_job_with_heartbeat(
     server: str,
     headers: dict[str, str],
     heartbeat_interval_s: float,
+    *,
+    failover: tuple[_WorkerLaneState, asyncio.Event] | None = None,
 ) -> Any:
     job_generation = _worker_reset_generation(job)
     start_payload: dict[str, Any] = {
@@ -3996,6 +4019,7 @@ async def _execute_worker_job_with_heartbeat(
         headers,
         30,
         "start remote job",
+        **({"failover": failover} if failover else {}),
     )
     start_data = start_response.get("data", {}) if isinstance(start_response, dict) else {}
     start_generation = _worker_reset_generation(start_data)
@@ -4026,7 +4050,7 @@ async def _execute_worker_job_with_heartbeat(
                 resources = await to_thread(_worker_resource_snapshot)
                 response = await to_thread(
                     _worker_post_json,
-                    f"{server}{REMOTE_API_PREFIX}/heartbeat",
+                    f"{_worker_job_heartbeat_server(server, failover)}{REMOTE_API_PREFIX}/heartbeat",
                     {
                         "job_id": job.get("id"),
                         "resources": resources,
@@ -4070,6 +4094,7 @@ async def _submit_worker_result_with_heartbeat(
     heartbeat_interval_s: float,
     *,
     preserve_across_reset: bool = False,
+    failover: tuple[_WorkerLaneState, asyncio.Event] | None = None,
 ) -> dict[str, Any]:
     result_timeout_s = _worker_result_request_timeout_s(result)
     submission = asyncio.create_task(
@@ -4079,6 +4104,7 @@ async def _submit_worker_result_with_heartbeat(
             headers,
             result_timeout_s,
             "submit result",
+            **({"failover": failover} if failover else {}),
         )
     )
     cancelled_by_controller = False
@@ -4094,7 +4120,7 @@ async def _submit_worker_result_with_heartbeat(
                 resources = await to_thread(_worker_resource_snapshot)
                 response = await to_thread(
                     _worker_post_json,
-                    f"{server}{REMOTE_API_PREFIX}/heartbeat",
+                    f"{_worker_job_heartbeat_server(server, failover)}{REMOTE_API_PREFIX}/heartbeat",
                     {
                         "job_id": result.get("job_id"),
                         "resources": resources,
@@ -4136,6 +4162,8 @@ async def _run_worker_job(
     server: str,
     headers: dict[str, str],
     heartbeat_interval_s: float,
+    *,
+    failover: tuple[_WorkerLaneState, asyncio.Event] | None = None,
 ) -> None:
     expires_at = float(job.get("expires_at") or 0)
     execution_started_at: float | None = None
@@ -4153,7 +4181,8 @@ async def _run_worker_job(
             execution_started_at = _utc()
             execution_started_monotonic = time.monotonic()
             result = await _execute_worker_job_with_heartbeat(
-                job, server, headers, heartbeat_interval_s
+                job, server, headers, heartbeat_interval_s,
+                **({"failover": failover} if failover else {}),
             )
             execution_s = max(0.0, time.monotonic() - execution_started_monotonic)
             out = {"job_id": job["id"], "ok": True, "data": result}
@@ -4188,6 +4217,7 @@ async def _run_worker_job(
         await _submit_worker_result_with_heartbeat(
             out, server, headers, heartbeat_interval_s,
             **({"preserve_across_reset": True} if out.get("preserve_across_reset") else {}),
+            **({"failover": failover} if failover else {}),
         )
 
 
@@ -4264,6 +4294,37 @@ class _WorkerLaneState:
     endpoint_probe_retry_at: float = 0
 
 
+def _worker_job_heartbeat_server(
+    server: str, failover: tuple[_WorkerLaneState, asyncio.Event] | None,
+) -> str:
+    if failover:
+        state, _ = failover
+        if state.endpoint_fallback and state.endpoint_offer == (state.endpoint_fallback, ""):
+            return state.endpoint_fallback
+    return server
+
+
+async def _worker_probe_failover(
+    state: _WorkerLaneState, state_changed: asyncio.Event, error: Exception, retryable: bool,
+) -> None:
+    async with state.endpoint_probe_lock:
+        if state.endpoint_offer == (state.endpoint_fallback, "") or time.monotonic() < state.endpoint_probe_retry_at:
+            return
+        assert state.endpoint_fallback
+        try:
+            await to_thread(verify_resume, state.endpoint_fallback, state.access)
+        except urllib.error.HTTPError as fallback_error:
+            if not retryable and fallback_error.code == 401:
+                raise error from fallback_error
+        except Exception:  # noqa: BLE001
+            pass
+        else:
+            state.endpoint_offer = (state.endpoint_fallback, "")
+            state_changed.set()
+        finally:
+            state.endpoint_probe_retry_at = time.monotonic() + 10.0
+
+
 async def _worker_poll_request(
     server: str, headers: dict[str, str], timeout: float | None,
     payload: dict[str, Any], state: _WorkerLaneState, state_changed: asyncio.Event,
@@ -4282,22 +4343,9 @@ async def _worker_poll_request(
                 return None
             retryable = _worker_error_is_retryable(exc)
             if state.endpoint_fallback and not state.upgrading and (attempt >= 2 or not retryable):
-                async with state.endpoint_probe_lock:
-                    if not state.endpoint_offer and time.monotonic() >= state.endpoint_probe_retry_at:
-                        try:
-                            await to_thread(verify_resume, state.endpoint_fallback, state.access)
-                        except urllib.error.HTTPError as fallback_error:
-                            if not retryable and fallback_error.code == 401:
-                                raise exc from fallback_error
-                        except Exception:  # noqa: BLE001
-                            pass
-                        else:
-                            state.endpoint_offer = (state.endpoint_fallback, "")
-                            state_changed.set()
-                        finally:
-                            state.endpoint_probe_retry_at = time.monotonic() + 10.0
-                    if state.endpoint_offer:
-                        return None
+                await _worker_probe_failover(state, state_changed, exc, retryable)
+                if state.endpoint_offer:
+                    return None
             if not retryable and not state.endpoint_fallback:
                 raise
             delay = _worker_retry_delay(attempt)
@@ -4322,14 +4370,17 @@ def _worker_endpoint_offer(payload: dict[str, Any], server: str, state: _WorkerL
 
 
 async def _apply_worker_endpoint_offer(server: str, state: _WorkerLaneState) -> str:
-    from .remote_worker_state import select_worker_endpoint
+    from .remote_worker_state import read_worker_endpoint_migration, select_worker_endpoint
 
     assert state.endpoint_offer is not None
     target, name = state.endpoint_offer
     if target == state.endpoint_fallback and not name:
         await to_thread(verify_resume, target, state.access)
+        migration = await to_thread(read_worker_endpoint_migration)
+        if migration is None:
+            raise RuntimeError("verified endpoint migration record is missing")
         await to_thread(
-            select_worker_endpoint, target, server, target,
+            select_worker_endpoint, migration["source"], migration["target"], target,
             retry_after=_utc() + REMOTE_ENDPOINT_MIGRATION_RETRY_S,
         )
     else:
@@ -4409,11 +4460,15 @@ async def _worker_poll_lane(
 
         if job:
             try:
-                await _run_worker_job(job, server, headers, heartbeat_interval_s)
+                await _run_worker_job(
+                    job, server, headers, heartbeat_interval_s,
+                    **({"failover": (state, state_changed)} if state.endpoint_fallback else {}),
+                )
             finally:
                 state.active_jobs -= 1
                 state_changed.set()
-            continue
+            if not state.endpoint_offer:
+                continue
 
         if state.endpoint_offer and not state.upgrading:
             async with upgrade_lock:
@@ -4554,25 +4609,23 @@ async def _run_worker_connection(
                     data = await to_thread(verify_resume, server, access, resume_payload)
                     body = {"ok": True, "data": data}
                 except Exception as current_error:  # noqa: BLE001
-                    if server == migration["target"]:
-                        try:
-                            await to_thread(verify_resume, migration["source"], access)
-                            await to_thread(
-                                select_worker_endpoint, migration["source"], server, migration["source"],
-                                retry_after=_utc() + REMOTE_ENDPOINT_MIGRATION_RETRY_S,
-                            )
-                        except urllib.error.HTTPError as fallback_error:
-                            if (
-                                isinstance(current_error, urllib.error.HTTPError)
-                                and current_error.code == fallback_error.code == 401
-                            ):
-                                raise RuntimeError("enrolled worker identity rejected at both endpoints") from None
-                        except Exception:  # noqa: BLE001
-                            pass
-                        else:
-                            return migration["source"]
-                    elif isinstance(current_error, urllib.error.HTTPError) and current_error.code == 401:
-                        raise RuntimeError("enrolled worker identity rejected at the previous endpoint") from None
+                    alternate = migration["source"] if server == migration["target"] else migration["target"]
+                    try:
+                        await to_thread(verify_resume, alternate, access)
+                        await to_thread(
+                            select_worker_endpoint, migration["source"], migration["target"], alternate,
+                            retry_after=_utc() + REMOTE_ENDPOINT_MIGRATION_RETRY_S,
+                        )
+                    except urllib.error.HTTPError as fallback_error:
+                        if (
+                            isinstance(current_error, urllib.error.HTTPError)
+                            and current_error.code == fallback_error.code == 401
+                        ):
+                            raise RuntimeError("enrolled worker identity rejected at both endpoints") from None
+                    except Exception:  # noqa: BLE001
+                        pass
+                    else:
+                        return alternate
                     await asyncio.sleep(_worker_retry_delay(attempt))
                     attempt += 1
         else:
@@ -4622,8 +4675,9 @@ async def _run_worker_connection(
         pass
     if lane_state.endpoint_enabled and migration:
         lane_state.endpoint_retry_after = migration["retry_after"]
-        if server == migration["target"]:
-            lane_state.endpoint_fallback = migration["source"]
+        lane_state.endpoint_fallback = (
+            migration["source"] if server == migration["target"] else migration["target"]
+        )
     lane_state_changed = asyncio.Event()
     upgrade_lock = asyncio.Lock()
     lanes: tuple[str | None, ...]
