@@ -46,6 +46,7 @@ REMOTE_TRANSFER_DOWNLOAD_PREFIX = f"{REMOTE_TRANSFER_PREFIX}/download/"
 _TRANSFER_CHUNK_BYTES = 1024 * 1024
 _STREAM_LEASE_REFRESH_INTERVAL_S = 60.0
 _CONTENT_RANGE_RE = re.compile(r"^bytes (\d+)-(\d+)/(\d+)$")
+_RANGE_RE = re.compile(r"^bytes=(\d+)-(\d*)$")
 _TICKET_LOCK = threading.RLock()
 _ACTIVE_SNAPSHOT_PATHS: set[str] = set()
 _ORPHAN_PRUNE_INTERVAL_S = 60.0
@@ -69,6 +70,7 @@ class _TransferTicket:
     received_bytes: int = 0
     completed_data: dict[str, Any] | None = None
     transport: str = "http-chunks"
+    digest_hasher: Any | None = None
     source_handle: Any | None = None
     source_identity: tuple[int, int, int, int, int] | None = None
     report_download_completion: bool = False
@@ -842,6 +844,30 @@ async def upload_endpoint(request: Request) -> JSONResponse:
         return _error_response(400, type(exc).__name__, str(exc))
 
 
+class RangeNotSatisfiable(ValueError):
+    """Raised when a download range starts beyond the end of the source file."""
+
+    def __init__(self, expected_bytes: int) -> None:
+        super().__init__(f"Range start is outside the {expected_bytes}-byte resource")
+        self.expected_bytes = expected_bytes
+
+
+def _parse_range_header(raw_range: str, expected_bytes: int) -> tuple[int, int]:
+    """Resolve one single-range request into a half-open byte interval."""
+
+    match = _RANGE_RE.fullmatch(raw_range.strip())
+    if match is None:
+        raise ValueError("Range must use 'bytes=start-[end]'")
+    raw_start, raw_end = match.groups()
+    start = int(raw_start)
+    if start >= expected_bytes:
+        raise RangeNotSatisfiable(expected_bytes)
+    end = expected_bytes if not raw_end else min(int(raw_end) + 1, expected_bytes)
+    if end <= start:
+        raise ValueError("Range end must not precede its start")
+    return start, end
+
+
 def _validate_bound_download_handle(ticket: _TransferTicket, handle: Any) -> None:
     if ticket.source_identity is None:
         return
@@ -851,14 +877,15 @@ def _validate_bound_download_handle(ticket: _TransferTicket, handle: Any) -> Non
         raise RuntimeError("stream download source changed during transfer")
 
 
-def _open_download(ticket: _TransferTicket):  # noqa: ANN202
+def _open_download(ticket: _TransferTicket, start: int = 0):  # noqa: ANN202
     if ticket.source_handle is not None:
-        ticket.source_handle.seek(0)
+        ticket.source_handle.seek(start)
         handle = os.fdopen(os.dup(ticket.source_handle.fileno()), "rb")
         path = Path(ticket.display_path or ticket.path)
     else:
         path = resolve_path(ticket.path, must_exist=True)
         handle = path.open("rb")
+        handle.seek(start)
     try:
         current = os.fstat(handle.fileno())
         if current.st_size != ticket.expected_bytes:
@@ -872,28 +899,71 @@ def _open_download(ticket: _TransferTicket):  # noqa: ANN202
         raise
 
 
-def _download_iterator(token: str, ticket: _TransferTicket, handle) -> Iterator[bytes]:  # noqa: ANN001
-    completed = False
+def _hash_prefix(handle: Any, length: int) -> Any:  # noqa: ANN401
+    """Rebuild the streaming digest for the bytes a resumed request skips."""
+
     digest = hashlib.sha256()
-    received = 0
+    remaining = length
+    handle.seek(0)
+    while remaining > 0:
+        chunk = handle.read(min(_TRANSFER_CHUNK_BYTES, remaining))
+        if not chunk:
+            raise RuntimeError("stream download source ended before the resumed offset")
+        digest.update(chunk)
+        remaining -= len(chunk)
+    handle.seek(length)
+    return digest
+
+
+def _resume_digest(ticket: _TransferTicket, handle: Any, start: int) -> Any:  # noqa: ANN401
+    """Reuse the running digest when the client resumes exactly where it stopped."""
+
+    with _TICKET_LOCK:
+        cached = ticket.digest_hasher
+        delivered = ticket.received_bytes
+    if start == 0:
+        return hashlib.sha256()
+    if cached is not None and start == delivered:
+        return cached.copy()
+    return _hash_prefix(handle, start)
+
+
+def _download_iterator(  # noqa: ANN001
+    token: str,
+    ticket: _TransferTicket,
+    handle: Any,
+    start: int = 0,
+    end: int | None = None,
+) -> Iterator[bytes]:
+    limit = ticket.expected_bytes if end is None else min(end, ticket.expected_bytes)
+    completed = False
+    received = start
     try:
-        while True:
+        digest = _resume_digest(ticket, handle, start)
+        with _TICKET_LOCK:
+            ticket.received_bytes = start
+            ticket.digest_hasher = digest.copy()
+        while received < limit:
             _validate_bound_download_handle(ticket, handle)
-            chunk = handle.read(_TRANSFER_CHUNK_BYTES)
+            chunk = handle.read(min(_TRANSFER_CHUNK_BYTES, limit - received))
             _validate_bound_download_handle(ticket, handle)
             if not chunk:
-                actual_digest = digest.hexdigest()
-                if ticket.expected_sha256 is not None and actual_digest != ticket.expected_sha256:
-                    raise RuntimeError("stream download source checksum changed during transfer")
-                completed = True
-                _complete_download_ticket(token, ticket, actual_digest)
-                break
+                raise RuntimeError(
+                    f"stream download source ended at {received} of {ticket.expected_bytes} bytes"
+                )
             digest.update(chunk)
             received += len(chunk)
             with _TICKET_LOCK:
                 ticket.received_bytes = received
+                ticket.digest_hasher = digest.copy()
                 ticket.expires_at = _now() + _ticket_ttl_s()
             yield chunk
+        if limit == ticket.expected_bytes:
+            actual_digest = digest.hexdigest()
+            if ticket.expected_sha256 is not None and actual_digest != ticket.expected_sha256:
+                raise RuntimeError("stream download source checksum changed during transfer")
+            completed = True
+            _complete_download_ticket(token, ticket, actual_digest)
     finally:
         handle.close()
         if not completed:
@@ -904,7 +974,27 @@ async def download_endpoint(request: Request):  # noqa: ANN201
     token = request.path_params["token"]
     try:
         ticket = _claim_ticket(token, "download")
-        path, handle = await asyncio.to_thread(_open_download, ticket)
+    except FileNotFoundError as exc:
+        _release_ticket(token)
+        return _error_response(404, "transfer_not_found", str(exc))
+    except (PermissionError, RuntimeError) as exc:
+        _release_ticket(token)
+        return _error_response(409, "transfer_unavailable", str(exc))
+
+    start, end = 0, ticket.expected_bytes
+    raw_range = request.headers.get("range")
+    if raw_range:
+        try:
+            start, end = _parse_range_header(raw_range, ticket.expected_bytes)
+        except RangeNotSatisfiable as exc:
+            _release_ticket(token)
+            return _error_response(416, "range_not_satisfiable", str(exc))
+        except ValueError as exc:
+            _release_ticket(token)
+            return _error_response(400, "invalid_range", str(exc))
+
+    try:
+        path, handle = await asyncio.to_thread(_open_download, ticket, start)
     except FileNotFoundError as exc:
         _release_ticket(token)
         return _error_response(404, "transfer_not_found", str(exc))
@@ -916,14 +1006,20 @@ async def download_endpoint(request: Request):  # noqa: ANN201
         return _error_response(400, type(exc).__name__, str(exc))
 
     headers = {
-        "Content-Length": str(ticket.expected_bytes),
+        "Content-Length": str(end - start),
         "Content-Disposition": _content_disposition(Path(ticket.display_path or path).name),
         "Cache-Control": "no-store",
+        "Accept-Ranges": "bytes",
     }
     if ticket.expected_sha256 is not None:
         headers["X-Content-SHA256"] = ticket.expected_sha256
+    status_code = 200
+    if start or end != ticket.expected_bytes:
+        headers["Content-Range"] = f"bytes {start}-{end - 1}/{ticket.expected_bytes}"
+        status_code = 206
     return StreamingResponse(
-        _download_iterator(token, ticket, handle),
+        _download_iterator(token, ticket, handle, start, end),
+        status_code=status_code,
         media_type="application/octet-stream",
         headers=headers,
     )

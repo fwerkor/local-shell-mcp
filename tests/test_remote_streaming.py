@@ -1249,3 +1249,320 @@ def test_stream_download_content_disposition_escapes_quotes():
 
     assert 'filename="quotename.bin"' in disposition
     assert "filename*=UTF-8''quote%22name.bin" in disposition
+
+
+def test_stream_download_advertises_and_honors_byte_ranges(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    data = bytes(range(256)) * 4096
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "source.bin").write_bytes(data)
+    ticket = create_download_ticket("source.bin", len(data), digest)
+
+    head = client.get(ticket["url"], headers={"Range": "bytes=0-0"})
+
+    assert head.status_code == 206
+    assert head.headers["accept-ranges"] == "bytes"
+    assert head.headers["content-range"] == f"bytes 0-0/{len(data)}"
+    assert head.content == data[:1]
+    revoke_transfer_ticket(ticket["token"])
+
+
+def test_stream_download_resumes_across_two_ranges(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    data = bytes(range(256)) * 4096
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "source.bin").write_bytes(data)
+    ticket = create_download_ticket("source.bin", len(data), digest)
+    split = len(data) // 3
+
+    first = client.get(ticket["url"], headers={"Range": f"bytes=0-{split - 1}"})
+    second = client.get(ticket["url"], headers={"Range": f"bytes={split}-"})
+
+    assert first.status_code == 206
+    assert len(first.content) == split
+    assert second.status_code == 206
+    assert second.headers["content-range"] == f"bytes {split}-{len(data) - 1}/{len(data)}"
+    assert first.content + second.content == data
+    revoke_transfer_ticket(ticket["token"])
+
+
+def test_stream_download_ranged_completion_verifies_the_whole_digest(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    data = b"resumed-stream" * 131072
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "source.bin").write_bytes(data)
+    ticket = remote_transfer.create_stream_download_ticket("source.bin")
+
+    client.get(ticket["url"], headers={"Range": "bytes=0-999999"})
+    status = remote_transfer.get_download_ticket_status(ticket["token"])
+    assert status["completed"] is False
+    assert status["received_bytes"] == 1_000_000
+
+    client.get(ticket["url"], headers={"Range": f"bytes=1000000-{len(data) - 1}"})
+    status = remote_transfer.get_download_ticket_status(ticket["token"])
+
+    assert status["completed"] is True
+    assert status["sha256"] == digest
+    revoke_transfer_ticket(ticket["token"])
+
+
+def test_stream_download_rejects_unsatisfiable_and_malformed_ranges(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    data = b"range-errors"
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "source.bin").write_bytes(data)
+
+    ticket = create_download_ticket("source.bin", len(data), digest)
+    beyond = client.get(ticket["url"], headers={"Range": f"bytes={len(data)}-"})
+    assert beyond.status_code == 416
+    assert beyond.json()["error"] == "range_not_satisfiable"
+    revoke_transfer_ticket(ticket["token"])
+
+    ticket = create_download_ticket("source.bin", len(data), digest)
+    malformed = client.get(ticket["url"], headers={"Range": "bytes=abc"})
+    assert malformed.status_code == 400
+    assert malformed.json()["error"] == "invalid_range"
+    revoke_transfer_ticket(ticket["token"])
+
+
+def test_stream_download_range_end_is_clamped_to_the_resource(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    data = b"clamped-range"
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "source.bin").write_bytes(data)
+    ticket = create_download_ticket("source.bin", len(data), digest)
+
+    response = client.get(ticket["url"], headers={"Range": f"bytes=4-{len(data) + 500}"})
+
+    assert response.status_code == 206
+    assert response.content == data[4:]
+    assert response.headers["content-range"] == f"bytes 4-{len(data) - 1}/{len(data)}"
+    revoke_transfer_ticket(ticket["token"])
+
+
+def test_worker_download_resumes_after_a_truncated_response(tmp_path, monkeypatch):
+    import local_shell_mcp.remote as remote
+
+    _client(tmp_path, monkeypatch)
+    data = bytes(range(256)) * 4096
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "source.bin").write_bytes(data)
+    ticket = create_download_ticket("source.bin", len(data), digest)
+    monkeypatch.setattr(remote, "_worker_identity_path", lambda: _worker_identity(tmp_path))
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(remote, "_WORKER_DOWNLOAD_RETRY_INITIAL_DELAY_S", 0.0)
+    monkeypatch.setattr(remote, "_WORKER_DOWNLOAD_RETRY_MAX_DELAY_S", 0.0)
+    resume_points = [len(data) // 3, 2 * len(data) // 3]
+    commands: list[list[str]] = []
+
+    class FakeProcess:
+        """Model curl -C -: append the remaining bytes, then drop the connection."""
+
+        def __init__(self, command, **kwargs):
+            del kwargs
+            self.command = command
+            commands.append(command)
+            self.returncode = 0
+            output = Path(command[command.index("-o") + 1])
+            resume_at = 0
+            if "-C" in command:
+                resume_at = output.stat().st_size
+            output.write_bytes(data[: resume_at])
+            stop_at = resume_points.pop(0) if resume_points else len(data)
+            with output.open("ab") as handle:
+                handle.write(data[resume_at:stop_at])
+            if stop_at < len(data):
+                self.returncode = 18
+
+        def communicate(self, timeout=None):
+            del timeout
+            marker = remote._WORKER_DOWNLOAD_STATUS_MARKER.encode("ascii")
+            status = b"206" if "-C" in self.command else b"200"
+            return marker + status, b"curl: (18) Transferred a partial file"
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(remote.subprocess, "Popen", FakeProcess)
+
+    result = remote._worker_download_url(
+        ticket["url"], "destination.bin", True, len(data), digest, 60
+    )
+
+    assert result["sha256"] == digest
+    assert (tmp_path / "destination.bin").read_bytes() == data
+    assert len(commands) == 3
+    assert "-C" not in commands[0]
+    for command in commands[1:]:
+        assert command[command.index("-C") + 1] == "-"
+    assert not list(tmp_path.glob(".destination.bin.local-shell-mcp-transfer-*.tmp"))
+
+
+def test_worker_download_restarts_when_the_server_ignores_range(tmp_path, monkeypatch):
+    import local_shell_mcp.remote as remote
+
+    _client(tmp_path, monkeypatch)
+    data = b"range-ignored" * 131072
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "source.bin").write_bytes(data)
+    ticket = create_download_ticket("source.bin", len(data), digest)
+    monkeypatch.setattr(remote, "_worker_identity_path", lambda: _worker_identity(tmp_path))
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(remote, "_WORKER_DOWNLOAD_RETRY_INITIAL_DELAY_S", 0.0)
+    monkeypatch.setattr(remote, "_WORKER_DOWNLOAD_RETRY_MAX_DELAY_S", 0.0)
+    commands: list[list[str]] = []
+
+    class FakeProcess:
+        """Half-deliver, then refuse the resume with curl exit 33."""
+
+        def __init__(self, command, **kwargs):
+            del kwargs
+            self.command = command
+            commands.append(command)
+            output = Path(command[command.index("-o") + 1])
+            if "-C" in command:
+                self.returncode = 33
+                return
+            output.write_bytes(data[: len(data) // 2])
+            self.returncode = 18
+
+        def communicate(self, timeout=None):
+            del timeout
+            marker = remote._WORKER_DOWNLOAD_STATUS_MARKER.encode("ascii")
+            return marker + b"200", b"curl: (33) HTTP server doesn't seem to support byte ranges"
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(remote.subprocess, "Popen", FakeProcess)
+
+    with pytest.raises(RuntimeError, match="does not support resuming"):
+        remote._worker_download_url(
+            ticket["url"], "destination.bin", True, len(data), digest, 60
+        )
+
+    assert "-C" in commands[1]
+    assert not (tmp_path / "destination.bin").exists()
+    assert not list(tmp_path.glob(".destination.bin.local-shell-mcp-transfer-*.tmp"))
+
+
+def test_worker_download_gives_up_when_no_attempt_makes_progress(tmp_path, monkeypatch):
+    import local_shell_mcp.remote as remote
+
+    _client(tmp_path, monkeypatch)
+    data = b"stalled-download"
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "source.bin").write_bytes(data)
+    ticket = create_download_ticket("source.bin", len(data), digest)
+    monkeypatch.setattr(remote, "_worker_identity_path", lambda: _worker_identity(tmp_path))
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(remote, "_WORKER_DOWNLOAD_RETRY_INITIAL_DELAY_S", 0.0)
+    monkeypatch.setattr(remote, "_WORKER_DOWNLOAD_RETRY_MAX_DELAY_S", 0.0)
+    monkeypatch.setattr(remote, "_WORKER_DOWNLOAD_MAX_STALLED_ATTEMPTS", 3)
+    attempts = 0
+
+    class FakeProcess:
+        def __init__(self, command, **kwargs):
+            nonlocal attempts
+            del kwargs, command
+            attempts += 1
+            self.returncode = 18
+
+        def communicate(self, timeout=None):
+            del timeout
+            marker = remote._WORKER_DOWNLOAD_STATUS_MARKER.encode("ascii")
+            return marker + b"200", b"curl: (18) Transferred a partial file"
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(remote.subprocess, "Popen", FakeProcess)
+
+    with pytest.raises(RuntimeError, match="without progress"):
+        remote._worker_download_url(
+            ticket["url"], "destination.bin", True, len(data), digest, 60
+        )
+
+    assert attempts == 3
+    assert not (tmp_path / "destination.bin").exists()
+    assert not list(tmp_path.glob(".destination.bin.local-shell-mcp-transfer-*.tmp"))
+
+
+def test_worker_download_fails_fast_on_a_permanent_error(tmp_path, monkeypatch):
+    import local_shell_mcp.remote as remote
+
+    _client(tmp_path, monkeypatch)
+    data = b"permanent-error"
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / "source.bin").write_bytes(data)
+    ticket = create_download_ticket("source.bin", len(data), digest)
+    monkeypatch.setattr(remote, "_worker_identity_path", lambda: _worker_identity(tmp_path))
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    attempts = 0
+
+    class FakeProcess:
+        def __init__(self, command, **kwargs):
+            nonlocal attempts
+            del kwargs, command
+            attempts += 1
+            self.returncode = 22  # HTTP error, not a transient network failure.
+
+        def communicate(self, timeout=None):
+            del timeout
+            marker = remote._WORKER_DOWNLOAD_STATUS_MARKER.encode("ascii")
+            return marker + b"404", b"curl: (22) The requested URL returned error: 404"
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(remote.subprocess, "Popen", FakeProcess)
+
+    with pytest.raises(RuntimeError, match="curl exit 22"):
+        remote._worker_download_url(
+            ticket["url"], "destination.bin", True, len(data), digest, 60
+        )
+
+    assert attempts == 1
+    assert not (tmp_path / "destination.bin").exists()
+
+
+def test_worker_download_resume_uses_continue_at_offset(tmp_path, monkeypatch):
+    import local_shell_mcp.remote as remote
+
+    _client(tmp_path, monkeypatch)
+    temporary = tmp_path / "part.bin"
+    temporary.write_bytes(b"partial")
+    commands: list[list[str]] = []
+
+    class FakeProcess:
+        def __init__(self, command, **kwargs):
+            del kwargs
+            commands.append(command)
+            self.returncode = 0
+
+        def communicate(self, timeout=None):
+            del timeout
+            temporary.write_bytes(b"partial-and-rest")
+            marker = remote._WORKER_DOWNLOAD_STATUS_MARKER.encode("ascii")
+            return marker + b"206", b""
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(remote.subprocess, "Popen", FakeProcess)
+    monkeypatch.setattr(remote, "transfer_refresh_stream_write", lambda *args: None)
+
+    remote._worker_download_resume(
+        "/usr/bin/curl",
+        temporary,
+        "http://example.test/file",
+        60,
+        "destination.bin",
+        "transfer-id",
+        len(b"partial-and-rest"),
+    )
+
+    assert len(commands) == 1
+    command = commands[0]
+    assert command[command.index("-C") + 1] == "-"
+    assert command[-1] == "http://example.test/file"

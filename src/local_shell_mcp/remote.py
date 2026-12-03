@@ -125,6 +125,16 @@ REMOTE_WORKER_POLL_PROTOCOL_VERSION = REMOTE_WORKER_DESKTOP_STREAM_PROTOCOL_VERS
 _WORKER_CONNECT_TIMEOUT_S = 10.0
 _WORKER_POLL_TIMEOUT_GRACE_S = 10.0
 _WORKER_TRANSFER_LEASE_REFRESH_INTERVAL_S = 60.0
+_WORKER_DOWNLOAD_MAX_STALLED_ATTEMPTS = 5
+_WORKER_DOWNLOAD_MAX_RESTARTS = 3
+_WORKER_DOWNLOAD_MAX_ATTEMPTS = 1000
+_WORKER_DOWNLOAD_RETRY_INITIAL_DELAY_S = 1.0
+_WORKER_DOWNLOAD_RETRY_MAX_DELAY_S = 15.0
+_WORKER_DOWNLOAD_STATUS_MARKER = "\n__LSM_HTTP_STATUS__:"
+# curl exit codes that only mean the connection died mid-transfer.
+_WORKER_DOWNLOAD_RETRYABLE_EXIT_CODES = frozenset({6, 7, 16, 18, 28, 35, 52, 55, 56, 92})
+# HTTP statuses that mean the peer is temporarily unable to serve the range.
+_WORKER_DOWNLOAD_RETRYABLE_STATUS_CODES = frozenset({408, 409, 425, 429})
 REMOTE_WORKER_REGISTRY_FILE_NAME = "remote-workers.json"
 REMOTE_WORKER_REGISTRY_BACKUP_FILE_NAME = "remote-workers.json.bak"
 REMOTE_WORKER_REGISTRY_GENERATION_FILE_NAME = "remote-workers.generation"
@@ -2738,6 +2748,162 @@ def _worker_put_url(
     }
 
 
+def _worker_download_curl_command(
+    curl: str,
+    temporary: Path,
+    url: str,
+    timeout_s: int | None,
+    offset: int,
+) -> list[str]:
+    command = [
+        curl,
+        "-fsSL",
+        "--connect-timeout",
+        "15",
+        "--max-time",
+        str(_worker_curl_timeout(timeout_s)),
+        "-o",
+        str(temporary),
+        "--write-out",
+        _WORKER_DOWNLOAD_STATUS_MARKER + "%{http_code}",
+    ]
+    if offset > 0:
+        # Ask curl to continue where the previous attempt stopped. It probes the
+        # server with a Range request and appends to the existing file.
+        command.extend(["-C", "-"])
+    command.append(url)
+    return command
+
+
+def _worker_download_progress(temporary: Path) -> int:
+    with contextlib.suppress(OSError):
+        return temporary.stat().st_size
+    return 0
+
+
+def _worker_download_retry_delay(stalled_attempts: int) -> float:
+    exponent = min(max(stalled_attempts - 1, 0), 5)
+    return min(
+        _WORKER_DOWNLOAD_RETRY_INITIAL_DELAY_S * (2**exponent),
+        _WORKER_DOWNLOAD_RETRY_MAX_DELAY_S,
+    )
+
+
+def _worker_download_once(
+    curl: str,
+    temporary: Path,
+    url: str,
+    timeout_s: int | None,
+    path: str,
+    transfer_id: str,
+    offset: int,
+) -> tuple[int, int | None, str]:
+    """Run one curl attempt; return exit code, HTTP status and stderr detail."""
+
+    command = _worker_download_curl_command(curl, temporary, url, timeout_s, offset)
+    cancellation = getattr(_worker_request_context, "cancellation", None)
+    process = subprocess.Popen(  # noqa: S603
+        command,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        creationflags=_worker_subprocess_creationflags(),
+    )
+    if cancellation is not None:
+        cancellation.attach(process)
+    try:
+        while True:
+            try:
+                stdout, stderr = process.communicate(
+                    timeout=_WORKER_TRANSFER_LEASE_REFRESH_INTERVAL_S
+                )
+                break
+            except subprocess.TimeoutExpired:
+                transfer_refresh_stream_write(path, transfer_id)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            process.kill()
+        with contextlib.suppress(Exception):
+            process.communicate()
+        raise
+    finally:
+        if cancellation is not None:
+            cancellation.detach(process)
+    if cancellation is not None and cancellation.is_cancelled():
+        raise InterruptedError("remote transfer was cancelled")
+
+    raw_stdout = stdout if isinstance(stdout, bytes) else (stdout or b"").encode()
+    _body, marker, raw_status = raw_stdout.rpartition(
+        _WORKER_DOWNLOAD_STATUS_MARKER.encode("ascii")
+    )
+    status_code: int | None = None
+    if marker:
+        with contextlib.suppress(ValueError):
+            status_code = int(raw_status.strip())
+    detail = (stderr or b"").decode(errors="replace").strip()
+    return int(process.returncode or 0), status_code, detail
+
+
+def _worker_download_resume(
+    curl: str,
+    temporary: Path,
+    url: str,
+    timeout_s: int | None,
+    path: str,
+    transfer_id: str,
+    expected_bytes: int,
+) -> None:
+    """Download into the transfer temp file, resuming after each interruption."""
+
+    attempts = 0
+    stalled_attempts = 0
+    restarts = 0
+    while True:
+        offset = _worker_download_progress(temporary)
+        if offset >= expected_bytes:
+            return
+        attempts += 1
+        if attempts > _WORKER_DOWNLOAD_MAX_ATTEMPTS:
+            raise RuntimeError(
+                f"stream download gave up after {attempts - 1} attempts "
+                f"at {offset} of {expected_bytes} bytes"
+            )
+        exit_code, status_code, detail = _worker_download_once(
+            curl, temporary, url, timeout_s, path, transfer_id, offset
+        )
+        resumed_to = _worker_download_progress(temporary)
+        if offset > 0 and (exit_code == 33 or status_code == 416):
+            # The peer will not serve a partial body, so the retained bytes cannot
+            # be continued. Discard them and start over from the first byte.
+            with contextlib.suppress(OSError):
+                temporary.open("wb").close()
+            restarts += 1
+            if restarts > _WORKER_DOWNLOAD_MAX_RESTARTS:
+                raise RuntimeError(
+                    "stream download failed: the source does not support resuming, "
+                    f"and {restarts - 1} restarts did not complete the transfer"
+                )
+        elif exit_code == 0:
+            if resumed_to >= expected_bytes:
+                return
+            # curl reported success without delivering every byte; continue from
+            # wherever the file now ends.
+            stalled_attempts = 0 if resumed_to > offset else stalled_attempts + 1
+        elif exit_code in _WORKER_DOWNLOAD_RETRYABLE_EXIT_CODES or (
+            status_code is not None and status_code in _WORKER_DOWNLOAD_RETRYABLE_STATUS_CODES
+        ):
+            stalled_attempts = 0 if resumed_to > offset else stalled_attempts + 1
+        else:
+            raise RuntimeError(f"stream download failed with curl exit {exit_code}: {detail}")
+        if stalled_attempts >= _WORKER_DOWNLOAD_MAX_STALLED_ATTEMPTS:
+            suffix = f": {detail}" if detail else ""
+            raise RuntimeError(
+                f"stream download failed with curl exit {exit_code} after "
+                f"{stalled_attempts} attempts without progress at {resumed_to} of "
+                f"{expected_bytes} bytes{suffix}"
+            )
+        time.sleep(_worker_download_retry_delay(stalled_attempts))
+
+
 def _worker_download_url(
     url: str,
     path: str,
@@ -2759,60 +2925,16 @@ def _worker_download_url(
         transfer_abort_write(path, begin["transfer_id"])
         raise FileNotFoundError("curl is required for remote file streaming")
     try:
-        command = [
+        _worker_download_resume(
             curl,
-            "-fsSL",
-            "--connect-timeout",
-            "15",
-            "--max-time",
-            str(_worker_curl_timeout(timeout_s)),
-            "-o",
-            str(temporary),
+            temporary,
             url,
-        ]
-        cancellation = getattr(_worker_request_context, "cancellation", None)
-        process = subprocess.Popen(  # noqa: S603
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            creationflags=_worker_subprocess_creationflags(),
+            timeout_s,
+            path,
+            begin["transfer_id"],
+            int(expected_bytes),
         )
-        if cancellation is not None:
-            cancellation.attach(process)
-        try:
-            while True:
-                try:
-                    stdout, stderr = process.communicate(
-                        timeout=_WORKER_TRANSFER_LEASE_REFRESH_INTERVAL_S
-                    )
-                    break
-                except subprocess.TimeoutExpired:
-                    transfer_refresh_stream_write(path, begin["transfer_id"])
-        except BaseException:
-            with contextlib.suppress(OSError):
-                process.kill()
-            with contextlib.suppress(Exception):
-                process.communicate()
-            raise
-        finally:
-            if cancellation is not None:
-                cancellation.detach(process)
-
-        if cancellation is not None and cancellation.is_cancelled():
-            raise InterruptedError("remote transfer was cancelled")
-        if process.returncode != 0:
-            raw_stderr = stderr or b""
-            raw_stdout = stdout or b""
-            detail = (
-                raw_stderr.decode(errors="replace").strip()
-                or raw_stdout.decode(errors="replace").strip()
-            )
-            raise RuntimeError(
-                f"stream download failed with curl exit {process.returncode}: {detail}"
-            )
         marked = transfer_mark_complete_write(path, begin["transfer_id"])
-        if cancellation is not None and cancellation.is_cancelled():
-            raise InterruptedError("remote transfer was cancelled")
         if defer_commit:
             return {
                 "path": begin["path"],
