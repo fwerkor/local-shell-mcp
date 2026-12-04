@@ -134,7 +134,7 @@ _WORKER_DOWNLOAD_STATUS_MARKER = "\n__LSM_HTTP_STATUS__:"
 # curl exit codes that only mean the connection died mid-transfer.
 _WORKER_DOWNLOAD_RETRYABLE_EXIT_CODES = frozenset({6, 7, 16, 18, 28, 35, 52, 55, 56, 92})
 # HTTP statuses that mean the peer is temporarily unable to serve the range.
-_WORKER_DOWNLOAD_RETRYABLE_STATUS_CODES = frozenset({408, 409, 425, 429})
+_WORKER_DOWNLOAD_RETRYABLE_STATUS_CODES = frozenset({408, 409, 425, 429, 502, 503, 504})
 REMOTE_WORKER_REGISTRY_FILE_NAME = "remote-workers.json"
 REMOTE_WORKER_REGISTRY_BACKUP_FILE_NAME = "remote-workers.json.bak"
 REMOTE_WORKER_REGISTRY_GENERATION_FILE_NAME = "remote-workers.generation"
@@ -2857,7 +2857,10 @@ def _worker_download_resume(
     attempts = 0
     stalled_attempts = 0
     restarts = 0
+    cancellation = getattr(_worker_request_context, "cancellation", None)
     while True:
+        if cancellation is not None and cancellation.is_cancelled():
+            raise InterruptedError("remote transfer was cancelled")
         offset = _worker_download_progress(temporary)
         # Empty files still need a successful HTTP request to finalize the
         # source ticket and its digest, even though no bytes are transferred.
@@ -2903,6 +2906,9 @@ def _worker_download_resume(
                 f"{stalled_attempts} attempts without progress at {resumed_to} of "
                 f"{expected_bytes} bytes{suffix}"
             )
+        # Short-lived curl attempts may never reach the communicate timeout.
+        # Renew both staging leases before retrying, including during backoff.
+        transfer_refresh_stream_write(path, transfer_id)
         time.sleep(_worker_download_retry_delay(stalled_attempts))
 
 
@@ -2927,6 +2933,7 @@ def _worker_download_url(
         transfer_abort_write(path, begin["transfer_id"])
         raise FileNotFoundError("curl is required for remote file streaming")
     try:
+        cancellation = getattr(_worker_request_context, "cancellation", None)
         _worker_download_resume(
             curl,
             temporary,
@@ -2937,6 +2944,8 @@ def _worker_download_url(
             int(expected_bytes),
         )
         marked = transfer_mark_complete_write(path, begin["transfer_id"])
+        if cancellation is not None and cancellation.is_cancelled():
+            raise InterruptedError("remote transfer was cancelled")
         if defer_commit:
             return {
                 "path": begin["path"],

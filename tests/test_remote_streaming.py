@@ -1218,6 +1218,47 @@ async def test_worker_stream_download_cancellation_kills_curl(tmp_path, monkeypa
     assert not list(tmp_path.glob(".destination.bin.local-shell-mcp-transfer-*.tmp"))
 
 
+@pytest.mark.parametrize("defer_commit", [False, True])
+def test_worker_download_cancellation_during_mark_aborts_staging(tmp_path, monkeypatch, defer_commit):
+    import local_shell_mcp.remote as remote
+
+    _client(tmp_path, monkeypatch)
+    data = b"cancel-before-commit"
+    destination = tmp_path / "destination.bin"
+    destination.write_bytes(b"old")
+    monkeypatch.setattr(remote, "_worker_identity_path", lambda: _worker_identity(tmp_path))
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    cancellation = remote._WorkerRequestCancellation()
+    monkeypatch.setattr(remote._worker_request_context, "cancellation", cancellation, raising=False)
+
+    def download(curl, temporary, url, timeout_s, path, transfer_id, expected_bytes):
+        temporary.write_bytes(data)
+
+    original_mark = remote.transfer_mark_complete_write
+
+    def mark(path, transfer_id):
+        result = original_mark(path, transfer_id)
+        cancellation.cancel()
+        return result
+
+    monkeypatch.setattr(remote, "_worker_download_resume", download)
+    monkeypatch.setattr(remote, "transfer_mark_complete_write", mark)
+
+    with pytest.raises(InterruptedError, match="cancelled"):
+        remote._worker_download_url(
+            "http://testserver/remote/transfer/download/fake",
+            "destination.bin",
+            True,
+            len(data),
+            hashlib.sha256(data).hexdigest(),
+            60,
+            defer_commit=defer_commit,
+        )
+
+    assert destination.read_bytes() == b"old"
+    assert not list(tmp_path.glob(".destination.bin.local-shell-mcp-transfer-*"))
+
+
 def test_stream_download_interruption_releases_ticket_for_retry(tmp_path, monkeypatch):
     import local_shell_mcp.remote_transfer as remote_transfer
 
@@ -1355,7 +1396,8 @@ def test_stream_download_range_end_is_clamped_to_the_resource(tmp_path, monkeypa
     revoke_transfer_ticket(ticket["token"])
 
 
-def test_worker_download_resumes_after_a_truncated_response(tmp_path, monkeypatch):
+@pytest.mark.parametrize("gateway_status", [None, 502, 503, 504])
+def test_worker_download_resumes_after_a_truncated_response(tmp_path, monkeypatch, gateway_status):
     import local_shell_mcp.remote as remote
 
     _client(tmp_path, monkeypatch)
@@ -1369,6 +1411,14 @@ def test_worker_download_resumes_after_a_truncated_response(tmp_path, monkeypatc
     monkeypatch.setattr(remote, "_WORKER_DOWNLOAD_RETRY_MAX_DELAY_S", 0.0)
     resume_points = [len(data) // 3, 2 * len(data) // 3]
     commands: list[list[str]] = []
+    refreshed: list[tuple[str, str]] = []
+    original_refresh = remote.transfer_refresh_stream_write
+
+    def refresh(path, transfer_id):
+        original_refresh(path, transfer_id)
+        refreshed.append((path, transfer_id))
+
+    monkeypatch.setattr(remote, "transfer_refresh_stream_write", refresh)
 
     class FakeProcess:
         """Model curl -C -: append the remaining bytes, then drop the connection."""
@@ -1377,12 +1427,18 @@ def test_worker_download_resumes_after_a_truncated_response(tmp_path, monkeypatc
             del kwargs
             self.command = command
             commands.append(command)
+            # Each subprocess exits immediately, so communicate never times out.
+            assert len(refreshed) == len(commands) - 1
             self.returncode = 0
             output = Path(command[command.index("-o") + 1])
             resume_at = 0
             if "-C" in command:
                 resume_at = output.stat().st_size
-            output.write_bytes(data[: resume_at])
+            if gateway_status is not None and len(commands) == 2:
+                assert resume_at == len(data) // 3
+                self.returncode = 22
+                return
+            output.write_bytes(data[:resume_at])
             stop_at = resume_points.pop(0) if resume_points else len(data)
             with output.open("ab") as handle:
                 handle.write(data[resume_at:stop_at])
@@ -1392,6 +1448,8 @@ def test_worker_download_resumes_after_a_truncated_response(tmp_path, monkeypatc
         def communicate(self, timeout=None):
             del timeout
             marker = remote._WORKER_DOWNLOAD_STATUS_MARKER.encode("ascii")
+            if self.returncode == 22:
+                return marker + str(gateway_status).encode("ascii"), b"gateway error"
             status = b"206" if "-C" in self.command else b"200"
             return marker + status, b"curl: (18) Transferred a partial file"
 
@@ -1406,7 +1464,8 @@ def test_worker_download_resumes_after_a_truncated_response(tmp_path, monkeypatc
 
     assert result["sha256"] == digest
     assert (tmp_path / "destination.bin").read_bytes() == data
-    assert len(commands) == 3
+    assert len(commands) == (4 if gateway_status is not None else 3)
+    assert len(refreshed) == len(commands) - 1
     assert "-C" not in commands[0]
     for command in commands[1:]:
         assert command[command.index("-C") + 1] == "-"
@@ -1461,7 +1520,10 @@ def test_worker_download_restarts_when_the_server_ignores_range(tmp_path, monkey
     assert not list(tmp_path.glob(".destination.bin.local-shell-mcp-transfer-*.tmp"))
 
 
-def test_worker_download_gives_up_when_no_attempt_makes_progress(tmp_path, monkeypatch):
+@pytest.mark.parametrize("exit_code,status", [(18, 200), (22, 503)])
+def test_worker_download_gives_up_when_no_attempt_makes_progress(
+    tmp_path, monkeypatch, exit_code, status
+):
     import local_shell_mcp.remote as remote
 
     _client(tmp_path, monkeypatch)
@@ -1481,12 +1543,12 @@ def test_worker_download_gives_up_when_no_attempt_makes_progress(tmp_path, monke
             nonlocal attempts
             del kwargs, command
             attempts += 1
-            self.returncode = 18
+            self.returncode = exit_code
 
         def communicate(self, timeout=None):
             del timeout
             marker = remote._WORKER_DOWNLOAD_STATUS_MARKER.encode("ascii")
-            return marker + b"200", b"curl: (18) Transferred a partial file"
+            return marker + str(status).encode("ascii"), b"download interrupted"
 
         def kill(self):
             self.returncode = -9
