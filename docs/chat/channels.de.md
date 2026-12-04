@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanäle und Modelle
 
@@ -35,7 +35,7 @@ Das integrierte OpenAI-Profil kann vor dem Start mit den Parametern `LOCAL_SHELL
 
 ## Provider-Plugins
 
-Wähle in den Kanaleinstellungen OpenCode (V1/V2-Provider-Plugins werden automatisch erkannt) und installiere ein vertrauenswürdiges npm-Paket, HTTPS-Git-Repository oder lokales Modul. Folge den Authentifizierungsanweisungen und speichere den Kanal. Plugins führen Code auf dem Controller aus; nutze nur vertrauenswürdigen Code und autorisierten Providerzugriff.
+Wähle in den Kanaleinstellungen die Plugin-Integration (V1/V2-Provider-Plugins werden automatisch erkannt) und installiere ein vertrauenswürdiges npm-Paket, HTTPS-Git-Repository oder lokales Modul. Suche im [OpenCode-Ökosystem](https://opencode.ai/docs/ecosystem/) oder unter [Magpie-Plugins](https://github.com/magpie-community/plugins) nach kompatiblen Plugins zur Provider-Authentifizierung; allgemeine Plugins funktionieren möglicherweise nicht. Folge den Authentifizierungsanweisungen und speichere den Kanal. Plugins führen Code auf dem Controller aus; nutze nur vertrauenswürdigen Code und autorisierten Providerzugriff.
 
 Der frühere integrierte Codex-Kanal wurde eingestellt. Autorisiere einen vorhandenen Kontokanal mit einem kompatiblen Plugin erneut, um seinen Namen und Konversationsverweise zu behalten. Alte Zugangsdaten werden nicht automatisch importiert.
 

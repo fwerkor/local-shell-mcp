@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canaux et modèles
 
@@ -35,7 +35,7 @@ Le profil OpenAI intégré peut être configuré avant l’exécution du program
 
 ## Extensions de fournisseurs
 
-Dans les paramètres du canal, choisissez OpenCode (détection automatique des extensions V1/V2) et installez un paquet npm, un dépôt Git HTTPS ou un module local de confiance. Suivez les instructions d’authentification, puis enregistrez le canal. Les extensions exécutent du code sur le Controller ; utilisez uniquement du code fiable et un accès autorisé au fournisseur.
+Dans les paramètres du canal, choisissez Intégration de plugins (détection automatique des extensions de fournisseurs V1/V2) et installez un paquet npm, un dépôt Git HTTPS ou un module local de confiance. Consultez l’[écosystème OpenCode](https://opencode.ai/docs/ecosystem/) ou les [extensions Magpie](https://github.com/magpie-community/plugins) pour trouver des extensions compatibles d’authentification des fournisseurs ; les extensions généralistes peuvent ne pas fonctionner. Suivez les instructions d’authentification, puis enregistrez le canal. Les extensions exécutent du code sur le Controller ; utilisez uniquement du code fiable et un accès autorisé au fournisseur.
 
 L’ancien canal Codex intégré a été retiré. Réautorisez un canal de compte existant avec une extension compatible pour conserver son nom et les références des conversations. Les anciens identifiants ne sont pas importés automatiquement.
 

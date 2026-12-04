@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kênh truyền và các mô hình
 
@@ -35,7 +35,7 @@ Các thông tin về OpenAI có thể được cấu hình trước khi bắt đ
 
 ## Plugin nhà cung cấp
 
-Trong cài đặt kênh, chọn OpenCode (tự động phát hiện plugin V1/V2) và cài đặt gói npm, kho Git HTTPS hoặc mô-đun cục bộ đáng tin cậy. Làm theo hướng dẫn xác thực rồi lưu kênh. Plugin chạy mã trên Controller; chỉ dùng mã đáng tin cậy và quyền truy cập nhà cung cấp được cấp phép.
+Trong cài đặt kênh, chọn Tích hợp plugin (tự động phát hiện plugin nhà cung cấp V1/V2) và cài đặt gói npm, kho Git HTTPS hoặc mô-đun cục bộ đáng tin cậy. Xem [hệ sinh thái OpenCode](https://opencode.ai/docs/ecosystem/) hoặc [plugin Magpie](https://github.com/magpie-community/plugins) để tìm plugin xác thực nhà cung cấp tương thích; plugin đa dụng có thể không hoạt động. Làm theo hướng dẫn xác thực rồi lưu kênh. Plugin chạy mã trên Controller; chỉ dùng mã đáng tin cậy và quyền truy cập nhà cung cấp được cấp phép.
 
 Kênh Codex tích hợp trước đây đã ngừng hoạt động. Xác thực lại kênh tài khoản hiện có bằng plugin tương thích để giữ tên và tham chiếu hội thoại. Thông tin xác thực cũ không được nhập tự động.
 

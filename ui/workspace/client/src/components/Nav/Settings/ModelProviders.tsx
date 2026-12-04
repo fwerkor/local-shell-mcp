@@ -344,7 +344,7 @@ export default function ModelProviders() {
         {addMenu && <div ref={addMenuRef} role="menu" aria-label={localize('com_lsm_channel_add')} className="mt-1 w-max min-w-0 max-w-full rounded-lg border border-border-medium bg-surface-primary p-1 shadow-lg">
           <button role="menuitem" type="button" onClick={() => beginAdd()} className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize('com_lsm_channel_manual_config')}</button>
           <button role="menuitem" type="button" onClick={() => { setAddMenu(false); setPluginDialog({}); }}
-            className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">OpenCode · {localize('com_lsm_channel_provider')}</button>
+            className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize('com_lsm_channel_plugin_entry')}</button>
           <button role="menuitem" type="button" onClick={() => beginAdd(true)}
             className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize('com_lsm_channel_virtual')}</button>
         </div>}

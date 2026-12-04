@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 76add91fb36ba467766a6c112ec557542f09579431ef62a107541ae5127c969b -->
+<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
 # 渠道與模型
 
 ## 設定渠道
@@ -34,7 +34,7 @@
 
 ## 供應商插件
 
-在渠道管理中選擇 OpenCode（自動識別 V1/V2 供應商插件），安裝可信的 npm 套件、HTTPS Git 儲存庫或本機模組。依照插件的認證提示操作，然後儲存渠道。插件在 Controller 上執行程式碼；僅安裝可信程式碼並使用已授權的供應商存取。
+在渠道管理中選擇「插件接入」（自動識別 V1/V2 供應商插件），安裝可信的 npm 套件、HTTPS Git 儲存庫或本機模組。可在 [OpenCode 生態目錄](https://opencode.ai/docs/ecosystem/) 或 [Magpie 插件目錄](https://github.com/magpie-community/plugins) 尋找相容的供應商認證插件；通用插件不一定相容。依照插件的認證提示操作，然後儲存渠道。插件在 Controller 上執行程式碼；僅安裝可信程式碼並使用已授權的供應商存取。
 
 舊版內建 Codex 渠道已停用。使用相容插件重新授權現有帳戶渠道，可保留渠道名稱和會話引用。舊憑證不會自動匯入。
 

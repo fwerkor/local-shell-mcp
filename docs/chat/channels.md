@@ -33,7 +33,7 @@ The built-in OpenAI profile can be configured before launch using `LOCAL_SHELL_M
 
 ## Provider plugins
 
-In channel settings, choose OpenCode (V1/V2 provider plugins are detected automatically) and install a trusted npm package, HTTPS Git repository, or local module. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
+In channel settings, choose Plugin integration (V1/V2 provider plugins are detected automatically) and install a trusted npm package, HTTPS Git repository, or local module. Browse the [OpenCode ecosystem](https://opencode.ai/docs/ecosystem/) or [Magpie plugins](https://github.com/magpie-community/plugins) for compatible provider authentication plugins; general-purpose plugins may not work. Follow the plugin’s authentication prompts, then save the channel. Plugins execute code on the Controller; install only code you trust and use authorized provider access.
 
 The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
