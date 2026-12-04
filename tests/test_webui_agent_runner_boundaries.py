@@ -362,3 +362,42 @@ async def test_native_task_denial_returns_tool_result_and_generation_continues(r
     messages = await obj.run(store.history('local', run.conversation_id))
     assert messages[-1]['content'] == 'Task unavailable; continuing.'
     assert len(seen) == 2
+
+
+@pytest.mark.asyncio
+async def test_persistent_shell_key_rejection_allows_corrected_call(runner_parts, monkeypatch):
+    from local_shell_mcp.webui import durable_tasks, lsm_tool_registry, machine_permissions
+
+    db, store, generation = runner_parts
+    monkeypatch.setattr(machine_permissions, "_registered_defaults", lambda: {"local": "write"})
+    monkeypatch.setattr(durable_tasks, "_database", lambda: db)
+    invocations = []
+
+    async def native(owner, conversation_id, name, arguments, **kwargs):
+        invocations.append(arguments)
+        assert kwargs["intent"].key == arguments["idempotency_key"]
+        assert arguments["idempotency_key"].startswith("agent-")
+        return '{"ok":true}'
+
+    monkeypatch.setattr(lsm_tool_registry, "_invoke_registered", native)
+
+    async def model(profile, messages, **kwargs):
+        results = {m["tool_call_id"]: m["content"] for m in messages if m.get("role") == "tool"}
+        args = {"command": "echo hello", "persist_on_timeout": True}
+        if not results:
+            yield ModelToolCall("bad-key", "run_shell", {**args, "idempotency_key": "model-key"})
+        elif "corrected" not in results:
+            assert results["bad-key"].startswith("Blocked:")
+            assert "Omit idempotency_key" in results["bad-key"]
+            assert invocations == []
+            with db.connect() as conn:
+                assert conn.execute("SELECT COUNT(*) FROM agent_durable_tasks").fetchone()[0] == 0
+            yield ModelToolCall("corrected", "run_shell", args)
+        else:
+            assert json.loads(results["corrected"])["ok"]
+            yield "Completed."
+
+    obj = runner(runner_parts, model, scopes={"shell:read", "shell:write", "shell:execute"})
+    messages = await obj.run(store.history("local", generation.conversation_id))
+    assert messages[-1]["content"] == "Completed."
+    assert len(invocations) == 1

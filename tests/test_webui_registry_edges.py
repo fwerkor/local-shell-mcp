@@ -342,3 +342,20 @@ async def test_running_browser_dispatch_still_fails_on_live_write_revocation(bou
     with pytest.raises(MachineReadOnlyError, match="read-only"):
         await asyncio.wait_for(task, timeout=2)
     assert cleaned_up.is_set()
+
+
+def test_agent_creation_schemas_hide_controller_owned_keys(bound_policy):
+    _, cid = bound_policy
+    scopes = {"shell:read", "shell:write", "shell:execute", "remote:use"}
+    definitions = {t["function"]["name"]: t["function"]
+                   for t in registry.available_tools("local", cid, scopes=scopes)}
+    from local_shell_mcp.webui.durable_tasks import _TRACKED
+
+    for name in _TRACKED:
+        definition = definitions[name]
+        assert "idempotency_key" not in definition["parameters"]["properties"]
+        assert "idempotency_key" not in definition["parameters"].get("required", [])
+        assert "idempotency_key" not in definition["description"]
+        assert "idempotency_key" in registry._tool(name).parameters["properties"]
+    # Non-creation tools keep their original retry semantics.
+    assert "idempotency_key" in definitions["shell_send"]["parameters"]["properties"]

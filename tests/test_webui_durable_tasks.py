@@ -132,7 +132,7 @@ async def test_foreign_native_idempotency_key_cannot_be_claimed(bound):
     _, (cid, _), _ = bound
     native = await jobs.start_job(command("import time; time.sleep(8)"), idempotency_key="external-key")
     try:
-        with pytest.raises(PermissionError, match="caller-supplied idempotency"):
+        with pytest.raises(registry.ToolPermissionDenied, match="caller-supplied idempotency"):
             await call(cid, "collision", "job_start",
                        {"command": command("import time; time.sleep(8)"),
                         "idempotency_key": "external-key"})

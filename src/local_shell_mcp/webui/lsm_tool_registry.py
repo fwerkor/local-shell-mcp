@@ -152,6 +152,8 @@ def available_tools(owner: str, conversation_id: str, *, scopes: set[str],
                     agent_permissions: dict[str, str] | None = None,
                     agent_default_permission: str = "write", agent_only: bool = False) -> list[dict]:
     """Advertise registered tool schemas filtered by effective machine policy."""
+    from .durable_tasks import _TRACKED
+
     policy = resolve_access(owner, conversation_id, agent_only=agent_only)
     if agent_permissions is not None:
         # Scheduled Agents use their own machine policy; other Agents remain
@@ -209,12 +211,19 @@ def available_tools(owner: str, conversation_id: str, *, scopes: set[str],
                      if _agent_allows(policy, machine, operation)):
             continue
         params = copy.deepcopy(tool.parameters)
-        # This internal context is controlled by LSM, never chosen by a model.
-        params.get("properties", {}).pop("logical_session_id", None)
-        params["required"] = [name for name in params.get("required", []) if name != "logical_session_id"]
+        # These fields are controlled by LSM, not by the model. Native MCP
+        # clients still receive the original schema and can supply their keys.
+        internal_fields = {"logical_session_id"}
+        if tool.name in _TRACKED:
+            internal_fields.add("idempotency_key")
+        for field in internal_fields:
+            params.get("properties", {}).pop(field, None)
+        params["required"] = [name for name in params.get("required", []) if name not in internal_fields]
         if not params["required"]:
             params.pop("required", None)
         description = (tool.description or "")[:2048]
+        if tool.name in _TRACKED:
+            description = description.replace(" Reuse idempotency_key when retrying an ambiguous request.", "")
         if tool.name == "plan_manage":
             description = (
                 "Manage Goal mode for a Logical Session. In Chat, starting or resuming "
@@ -407,6 +416,14 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
         # A stale, foreign or mistyped task ID is a recoverable input error
         # before dispatch. Live ownership revocation still fails closed.
         raise ToolPermissionDenied(f"{error}. No operation was dispatched.") from error
+    # Older model contexts may still send the native MCP field. Reject that
+    # input without dispatching or reserving a task, and let the model correct
+    # the call. The reservation layer independently rejects foreign keys.
+    if tool.name in durable_tasks._TRACKED and arguments.get("idempotency_key") is not None:
+        raise ToolPermissionDenied(
+            "Agent durable creation does not accept caller-supplied idempotency keys. "
+            "Omit idempotency_key; LSM manages it automatically. No operation was dispatched."
+        )
     # MCP uses None/omitted for the local controller. Passing the literal name
     # `local` would instead incorrectly route to a Worker called local.
     if run_id is not None and (tool.name in durable_tasks._STARTS or (
