@@ -984,8 +984,13 @@ async def test_stream_write_lease_refresher_renews_until_cancel(monkeypatch):
     assert all(call == ("artifact.bin", "txn") for call in calls)
 
 
+@pytest.mark.parametrize(
+    ("data", "transient_failure"),
+    [(b"deferred-download" * 65536, False), (b"", False), (b"", True)],
+    ids=["nonempty", "empty", "empty-retry"],
+)
 def test_worker_download_deferred_commit_keeps_old_destination_until_verified(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, data, transient_failure
 ):
     from pathlib import Path
     from urllib.parse import urlsplit
@@ -993,13 +998,15 @@ def test_worker_download_deferred_commit_keeps_old_destination_until_verified(
     import local_shell_mcp.remote as remote
 
     client = _client(tmp_path, monkeypatch)
-    data = b"deferred-download" * 65536
     digest = hashlib.sha256(data).hexdigest()
     (tmp_path / "source.bin").write_bytes(data)
     (tmp_path / "destination.bin").write_bytes(b"old")
     ticket = remote_transfer.create_stream_download_ticket("source.bin")
     monkeypatch.setattr(remote, "_worker_identity_path", lambda: _worker_identity(tmp_path))
     monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+
+    monkeypatch.setattr(remote, "_WORKER_DOWNLOAD_RETRY_INITIAL_DELAY_S", 0.0)
+    attempts = []
 
     class FakeProcess:
         def __init__(self, command, **kwargs):
@@ -1009,8 +1016,14 @@ def test_worker_download_deferred_commit_keeps_old_destination_until_verified(
 
         def communicate(self, timeout=None):
             del timeout
+            attempts.append(self.command)
+            assert "-C" not in self.command
+            if transient_failure and len(attempts) == 1:
+                self.returncode = 7
+                return b"", b"connection failed"
             output = Path(self.command[self.command.index("-o") + 1])
             response = client.get(urlsplit(self.command[-1]).path)
+            assert response.status_code == 200
             output.write_bytes(response.content)
             self.returncode = 0
             return b"", b""
@@ -1033,6 +1046,8 @@ def test_worker_download_deferred_commit_keeps_old_destination_until_verified(
     assert (tmp_path / "destination.bin").read_bytes() == b"old"
     assert (tmp_path / staged["temp_path"]).is_file()
     status = remote_transfer.get_download_ticket_status(ticket["token"])
+    assert len(attempts) == (2 if transient_failure else 1)
+    assert status["completed"] is True
     assert status["sha256"] == digest
 
     finish = transfer_finish_write(

@@ -2859,7 +2859,9 @@ def _worker_download_resume(
     restarts = 0
     while True:
         offset = _worker_download_progress(temporary)
-        if offset >= expected_bytes:
+        # Empty files still need a successful HTTP request to finalize the
+        # source ticket and its digest, even though no bytes are transferred.
+        if expected_bytes > 0 and offset >= expected_bytes:
             return
         attempts += 1
         if attempts > _WORKER_DOWNLOAD_MAX_ATTEMPTS:
