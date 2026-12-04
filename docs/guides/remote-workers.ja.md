@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # リモート workers
 
 Remote worker を使うと、外向き HTTP(S) request は送信できるものの、受信 SSH 接続を受け付けられないマシンを `local-shell-mcp` から制御できます。
@@ -45,6 +45,8 @@ worker log は worker state directory の `worker.log` に保存されます。
 
 Worker は shell/persistent shell session、tracked job、filesystem operation、transfer internals、Python execution、patch、および依存関係が入っている場合の Playwright をサポートします。Git は `run_shell(machine=...)` から標準 command を使います。
 
+transfer は接続が切れても継続します。upload は resumable raw-binary chunk を送り、download は最後に受信した byte から続行するため、tunnel が落ちても失うのは 1 回の retry 分だけで、file 全体ではありません。worker は一時的な network failure を backoff 付きで retry し、恒久的な HTTP error では即座に失敗し、完全な SHA-256 が一致した後にだけ destination file を確定します。
+
 ## セキュリティと version
 
 参加済み worker は、その設定された環境に対する制御権を MCP client に与えます。短い invite TTL、専用 work directory/user を使用し、audit log を確認し、タスク後は worker を revoke してください。生成される招待は control server と同じ version の worker code をインストールします。
@@ -52,3 +54,5 @@ Worker は shell/persistent shell session、tracked job、filesystem operation�
 ## トラブルシューティング
 
 worker が表示されない場合は、outbound HTTPS access、public base URL の到達性、invite expiry、system time、control-server log を確認してください。
+
+大きな transfer が止まったり retry を繰り返す場合、bottleneck は多くの場合 tool ではなく worker と controller の間の回線です。remote transfer は controller の public base URL 経由で中継されるため、両区間がその経路を共有します。`job_tail` で retry の進捗を確認し、同じ private network 上の worker では peer-to-peer transfer を有効にするか、tunnel endpoint を worker に近づけることを検討してください。

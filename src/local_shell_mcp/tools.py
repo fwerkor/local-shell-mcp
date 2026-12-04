@@ -4265,7 +4265,7 @@ def _register_workspace_write_tools(mcp: FastMCP, settings: Any) -> None:
         explanation: str | None = None,
         idempotency_key: str | None = None,
     ) -> ToolResult:
-        """Start a tracked job that copies a file or directory between the controller and remote machines. Remote uploads use resumable raw-binary chunks; use job_list, job_tail, job_stop, and job_retry to manage the transfer."""
+        """Start a tracked job that copies a file or directory between the controller and remote machines. Both transfer directions resume after a dropped connection: uploads use resumable raw-binary chunks and downloads continue from the last received byte. Use job_list, job_tail, job_stop, and job_retry to manage the transfer."""
         _audit_tool_purpose("remote_transfer", purpose, explanation)
         return await _tool_call(
             _start_transfer_job,

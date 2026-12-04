@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a001346d6c822445b8f5642ac02baa410a5550892c4a3954171187432918f1b -->
+<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
 # Referensi tools
 
 Page ini dibangun dari MCP tool schemas yang sebenarnya. Jalankan `python scripts/generate-tools-reference.py` setelah mengubah public tool surface untuk memperbarui English reference.
@@ -551,7 +551,7 @@ Saat `machine` diberikan, call juga memerlukan `remote:use` dan dijalankan melal
 
 ### `remote_transfer`
 
-Memulai job terlacak yang menyalin file atau directory antara controller dan remote machine. Remote upload memakai chunk raw-binary resumable; kelola transfer dengan `job_list`, `job_tail`, `job_stop`, dan `job_retry`.
+Memulai job terlacak yang menyalin file atau directory antara controller dan remote machine. Kedua arah transfer melanjutkan setelah koneksi terputus: upload memakai chunk raw-binary resumable dan download melanjutkan dari byte terakhir yang diterima. Kelola transfer dengan `job_list`, `job_tail`, `job_stop`, dan `job_retry`.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

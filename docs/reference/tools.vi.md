@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a001346d6c822445b8f5642ac02baa410a5550892c4a3954171187432918f1b -->
+<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
 # Tham chiếu tools
 
 Page này được xây từ MCP tool schemas thực tế. Chạy `python scripts/generate-tools-reference.py` sau khi thay đổi public tool surface để cập nhật English reference.
@@ -551,7 +551,7 @@ Khi cung cấp `machine`, call cũng cần `remote:use` và chạy qua giao th�
 
 ### `remote_transfer`
 
-Khởi chạy tracked job để copy file hoặc directory giữa controller và remote machine. Remote upload dùng chunk raw-binary có thể resume; quản lý transfer bằng `job_list`, `job_tail`, `job_stop` và `job_retry`.
+Khởi chạy tracked job để copy file hoặc directory giữa controller và remote machine. Cả hai chiều transfer đều resume sau khi kết nối bị ngắt: upload dùng chunk raw-binary có thể resume và download tiếp tục từ byte nhận được cuối cùng. Quản lý transfer bằng `job_list`, `job_tail`, `job_stop` và `job_retry`.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

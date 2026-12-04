@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Remote workers
 
 Remote worker cho phép `local-shell-mcp` điều khiển các máy có thể gửi yêu cầu HTTP(S) đi ra nhưng không thể nhận kết nối SSH đi vào.
@@ -45,6 +45,8 @@ Worker log được lưu trong worker state directory với tên `worker.log`.
 
 Worker hỗ trợ shell/persistent shell sessions, tracked jobs, thao tác filesystem, transfer internals, thực thi Python, patches và Playwright khi đã cài dependencies. Git dùng lệnh chuẩn qua `run_shell(machine=...)`.
 
+Transfer vẫn tiếp tục khi kết nối bị ngắt. Upload gửi chunk raw-binary có thể resume và download tiếp tục từ byte nhận được cuối cùng, nên một tunnel bị rớt chỉ tốn một lần retry thay vì cả file. Worker retry lỗi mạng tạm thời với backoff, fail ngay với lỗi HTTP vĩnh viễn, và chỉ commit file đích sau khi SHA-256 đầy đủ khớp.
+
 ## Bảo mật và phiên bản
 
 Worker đã tham gia cho MCP client quyền điều khiển môi trường được cấu hình. Hãy dùng invite TTL ngắn, work directory hoặc account riêng, xem audit log và thu hồi worker sau tác vụ. Lời mời được tạo sẽ cài worker code khớp phiên bản control server.
@@ -52,3 +54,5 @@ Worker đã tham gia cho MCP client quyền điều khiển môi trường đư�
 ## Xử lý sự cố
 
 Nếu worker không xuất hiện, hãy kiểm tra outbound HTTPS access, khả năng truy cập public base URL, invite expiry, system time và log của control server.
+
+Nếu một transfer lớn bị treo hoặc retry liên tục, nút thắt thường là đường truyền giữa worker và controller chứ không phải tool. Remote transfer được relay qua public base URL của controller nên cả hai chặng dùng chung đường đó. Xem tiến độ retry bằng `job_tail`, rồi cân nhắc bật peer-to-peer transfer cho worker trong cùng private network, hoặc đưa tunnel endpoint đến gần worker hơn.

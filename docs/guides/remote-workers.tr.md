@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Uzak workers
 
 Remote workers, `local-shell-mcp`’nin dışarıya HTTP(S) isteği gönderebilen ancak gelen SSH bağlantısı kabul edemeyen makineleri kontrol etmesini sağlar.
@@ -45,6 +45,8 @@ Worker log, worker state directory altında `worker.log` olarak saklanır.
 
 Workers shell/persistent shell sessions, tracked jobs, filesystem operations, transfer internals, Python execution, patches ve bağımlılıklar kuruluysa Playwright destekler. Git, `run_shell(machine=...)` üzerinden standart komutları kullanır.
 
+Transfer’lar kesilen bağlantıya dayanır. Upload resumable raw-binary chunk gönderir ve download son alınan byte’tan devam eder; bu yüzden düşen bir tunnel tüm dosya yerine yalnızca bir retry’ye mal olur. Worker geçici ağ hatalarını backoff ile yeniden dener, kalıcı HTTP hatalarında hemen başarısız olur ve hedef dosyayı ancak tam SHA-256 eşleştikten sonra onaylar.
+
 ## Güvenlik ve sürümleme
 
 Bağlanan worker, MCP client’a yapılandırılmış ortam üzerinde kontrol verir. Kısa invite TTL, özel work directory/account kullanın, audit log’ları inceleyin ve görev sonrasında worker’ı revoke edin. Oluşturulan davet control server sürümüyle eşleşen worker code kurar.
@@ -52,3 +54,5 @@ Bağlanan worker, MCP client’a yapılandırılmış ortam üzerinde kontrol ve
 ## Sorun giderme
 
 Worker görünmüyorsa outbound HTTPS access, public base URL erişilebilirliği, invite expiry, system time ve control-server log’larını kontrol edin.
+
+Büyük bir transfer takılıyor veya sürekli yeniden deniyorsa darboğaz genellikle tool değil, worker ile controller arasındaki bağlantıdır. Remote transfer’lar controller’ın public base URL’si üzerinden aktarılır, bu yüzden iki segment de aynı yolu paylaşır. Retry ilerlemesini `job_tail` ile izleyin; ardından aynı private network’teki worker’lar için peer-to-peer transfer’ı etkinleştirmeyi veya tunnel endpoint’ini worker’lara yaklaştırmayı değerlendirin.

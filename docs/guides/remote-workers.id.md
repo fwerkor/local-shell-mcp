@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Remote worker
 
 Remote worker memungkinkan `local-shell-mcp` mengontrol mesin yang dapat membuat permintaan HTTP(S) keluar tetapi tidak dapat menerima koneksi SSH masuk.
@@ -45,6 +45,8 @@ Worker log disimpan di worker state directory sebagai `worker.log`.
 
 Worker mendukung shell/persistent shell sessions, tracked jobs, operasi filesystem, transfer internals, eksekusi Python, patches, dan Playwright jika dependensinya terpasang. Git menggunakan perintah standar melalui `run_shell(machine=...)`.
 
+Transfer bertahan saat koneksi terputus. Upload mengirim chunk raw-binary resumable dan download melanjutkan dari byte terakhir yang diterima, sehingga tunnel yang putus hanya memakan satu retry, bukan seluruh file. Worker mengulang kegagalan jaringan sementara dengan backoff, langsung gagal pada error HTTP permanen, dan baru menulis file tujuan setelah SHA-256 lengkap cocok.
+
 ## Keamanan dan versi
 
 Worker yang bergabung memberi MCP client kendali atas lingkungan yang dikonfigurasi. Gunakan invite TTL singkat, work directory atau akun khusus, tinjau audit log, dan cabut worker setelah tugas. Undangan yang dibuat memasang worker code yang sesuai dengan versi control server.
@@ -52,3 +54,5 @@ Worker yang bergabung memberi MCP client kendali atas lingkungan yang dikonfigur
 ## Pemecahan masalah
 
 Jika worker tidak muncul, periksa akses HTTPS keluar, keterjangkauan public base URL, kedaluwarsa undangan, waktu sistem, dan log control server.
+
+Jika transfer besar macet atau terus mengulang, bottleneck biasanya ada pada tautan antara worker dan controller, bukan pada tool. Transfer remote di-relay melalui public base URL controller, sehingga kedua segmen berbagi jalur itu. Periksa kemajuan retry dengan `job_tail`, lalu pertimbangkan mengaktifkan transfer peer-to-peer untuk worker di jaringan privat yang sama, atau memindahkan endpoint tunnel lebih dekat ke worker.

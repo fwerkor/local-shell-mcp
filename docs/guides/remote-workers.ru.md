@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Удалённые workers
 
 Remote workers позволяют `local-shell-mcp` управлять машинами, которые могут отправлять исходящие HTTP(S)-запросы, но не могут принимать входящие SSH-соединения.
@@ -45,6 +45,8 @@ Worker log хранится в worker state directory как `worker.log`.
 
 Workers поддерживают shell/persistent shell sessions, tracked jobs, filesystem operations, transfer internals, Python execution, patches и Playwright при наличии зависимостей. Git использует стандартные команды через `run_shell(machine=...)`.
 
+Transfer переживает обрыв соединения. Uploads отправляют возобновляемые raw-binary chunks, а downloads продолжаются с последнего полученного байта, поэтому упавший tunnel стоит одного retry, а не всего файла. Worker повторяет временные сетевые ошибки с backoff, сразу завершается при постоянной HTTP-ошибке и фиксирует целевой файл только после совпадения полного SHA-256.
+
 ## Безопасность и версии
 
 Подключённый worker даёт MCP client контроль над настроенной средой. Используйте короткие invite TTL, отдельные work directories или accounts, проверяйте audit logs и отзывайте workers после задачи. Сгенерированное приглашение устанавливает worker code той же версии, что и control server.
@@ -52,3 +54,5 @@ Workers поддерживают shell/persistent shell sessions, tracked jobs, 
 ## Диагностика
 
 Если worker не появляется, проверьте исходящий HTTPS-доступ, достижимость public base URL, срок приглашения, системное время и logs control server.
+
+Если крупный transfer застревает или повторяется многократно, узкое место обычно в канале между worker и controller, а не в инструменте. Remote transfer идёт через public base URL controller, поэтому оба участка делят этот путь. Смотрите прогресс retry в `job_tail`, затем рассмотрите peer-to-peer transfer для worker в той же частной сети или перенос tunnel endpoint ближе к worker.

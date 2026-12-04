@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a001346d6c822445b8f5642ac02baa410a5550892c4a3954171187432918f1b -->
+<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
 # Tools reference
 
 यह page वास्तविक MCP tool schemas से बनती है। Public tool surface बदलने के बाद English reference update करने के लिए `python scripts/generate-tools-reference.py` चलाएँ।
@@ -551,7 +551,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `remote_transfer`
 
-Controller और remote machines के बीच file या directory copy करने वाला tracked job शुरू करता है। Remote uploads resumable raw-binary chunks उपयोग करते हैं; transfer को `job_list`, `job_tail`, `job_stop` और `job_retry` से manage करें।
+Controller और remote machines के बीच file या directory copy करने वाला tracked job शुरू करता है। दोनों transfer दिशाएँ connection टूटने पर resume होती हैं: uploads resumable raw-binary chunks उपयोग करते हैं और downloads अंतिम received byte से आगे बढ़ते हैं। transfer को `job_list`, `job_tail`, `job_stop` और `job_retry` से manage करें।
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 0a505e16fea0b2b70ac808a4423986879615fe5f69be5ffbc4972372aa576f70 -->
+<!-- i18n-source-sha256: 1864fda768ecf45af96ad83d80391f61581f074aa6b79956d9edea5fed20eee3 -->
 # Worker remoti
 
 I remote worker consentono a `local-shell-mcp` di controllare macchine che possono effettuare richieste HTTP(S) in uscita ma non accettare connessioni SSH in ingresso.
@@ -45,6 +45,8 @@ Il log del worker è memorizzato nel worker state directory come `worker.log`.
 
 I worker supportano shell/persistent shell sessions, tracked jobs, operazioni filesystem, transfer internals, esecuzione Python, patches e Playwright dove sono installate le dipendenze. Git usa comandi standard tramite `run_shell(machine=...)`.
 
+I transfer sopravvivono a una connessione interrotta. Gli upload inviano chunk raw-binary riprendibili e i download continuano dall'ultimo byte ricevuto, quindi un tunnel che cade costa un retry invece dell'intero file. Il worker ritenta gli errori di rete transitori con backoff, fallisce subito sugli errori HTTP permanenti e conferma il file di destinazione solo dopo che lo SHA-256 completo coincide.
+
 ## Sicurezza e versionamento
 
 Un worker collegato dà al MCP client controllo sul suo ambiente configurato. Usa invite TTL brevi, work directories o account dedicati, esamina gli audit logs e revoca i worker al termine. L’invito generato installa codice worker corrispondente alla versione del control server.
@@ -52,3 +54,5 @@ Un worker collegato dà al MCP client controllo sul suo ambiente configurato. Us
 ## Risoluzione dei problemi
 
 Se un worker non compare, controlla accesso HTTPS in uscita, raggiungibilità del public base URL, scadenza dell’invito, ora di sistema e logs del control server.
+
+Se un transfer grande si blocca o ritenta di continuo, il collo di bottiglia è di solito il collegamento tra worker e controller, non il tool. I transfer remoti passano dal public base URL del controller, quindi entrambi i tratti condividono quel percorso. Controlla l'avanzamento dei retry con `job_tail`, poi valuta il transfer peer-to-peer per i worker sulla stessa rete privata, o un endpoint del tunnel più vicino ai worker.
