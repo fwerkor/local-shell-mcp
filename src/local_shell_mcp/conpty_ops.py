@@ -16,7 +16,7 @@ from typing import Any
 from .audit import audit
 from .errors import process_start_not_found_error
 from .fs_ops import relative_display, resolve_path
-from .process_utils import windows_cmd_command_tail
+from .process_utils import terminal_output_tail, windows_cmd_command_tail
 from .settings import get_settings
 from .shell_environment import (
     persistent_shell_args,
@@ -330,15 +330,7 @@ async def read_shell(session_id: str, lines: int = 200) -> dict:
     session = _CONPTY_SHELL_SESSIONS.get(session_id)
     if session is None:
         raise RuntimeError(f"Persistent shell session not found: {session_id}")
-    output = bytes(session.output.data).decode(errors="replace")
-    if lines > 0:
-        split = output.splitlines()
-        if split:
-            output = "\n".join(split[-max(1, lines) :])
-            if bytes(session.output.data).endswith((b"\n", b"\r")):
-                output += "\n"
-        else:
-            output = ""
+    output = terminal_output_tail(bytes(session.output.data), lines)
     audit("shell_read", session=session_id, lines=lines, backend="conpty")
     return {"session_id": session_id, "output": output}
 
