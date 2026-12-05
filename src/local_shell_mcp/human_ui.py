@@ -2290,11 +2290,12 @@ class _PollingShellProcess:
     not duplicate captured history in xterm.js.
     """
 
-    def __init__(self, machine: str, session_id: str, cols: int, rows: int):
+    def __init__(self, machine: str, session_id: str, cols: int, rows: int, backend: str = ""):
         self.machine = machine
         self.session_id = session_id
         self.cols = cols
         self.rows = rows
+        self.backend = backend
         self._closed = False
         self._exit_code: int | None = None
         self._last_output: str | None = None
@@ -2324,6 +2325,10 @@ class _PollingShellProcess:
             output = str((result or {}).get("output") or "") if isinstance(result, dict) else str(result or "")
             if output != self._last_output:
                 self._last_output = output
+                # Pipe output and tmux captures use LF as a text line separator.
+                # ConPTY already provides terminal control sequences: replay as-is.
+                if self.backend != "conpty":
+                    output = re.sub(r"(?<!\r)\n", "\r\n", output)
                 return ("\x1b[?25l\x1b[3J\x1b[H\x1b[2J" + output + "\x1b[?25h").encode(
                     "utf-8", errors="replace"
                 )
@@ -2400,7 +2405,7 @@ async def _spawn_shell_process(machine: str, session_id: str, cols: int, rows: i
             return await open_remote_terminal(machine, session_id, cols, rows)
         except Exception:
             _LOGGER.debug("Remote PTY transport unavailable, using snapshot compatibility mode", exc_info=True)
-    return _PollingShellProcess(machine, session_id, cols, rows)
+    return _PollingShellProcess(machine, session_id, cols, rows, backend)
 
 
 async def _tmux_scrollback_command(args: list[str]):  # noqa: ANN201

@@ -27,6 +27,7 @@ from .models import CommandResult
 from .process_utils import (
     create_raw_windows_subprocess,
     managed_process_kwargs,
+    terminal_output_tail,
     windows_cmd_command_line,
 )
 from .settings import get_settings
@@ -969,15 +970,7 @@ async def _native_read_shell(session_id: str, lines: int = 200) -> dict:
     session = _NATIVE_SHELL_SESSIONS.get(session_id)
     if session is None:
         raise RuntimeError(f"Persistent shell session not found: {session_id}")
-    output = bytes(session.output.data).decode(errors="replace")
-    if lines > 0:
-        split = output.splitlines()
-        if split:
-            output = "\n".join(split[-max(1, lines) :])
-            if bytes(session.output.data).endswith((b"\n", b"\r")):
-                output += "\n"
-        else:
-            output = ""
+    output = terminal_output_tail(bytes(session.output.data), lines)
     audit("shell_read", session=session_id, lines=lines, backend="native")
     return {"session_id": session_id, "output": output}
 

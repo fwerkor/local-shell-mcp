@@ -6,6 +6,19 @@ import sys
 from typing import Any
 
 
+def terminal_output_tail(data: bytes, lines: int) -> str:
+    """Keep the last LF-delimited lines without changing terminal control bytes."""
+    if lines > 0:
+        # A final LF terminates the last line; it does not create another one.
+        start = len(data) - int(data.endswith(b"\n"))
+        for _ in range(lines):
+            start = data.rfind(b"\n", 0, start)
+            if start < 0:
+                break
+        data = data[start + 1 :]
+    return data.decode(errors="replace")
+
+
 def managed_process_creationflags() -> int:
     """Return Windows flags for LSM-managed subprocesses that never need a desktop console."""
     if sys.platform != "win32":
