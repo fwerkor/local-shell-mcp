@@ -31,6 +31,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
+      - name: Test CI APT recovery
+        run: scripts/test-ci-apt-install.sh
       - name: Verify selection and aggregate logic
         run: python -m unittest discover -s tests -p test_ci_plan.py
       - name: Select required jobs
@@ -55,8 +57,7 @@ jobs:
       - name: Install system tools
         run: |
           set -euxo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends jq ripgrep shellcheck tmux
+          scripts/ci-apt-install.sh jq ripgrep shellcheck tmux
 
       - name: Install project with development extras
         run: |
@@ -196,7 +197,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e '.[dev,browser,webui,webui-graph]'
           for attempt in 1 2 3; do
-            if python -m playwright install --with-deps chromium; then
+            mirror=official
+            if (( attempt % 2 == 0 )); then mirror=azure; fi
+            if CI_APT_INITIAL_MIRROR="$mirror" scripts/ci-apt-install.sh --prepare && python -m playwright install --with-deps chromium; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
@@ -302,12 +305,13 @@ jobs:
       - name: Install test dependencies
         run: |
           set -euxo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ripgrep tmux python3-gi gir1.2-atspi-2.0
+          scripts/ci-apt-install.sh ripgrep tmux python3-gi gir1.2-atspi-2.0
           python -m pip install --upgrade pip
           python -m pip install -e '.[dev,browser,webui,webui-graph]'
           for attempt in 1 2 3; do
-            if python -m playwright install --with-deps chromium; then
+            mirror=official
+            if (( attempt % 2 == 0 )); then mirror=azure; fi
+            if CI_APT_INITIAL_MIRROR="$mirror" scripts/ci-apt-install.sh --prepare && python -m playwright install --with-deps chromium; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
@@ -391,8 +395,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           set -euxo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ripgrep tmux python3-gi gir1.2-atspi-2.0
+          scripts/ci-apt-install.sh ripgrep tmux python3-gi gir1.2-atspi-2.0
 
       - name: Remove unused Homebrew taps
         if: runner.os == 'macOS'
@@ -475,8 +478,7 @@ jobs:
       - name: Install Linux Worker tools
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends tmux ripgrep
+          scripts/ci-apt-install.sh tmux ripgrep
 
       - name: Test the isolated Worker bundle and real Controller connection
         env:
@@ -546,8 +548,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           set -euxo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ripgrep tmux
+          scripts/ci-apt-install.sh ripgrep tmux
 
       - name: Remove unused Homebrew taps
         if: runner.os == 'macOS'
