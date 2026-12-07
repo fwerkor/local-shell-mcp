@@ -173,7 +173,7 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
           </label> : !loadingRegistry && !error && <p role="status" className="text-text-secondary">{localize('com_lsm_channel_plugin_empty')}</p>}
           {catalog === null && <>
             <label className="block space-y-1"><span>npm / Git / {localize('com_ui_file')}</span>
-              <input className={input} disabled={busy} value={source} onChange={(event) => setSource(event.target.value)} placeholder="package@version" />
+              <input className={input} disabled={busy} value={source} autoComplete="off" onChange={(event) => setSource(event.target.value)} placeholder="package@version" />
             </label>
             <p className="text-xs text-text-secondary">{localize('com_lsm_channel_plugin_trust')}</p>
             <div className="flex flex-wrap gap-2">
@@ -197,7 +197,7 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
               </select>
             </label>
             <label className="block space-y-1"><span>{localize('com_lsm_channel_name')}</span>
-              <input className={input} disabled={busy || Boolean(replacement)} value={name} maxLength={64} onChange={(event) => setName(event.target.value)} />
+              <input className={input} disabled={busy || Boolean(replacement)} value={name} autoComplete="off" maxLength={64} onChange={(event) => setName(event.target.value)} />
             </label>
             {question && <label className="block space-y-1"><span>{question.message}</span>
               {question.type === 'multiselect' ?
@@ -208,7 +208,7 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
                 <select className={input} value={typeof answer === 'string' ? answer : ''} disabled={busy} onChange={(event) => setAnswer(event.target.value)}>
                   {question.options?.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select> :
-                <input className={input} disabled={busy} value={typeof answer === 'string' ? answer : ''} autoComplete="off" placeholder={question.placeholder}
+                <input className={input} disabled={busy} value={typeof answer === 'string' ? answer : ''} autoComplete={question.type === 'password' ? 'new-password' : 'off'} placeholder={question.placeholder}
                   type={question.type === 'password' ? 'password' : 'text'} onChange={(event) => setAnswer(event.target.value)} />}
               {prompt?.invalid && <span role="alert" className="text-status-error">{localize('com_ui_error_connection')}</span>}
             </label>}
@@ -223,7 +223,7 @@ export default function ProviderPluginDialog({ url, replacement, onClose, onSave
           <a className="block underline" href={authorization.url} target="_blank" rel="noreferrer">{localize('com_lsm_channel_oauth_reopen')}</a>
           {authorization.method === 'code' && !submitted ? <>
             <label className="block space-y-1"><span>{localize('com_lsm_channel_plugin_code')}</span>
-              <input className={input} type="password" autoComplete="off" value={code} disabled={busy} onChange={(event) => setCode(event.target.value)} />
+              <input className={input} type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={code} disabled={busy} onChange={(event) => setCode(event.target.value)} />
             </label>
             <button type="button" className={button} disabled={busy || !code.trim()} onClick={() => void submitCode()}>{localize('com_lsm_channel_oauth_complete')}</button>
           </> : <p role="status">{localize('com_lsm_channel_oauth_waiting')}</p>}

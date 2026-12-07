@@ -12,6 +12,7 @@ interface SidebarProps {
   onSelectTab: (tab: SettingsTab) => void;
   showChevron?: boolean;
   hideTabs?: boolean;
+  searchDisabled?: boolean;
 }
 
 export default function Sidebar({
@@ -21,6 +22,7 @@ export default function Sidebar({
   onSelectTab,
   showChevron = false,
   hideTabs = false,
+  searchDisabled = false,
 }: SidebarProps) {
   const localize = useLocalize();
   const tabs = TABS.filter((t) => !t.show || t.show(ctx));
@@ -33,11 +35,20 @@ export default function Sidebar({
           aria-hidden="true"
         />
         <input
-          type="text"
+          type="search"
+          name="settings-search"
+          autoComplete="off"
+          disabled={searchDisabled}
           value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
+          onChange={(e) => {
+            // Password managers can emit input/change on an unfocused field.
+            // Only intentional search editing may replace the current section.
+            if (!searchDisabled && e.currentTarget.ownerDocument.activeElement === e.currentTarget) {
+              onQueryChange(e.target.value);
+            }
+          }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape' && query.length > 0) {
+            if (!searchDisabled && e.key === 'Escape' && query.length > 0) {
               e.preventDefault();
               e.stopPropagation();
               onQueryChange('');
@@ -45,11 +56,12 @@ export default function Sidebar({
           }}
           placeholder={localize('com_ui_settings_search_placeholder')}
           aria-label={localize('com_ui_settings_search_placeholder')}
-          className="w-full rounded-lg bg-surface-secondary py-2 pl-8 pr-8 text-sm text-text-primary focus-visible:outline-none"
+          className="w-full rounded-lg bg-surface-secondary py-2 pl-8 pr-8 text-sm text-text-primary focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
         />
         {query.length > 0 && (
           <button
             type="button"
+            disabled={searchDisabled}
             onClick={() => onQueryChange('')}
             aria-label={localize('com_ui_clear_search')}
             className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text-primary"
