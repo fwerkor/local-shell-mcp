@@ -55,3 +55,21 @@ test('refreshes selected session detail after a successful lifecycle action', as
   expect(screen.queryByText('com_lsm_finish')).not.toBeInTheDocument();
   expect(screen.queryByText('com_lsm_cancel')).not.toBeInTheDocument();
 });
+
+test('changing worker discards a rename draft instead of retargeting it', async () => {
+  mockRead.mockResolvedValue({ machines: [
+    { machine: 'worker-a', name: 'Worker A', status: 'online' },
+    { machine: 'worker-b', name: 'Worker B', status: 'online' },
+  ] });
+  render(<Operations section="remotes" />);
+  fireEvent.click(await screen.findByText('Worker A'));
+  fireEvent.click(screen.getByRole('button', { name: 'com_lsm_rename' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'com_lsm_rename_worker' }), {
+    target: { value: 'New A' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Worker B/ }));
+  expect(screen.queryByRole('textbox', { name: 'com_lsm_rename_worker' })).not.toBeInTheDocument();
+  expect(mockWrite).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'com_lsm_rename' }));
+  expect(screen.getByRole('textbox', { name: 'com_lsm_rename_worker' })).toHaveValue('');
+});
