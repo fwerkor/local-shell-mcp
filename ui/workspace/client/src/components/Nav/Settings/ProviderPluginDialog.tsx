@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { ArrowLeft, ExternalLink, LoaderCircle, Package, Plus, X } from 'lucide-react';
+import { ArrowLeft, ExternalLink, LoaderCircle, Package, Plus, RefreshCw, X } from 'lucide-react';
 import { request } from 'librechat-data-provider';
 import useLocalize from '~/hooks/useLocalize';
 
@@ -185,7 +185,7 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
             <section className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-medium">{localize('com_lsm_channel_plugin_installed')} ({registry.plugins.length})</h3>
-                <button type="button" className={button} disabled={busy || loadingRegistry} onClick={() => setRegistryAttempt((n) => n + 1)}>{localize('com_ui_refresh')}</button>
+                <button type="button" className="rounded-lg p-1.5 text-text-secondary hover:bg-surface-secondary disabled:opacity-40" disabled={busy || loadingRegistry} title={localize('com_ui_refresh')} aria-label={localize('com_ui_refresh')} onClick={() => setRegistryAttempt((n) => n + 1)}><RefreshCw className={'h-4 w-4' + (loadingRegistry ? ' animate-spin' : '')} aria-hidden /></button>
               </div>
               {loadingRegistry ? <p role="status" className="flex items-center gap-2 text-text-secondary"><LoaderCircle className="h-4 w-4 animate-spin" />{localize('com_lsm_channel_loading')}</p> :
                 registryFailed ? null : registry.plugins.length === 0 ? <p className="rounded-lg border border-dashed border-border-medium p-4 text-text-secondary">{localize('com_lsm_channel_plugin_empty')}</p> :
