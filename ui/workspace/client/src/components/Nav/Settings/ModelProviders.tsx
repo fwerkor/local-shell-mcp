@@ -338,10 +338,11 @@ export default function ModelProviders() {
   return <div className="space-y-4">
     <div className="space-y-3">
       <p className="text-sm text-text-secondary">{localize('com_lsm_channel_description')}</p>
-      <div>
+      <div className="relative flex flex-wrap items-start gap-2">
         <button type="button" disabled={busy || pluginDialog != null} onClick={() => setAddMenu((value) => !value)}
           aria-label={localize('com_lsm_channel_add')} aria-expanded={addMenu} aria-haspopup="menu" className={button}>{localize('com_lsm_channel_add')} ▾</button>
-        {addMenu && <div ref={addMenuRef} role="menu" aria-label={localize('com_lsm_channel_add')} className="mt-1 w-max min-w-0 max-w-full rounded-lg border border-border-medium bg-surface-primary p-1 shadow-lg">
+        <button type="button" className={button} disabled={busy || pluginDialog != null} onClick={() => { setAddMenu(false); setPluginDialog({}); }}>{localize('com_lsm_channel_plugin_manage')}</button>
+        {addMenu && <div ref={addMenuRef} role="menu" aria-label={localize('com_lsm_channel_add')} className="absolute left-0 top-full z-10 mt-1 w-max min-w-0 max-w-full rounded-lg border border-border-medium bg-surface-primary p-1 shadow-lg">
           <button role="menuitem" type="button" onClick={() => beginAdd()} className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize('com_lsm_channel_manual_config')}</button>
           <button role="menuitem" type="button" onClick={() => { setAddMenu(false); setPluginDialog({}); }}
             className="block w-full break-words rounded px-3 py-2 text-left text-sm hover:bg-surface-secondary">{localize('com_lsm_channel_plugin_entry')}</button>
@@ -397,7 +398,7 @@ export default function ModelProviders() {
         </li>)}
       </ul> : <p className="rounded-lg border border-dashed border-border-medium p-5 text-sm text-text-secondary">{localize('com_lsm_channel_empty')}</p>
     )}
-    {pluginDialog && <ProviderPluginDialog url={url + '/plugins'}
+    {pluginDialog && <ProviderPluginDialog url={url + '/plugins'} channels={channels.flatMap((profile) => profile.provider_plugin && profile.name ? [{ name: profile.name, plugin: profile.provider_plugin }] : [])}
       replacement={pluginDialog.name ? { name: pluginDialog.name, plugin: pluginDialog.plugin } : undefined}
       onClose={() => setPluginDialog(null)} onSaved={async () => { await refresh(); setPluginDialog(null); setSuccess(localize('com_lsm_channel_saved')); }} />}
     {editor && <Dialog open onClose={closeEditor} className="relative z-[60]">

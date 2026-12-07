@@ -201,8 +201,8 @@ it('installs a provider plugin and uses the unified OAuth code flow', async () =
   expect(within(dialog).getByRole('link', { name: 'OpenCode ecosystem' })).toHaveAttribute('href', 'https://opencode.ai/docs/ecosystem/');
   fireEvent.change(within(dialog).getByPlaceholderText('package@version'), { target: { value: 'fixture-plugin@1' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Install plugin' }));
-  await screen.findByRole('option', { name: 'fixture-plugin@1' });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+  await screen.findByText('fixture-plugin@1');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Connect channel' }));
   await screen.findByRole('option', { name: 'Browser' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Start authorization' }));
@@ -323,4 +323,55 @@ it('allows nested virtual members while excluding self and channels that would c
     routes: { parent: [{ channel: 'Child', model: 'child', weight: 1 },
       { channel: 'Independent', model: 'other', weight: 1 }] },
   }));
+});
+
+it('manages individual packages and protects plugins used by existing channels', async () => {
+  const registry = { plugins: ['linked', 'spare'], installed: { linked: 'linked@1', spare: 'spare@1' } };
+  get.mockImplementation(async (target) => target.endsWith('/plugins') ? registry :
+    { providers: [{ ...existing, name: 'Work account', provider_plugin: 'linked' }] });
+  post.mockImplementation(async (_target, body) => {
+    const params = body as Record<string, unknown>;
+    if (params.action === 'update') return { ...registry, installed: { linked: 'linked@1', spare: 'spare@2' } };
+    if (params.action === 'remove') return { plugins: ['linked'], installed: { linked: 'linked@1' } };
+    throw new Error('Unexpected action');
+  });
+  mount();
+  await screen.findByText('Work account');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage plugins' }));
+  const linked = await screen.findByRole('listitem', { name: 'linked' });
+  const spare = screen.getByRole('listitem', { name: 'spare' });
+  expect(within(linked).getByText('Channels: Work account')).toBeInTheDocument();
+  expect(within(linked).getByRole('button', { name: 'Delete' })).toBeDisabled();
+  fireEvent.click(within(spare).getByRole('button', { name: 'Update' }));
+  fireEvent.change(within(spare).getByLabelText('Update source (package, version or path)'), { target: { value: 'spare@2' } });
+  fireEvent.click(within(spare).getByRole('button', { name: 'Update' }));
+  await within(spare).findByText('spare@2');
+  expect(post).toHaveBeenCalledWith(path + '/plugins', { action: 'update', plugin: 'spare', source: 'spare@2' });
+  fireEvent.click(within(spare).getByRole('button', { name: 'Delete' }));
+  expect(post).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(spare).getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(within(spare).getByRole('button', { name: 'Delete' }));
+  fireEvent.click(within(spare).getByRole('button', { name: 'Confirm delete' }));
+  await waitFor(() => expect(screen.queryByRole('listitem', { name: 'spare' })).not.toBeInTheDocument());
+  expect(post).toHaveBeenCalledWith(path + '/plugins', { action: 'remove', plugin: 'spare' });
+});
+
+it('retries a failed registry load and shows server errors without dismissing the dialog', async () => {
+  let fail = true;
+  get.mockImplementation(async (target) => {
+    if (!target.endsWith('/plugins')) return { providers: [] };
+    if (fail) throw new Error('offline');
+    return { plugins: ['spare'], installed: { spare: 'spare@1' } };
+  });
+  post.mockRejectedValue({ response: { data: { detail: 'Plugin operation rejected' } } });
+  mount();
+  await screen.findByText(/No channels added yet/);
+  fireEvent.click(screen.getByRole('button', { name: 'Manage plugins' }));
+  await screen.findByRole('alert');
+  fail = false;
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  const spare = await screen.findByRole('listitem', { name: 'spare' });
+  fireEvent.click(within(spare).getByRole('button', { name: 'Connect channel' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Plugin operation rejected');
+  expect(screen.getByRole('dialog', { name: 'Manage plugins' })).toBeInTheDocument();
 });
