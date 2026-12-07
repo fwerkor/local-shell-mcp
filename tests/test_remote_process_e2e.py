@@ -184,11 +184,14 @@ def test_real_controller_worker_tools_transfers_and_reconnect(tmp_path, monkeypa
             manager.call(
                 "process-node",
                 "run_shell_tool",
-                {"command": "printf worker-shell-ok", "cwd": ".", "timeout_s": 5},
-                timeout_s=10,
+                # Allow cold subprocess startup on contended CI runners.
+                {"command": "printf worker-shell-ok", "cwd": ".", "timeout_s": 15},
+                timeout_s=20,
             )
         )
-        assert "worker-shell-ok" in shell_result["data"]["stdout"]
+        assert shell_result["ok"] is True, shell_result
+        assert shell_result["data"]["exit_code"] == 0, shell_result
+        assert "worker-shell-ok" in shell_result["data"]["stdout"], shell_result
 
         local_file = controller_root / "controller.bin"
         local_file.write_bytes(b"controller-to-worker" * 1024)
