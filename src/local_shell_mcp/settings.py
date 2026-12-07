@@ -111,6 +111,7 @@ _NONNEGATIVE_INTEGER_SETTINGS = (
     "file_download_default_max_downloads",
     "file_download_max_file_bytes",
     "oauth_access_token_ttl_s",
+    "oauth_refresh_replay_grace_s",
     "remote_peer_transfer_port",
     "shell_preflight_repeat_failure_limit",
 )
@@ -525,6 +526,10 @@ class _SettingsFields:
     # 0 preserves legacy/internal token behavior; refreshable connector tokens default to 1h.
     oauth_access_token_ttl_s: int = 0
     oauth_code_ttl_s: int = 300
+    # Seconds during which a refresh token that was just rotated away is still
+    # accepted. Multi-instance MCP clients refresh concurrently and the loser of
+    # that race presents a superseded token; 0 keeps strict reuse detection.
+    oauth_refresh_replay_grace_s: int = 0
 
     # Command policy. Set denylist empty if this container is intentionally disposable.
     command_denylist: Annotated[list[str], NoDecode] = _setting_factory(
