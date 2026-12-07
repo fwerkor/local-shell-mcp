@@ -230,7 +230,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   const setRoot = (path: string) => setRoots(old => ({ ...old, [machine]: path || '.' }));
   const showMenu = (e: React.MouseEvent, path: string, directory: boolean) => {
     e.preventDefault(); setSelectedPath(path);
-    setMenu({ path, directory, x: Math.min(e.clientX, window.innerWidth - 185), y: Math.min(e.clientY, window.innerHeight - 190) });
+    setMenu({ path, directory, x: Math.min(e.clientX, window.innerWidth - 200), y: Math.min(e.clientY, window.innerHeight - 190) });
   };
   const resizeTree = (e: PointerEvent<HTMLDivElement>) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { const left = workbench.current?.getBoundingClientRect().left ?? 0; setTreeWidth(Math.max(145, Math.min(550, e.clientX - left))); } };
   const resizePanel = (e: PointerEvent<HTMLDivElement>) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { const rect = workbench.current?.getBoundingClientRect(); if (rect) setPanelHeight(Math.max(110, Math.min(rect.height * .8, rect.bottom - e.clientY))); } };
@@ -299,9 +299,14 @@ export default function Workspace({ initialSection }: { initialSection?: string 
         {panel === 'terminals' ? (connection && machine && <WorkspaceTerminal key={machine} machine={machine} cwd={root} connection={connection}/>) : panel === 'jobs' ? (machine && <WorkspaceJobs key={machine} machine={machine}/>) : <div className="p-2"><Operations key={panel} section={panel}/></div>}
       </div>}
     </section>
-    {menu && <div className="fixed z-50 w-44 rounded border border-border-medium bg-surface-primary p-1 text-xs shadow-lg" style={{ left: menu.x, top: menu.y }} onClick={() => setMenu(null)}>
-      {menu.directory ? <><button className="block w-full px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => setRoot(menu.path)}>{localize('com_lsm_go')}</button><button className="block w-full px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => create(menu.path, false)}>{localize('com_lsm_new_file')}</button><button className="block w-full px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => create(menu.path, true)}>{localize('com_lsm_new_folder')}</button><button className="block w-full px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => chooseUpload(menu.path)}>{localize('com_lsm_upload')}</button></> : <button className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => void downloadFile(machine, menu.path)}><Download size={14}/>{localize('com_lsm_download')}</button>}
-      <button className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-status-error hover:bg-surface-hover" onClick={() => { if (window.confirm(localize('com_lsm_delete') + menu.path + '?')) void mutate('delete', { path: menu.path, recursive: menu.directory }); }}><Trash2 size={14}/>{localize('com_lsm_delete_file')}</button>
+    {menu && <div className="fixed z-50 w-48 rounded border border-border-medium bg-surface-primary p-1 text-xs shadow-lg" style={{ left: menu.x, top: menu.y }} onClick={() => setMenu(null)}>
+      {menu.directory ? <>
+        <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => setRoot(menu.path)}><ChevronRight size={14} aria-hidden />{localize('com_lsm_go')}</button>
+        <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => create(menu.path, false)}><FilePlus2 size={14} aria-hidden />{localize('com_lsm_new_file')}</button>
+        <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => create(menu.path, true)}><FolderPlus size={14} aria-hidden />{localize('com_lsm_new_folder')}</button>
+        <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => chooseUpload(menu.path)}><Upload size={14} aria-hidden />{localize('com_lsm_upload')}</button>
+      </> : <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => void downloadFile(machine, menu.path)}><Download size={14} aria-hidden />{localize('com_lsm_download')}</button>}
+      <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-status-error hover:bg-surface-hover" onClick={() => { if (window.confirm(localize('com_lsm_delete') + menu.path + '?')) void mutate('delete', { path: menu.path, recursive: menu.directory }); }}><Trash2 size={14} aria-hidden />{localize('com_lsm_delete_file')}</button>
     </div>}
   </main>;
 }
