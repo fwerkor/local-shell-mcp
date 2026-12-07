@@ -939,22 +939,26 @@ async def api_files(request: Request) -> Response:
             max(1, int(request.query_params.get("max_entries", "1000"))),
             settings.max_directory_entries,
         )
-        # Ask a remote worker for one extra row. A local page reports the extra
-        # directly, including when the page is already at the directory cap.
+        # New workers report truncation at their own configured cap. Older
+        # workers ignore the opt-in argument and return a bare list.
         page = await _machine_dispatch(
             machine,
             lambda: list_dir_page(path, False, limit),
             "list_files",
-            {"path": path, "recursive": False, "max_entries": limit + 1},
+            {"path": path, "recursive": False, "max_entries": limit + 1,
+             "include_truncated": True},
         )
         if isinstance(page, tuple):
             listed, truncated = page
+        elif isinstance(page, dict):
+            listed = page["entries"]
+            truncated = page["truncated"] or len(listed) > limit
         else:
+            # Legacy responses cannot distinguish an exact page from a worker
+            # cap. Preserve the conservative full-page signal for them.
             listed = list(page or [])
-            at_cap = limit >= settings.max_directory_entries
-            truncated = len(listed) > limit or (at_cap and len(listed) >= limit)
-            listed = listed[:limit]
-        entries = listed
+            truncated = len(listed) >= limit
+        entries = listed[:limit]
         windows_paths = _machine_uses_windows_paths(machine)
         parent = _parent_path(path, windows_paths)
         parent_entries: list[dict[str, Any]] = []

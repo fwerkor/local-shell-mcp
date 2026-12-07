@@ -365,14 +365,14 @@ def list_dir_page(
     iterator = base.rglob("*") if recursive else base.iterdir()
     truncated = False
     for item in iterator:
-        if len(out) >= limit:
-            truncated = True
-            break
         try:
             stat = item.lstat()
             is_link = item.is_symlink()
         except OSError:
             continue
+        if len(out) >= limit:
+            truncated = True
+            break
         item_type = (
             "link"
             if is_link
