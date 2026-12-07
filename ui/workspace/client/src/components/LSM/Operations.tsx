@@ -3,10 +3,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, CheckCircle2, Copy, Pencil, Plus, RefreshCw, Search, Square, Trash2, X } from 'lucide-react';
 import { asText, type RecordValue } from './api';
 import { useControllerServices } from './hooks';
+import { sessionActionConfirm, sessionLifecycleActions } from './sessionActions';
 import { operationStatusClass, operationSummary } from './operationSummary';
 
 type View = 'sessions' | 'remotes' | 'audit';
-type Draft = { kind: 'invite' | 'session' | 'rename'; value: string };
+type Draft = { kind: 'invite' | 'session'; value: string } | { kind: 'rename'; machine: string; value: string };
 type Invite = { name?: string; code: string; command: string; persistent_command?: string; powershell_command: string; powershell_persistent_command?: string; expires_at?: number };
 const btn = 'rounded-lg border border-border-medium bg-surface-primary px-3 py-2 text-sm hover:bg-surface-hover disabled:opacity-40';
 const iconBtn = 'inline-flex items-center justify-center rounded-lg border border-border-medium bg-surface-primary p-2 text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-40';
@@ -31,7 +32,8 @@ export default function Operations({ section }: { section: View }) {
   const [error, setError] = useState('');
   const [selected, setSelected] = useState('');
   const requestVersion = useRef(0);
-  const [detail, setDetail] = useState<RecordValue | null>(null);
+  const [remoteDetail, setRemoteDetail] = useState<RecordValue | null>(null);
+  const [inspected, setInspected] = useState<{ id: string; revision: number; data: RecordValue } | null>(null);
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [invite, setInvite] = useState<Invite | null>(null);
@@ -39,6 +41,21 @@ export default function Operations({ section }: { section: View }) {
   const [copied, setCopied] = useState('');
   const copyTimer = useRef(0);
   const [refreshId, setRefreshId] = useState(0);
+  const detail = section === 'remotes' ? remoteDetail :
+    inspected?.id === selected && inspected.revision === refreshId ? inspected.data : null;
+
+  useEffect(() => {
+    if (!selected || section === 'remotes') return;
+    let current = true;
+    const path = section === 'sessions' ? 'logical-sessions/detail' : 'audit/detail';
+    const params: Record<string, string> = section === 'sessions' ? { session_id: selected } : { id: selected };
+    void read<RecordValue>(path, params).then(data => {
+      if (current) { setInspected({ id: selected, revision: refreshId, data }); setError(''); }
+    }).catch(e => {
+      if (current) setError(String(e));
+    });
+    return () => { current = false; };
+  }, [read, section, selected, refreshId]);
 
   const refresh = async () => {
     const version = ++requestVersion.current;
@@ -80,9 +97,14 @@ export default function Operations({ section }: { section: View }) {
       }
       setError('');
       setDraft(null);
-      if (clear) { setSelected(''); setDetail(null); }
+      if (clear) { setSelected(''); setRemoteDetail(null); setInspected(null); }
       setRefreshId(n => n + 1);
-    } catch (e) { setError(String(e)); }
+    } catch (e) {
+      setError(String(e));
+      if (path === 'logical-sessions/finish' || path === 'logical-sessions/cancel') {
+        setInspected(null);
+      }
+    }
     finally { setBusy(false); }
   };
   const submitDraft = (event: FormEvent) => {
@@ -91,11 +113,7 @@ export default function Operations({ section }: { section: View }) {
     if (!draft || !value || busy) return;
     if (draft.kind === 'invite') void act('remotes', { name: value });
     if (draft.kind === 'session') void act('logical-sessions/start', { label: value });
-    if (draft.kind === 'rename') void act('remotes/rename', { machine: selected, new_name: value });
-  };
-  const inspect = async (path: string, params: Record<string, string>) => {
-    try { setDetail(await read<RecordValue>(path, params)); setError(''); }
-    catch (e) { setError(String(e)); }
+    if (draft.kind === 'rename' && draft.machine === selected) void act('remotes/rename', { machine: draft.machine, new_name: value }, true);
   };
   const sessionRows = (payload?.sessions as RecordValue[] | undefined) ?? [];
   const remoteRows = (payload?.machines as RecordValue[] | undefined) ?? [];
@@ -155,9 +173,12 @@ export default function Operations({ section }: { section: View }) {
             const id = keyFor(item, i);
             return <button key={id + i} className={row + (selected === id ? ' bg-surface-active-alt' : '')}
               onClick={() => {
-                setSelected(id); setDetail(item);
-                if (section === 'sessions') void inspect('logical-sessions/detail', { session_id: id });
-                if (section === 'audit') void inspect('audit/detail', { id });
+                if (section === 'remotes') {
+                  setRemoteDetail(item);
+                  if (selected !== id && draft?.kind === 'rename') setDraft(null);
+                } else if (selected !== id) setInspected(null);
+                else setRefreshId(n => n + 1);
+                setSelected(id);
               }}>
               <div className="flex items-center justify-between gap-2">
                 <strong className="truncate font-medium">{labelFor(item)}</strong>
@@ -175,8 +196,8 @@ export default function Operations({ section }: { section: View }) {
         {!!selected && section === 'sessions' && <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h3 className="mr-auto text-sm font-semibold">{localize('com_lsm_session_detail')}</h3>
-            {['finish', 'cancel'].map(action => <button key={action} className={btn} disabled={busy}
-              onClick={() => { if (window.confirm(action + ' ' + localize('com_lsm_session'))) void act('logical-sessions/' + action, { session_id: selected }); }}>
+            {sessionLifecycleActions(detail).map(action => <button key={action} className={btn} disabled={busy}
+              onClick={() => { if (window.confirm(sessionActionConfirm(action, localize('com_lsm_finish'), localize('com_lsm_cancel'), localize('com_lsm_session')))) void act('logical-sessions/' + action, { session_id: selected }); }}>
               {action === 'finish' ? <CheckCircle2 size={15} className="mr-1 inline" /> : <Square size={15} className="mr-1 inline" />}{localize(action === 'finish' ? 'com_lsm_finish' : 'com_lsm_cancel')}
             </button>)}
           </div>
@@ -187,16 +208,16 @@ export default function Operations({ section }: { section: View }) {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">{labelFor(detail || {})}</h3>
             <div className="flex gap-2">
-              {draft?.kind === 'rename' ? <form className="flex gap-1" onSubmit={submitDraft}>
+              {draft?.kind === 'rename' && draft.machine === selected ? <form className="flex gap-1" onSubmit={submitDraft}>
                 <input autoFocus value={draft.value} onChange={e => setDraft({ ...draft, value: e.target.value })}
                   onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setDraft(null); } }}
                   aria-label={localize('com_lsm_rename_worker')} placeholder={localize('com_lsm_rename_worker')}
                   className="w-40 rounded-lg border border-border-medium bg-surface-primary px-2 py-1 text-sm" />
                 <button type="submit" className={iconBtn} disabled={busy || !draft.value.trim()} title={localize('com_lsm_rename')} aria-label={localize('com_lsm_rename')}><Check size={16} aria-hidden /></button>
                 <button type="button" className={iconBtn} title={localize('com_ui_cancel')} aria-label={localize('com_ui_cancel')} onClick={() => setDraft(null)}><X size={16} aria-hidden /></button>
-              </form> : <button className={iconBtn} disabled={busy} title={localize('com_lsm_rename')} aria-label={localize('com_lsm_rename')} onClick={() => setDraft({ kind: 'rename', value: '' })}><Pencil size={16} aria-hidden /></button>}
-              <button className={btn} disabled={busy} onClick={() => { if (window.confirm(localize('com_lsm_revoke_this_worker'))) void act('remotes/revoke', { machine: selected }, true); }}>
-                <Trash2 size={15} />
+              </form> : <button className={iconBtn} disabled={busy} title={localize('com_lsm_rename')} aria-label={localize('com_lsm_rename')} onClick={() => setDraft({ kind: 'rename', machine: selected, value: '' })}><Pencil size={16} aria-hidden /></button>}
+              <button className={btn} disabled={busy} aria-label={localize('com_lsm_revoke_this_worker')} onClick={() => { if (window.confirm(localize('com_lsm_revoke_this_worker'))) void act('remotes/revoke', { machine: selected }, true); }}>
+                <Trash2 size={15} aria-hidden />
               </button>
             </div>
           </div>
