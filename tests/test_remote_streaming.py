@@ -1307,6 +1307,15 @@ def test_stream_download_content_disposition_escapes_quotes():
     assert "filename*=UTF-8''quote%22name.bin" in disposition
 
 
+def test_stream_download_content_disposition_strips_header_injection():
+    disposition = _content_disposition("evil\r\nX-Injected: 1.bin")
+
+    assert "\r" not in disposition
+    assert "\n" not in disposition
+    assert 'filename="evilX-Injected: 1.bin"' in disposition
+    assert "filename*=UTF-8''evil%0D%0AX-Injected%3A%201.bin" in disposition
+
+
 def test_stream_download_advertises_and_honors_byte_ranges(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch)
     data = bytes(range(256)) * 4096

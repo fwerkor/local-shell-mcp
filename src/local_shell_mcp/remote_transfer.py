@@ -708,10 +708,13 @@ def _error_response(status_code: int, error: str, message: str) -> JSONResponse:
 
 
 def _content_disposition(filename: str) -> str:
-    fallback = (
-        filename.encode("ascii", errors="ignore").decode("ascii").replace('"', "").replace("\\", "")
-        or "download"
-    )
+    # Control characters, quotes, and backslashes can escape the quoted filename
+    # and inject additional response headers.
+    fallback = "".join(
+        character
+        for character in filename.encode("ascii", errors="ignore").decode("ascii")
+        if character not in {'"', "\\"} and 32 <= ord(character) < 127
+    ).strip() or "download"
     encoded = quote(filename, safe="")
     return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}"
 

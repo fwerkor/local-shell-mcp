@@ -432,10 +432,19 @@ def _claim_download(
     return handle, path, claimed_link
 
 
+def _ascii_disposition_filename(filename: str) -> str:
+    """ASCII fallback for Content-Disposition. Control characters and quotes would
+    break out of the quoted parameter and inject extra header fields."""
+    fallback = "".join(
+        character
+        for character in filename.encode("ascii", errors="ignore").decode("ascii")
+        if character not in {'"', "\\"} and 32 <= ord(character) < 127
+    ).strip()
+    return fallback or "download"
+
+
 def _content_disposition(filename: str, *, inline: bool = False) -> str:
-    fallback = (
-        filename.encode("ascii", errors="ignore").decode("ascii").replace('"', "") or "download"
-    )
+    fallback = _ascii_disposition_filename(filename)
     encoded = quote(filename, safe="")
     disposition = "inline" if inline else "attachment"
     return f"{disposition}; filename=\"{fallback}\"; filename*=UTF-8''{encoded}"
