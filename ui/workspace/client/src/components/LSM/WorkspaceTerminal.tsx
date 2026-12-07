@@ -104,9 +104,10 @@ export default function WorkspaceTerminal({ machine, cwd, connection }: { machin
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [generation, setGeneration] = useState(0);
-  const [confirmStop, setConfirmStop] = useState(false);
+  const [stopTarget, setStopTarget] = useState<{ machine: string; id: string } | null>(null);
   const id = sessions.some(row => row.session_id === selected) ? selected : sessions[0]?.session_id;
-  useEffect(() => { setConfirmStop(false); }, [id]);
+  const confirmStop = !!id && stopTarget?.machine === machine && stopTarget.id === id;
+  useEffect(() => { setStopTarget(null); }, [machine, id]);
   const create = async () => {
     setBusy(true); setError('');
     try {
@@ -117,10 +118,11 @@ export default function WorkspaceTerminal({ machine, cwd, connection }: { machin
     finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!id) return;
-    setConfirmStop(false);
+    if (!confirmStop || !stopTarget || busy) return;
+    const target = stopTarget;
+    setStopTarget(null);
     setBusy(true); setError('');
-    try { await write('terminals/kill', { machine, session_id: id }); await query.refetch(); }
+    try { await write('terminals/kill', { machine: target.machine, session_id: target.id }); await query.refetch(); }
     catch (e) { setError(String(e)); }
     finally { setBusy(false); }
   };
@@ -135,11 +137,11 @@ export default function WorkspaceTerminal({ machine, cwd, connection }: { machin
           <div className="flex items-center gap-1">
             {confirmStop ? <>
               <button type="button" className={button + ' text-status-error'} title={localize('com_lsm_stop')} aria-label={localize('com_lsm_stop')} disabled={busy || !id} onClick={() => void remove()}><Trash2 size={16} aria-hidden /></button>
-              <button type="button" className={button} title={localize('com_ui_cancel')} aria-label={localize('com_ui_cancel')} onClick={() => setConfirmStop(false)}><X size={16} aria-hidden /></button>
+              <button type="button" className={button} title={localize('com_ui_cancel')} aria-label={localize('com_ui_cancel')} onClick={() => setStopTarget(null)}><X size={16} aria-hidden /></button>
             </> : <>
               <button type="button" className={button} title={localize('com_lsm_new_shell')} aria-label={localize('com_lsm_new_shell')} disabled={busy} onClick={() => void create()}><Plus size={16} aria-hidden /></button>
               <button type="button" className={button} title={localize('com_lsm_workspace_reconnect')} aria-label={localize('com_lsm_workspace_reconnect')} disabled={!id} onClick={() => setGeneration(n => n + 1)}><RefreshCw size={16} aria-hidden /></button>
-              <button type="button" className={button} title={localize('com_lsm_stop')} aria-label={localize('com_lsm_stop')} disabled={busy || !id} onClick={() => setConfirmStop(true)}><Trash2 size={16} aria-hidden /></button>
+              <button type="button" className={button} title={localize('com_lsm_stop')} aria-label={localize('com_lsm_stop')} disabled={busy || !id} onClick={() => id && setStopTarget({ machine, id })}><Trash2 size={16} aria-hidden /></button>
             </>}
           </div>
         </div>
