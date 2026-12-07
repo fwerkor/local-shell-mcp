@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, RefreshCw, Square, Trash2, Plus, Search } from 'lucide-react';
 import { asText, type RecordValue } from './api';
 import { useControllerServices } from './hooks';
+import { sessionActionConfirm, sessionLifecycleActions } from './sessionActions';
 
 type View = 'sessions' | 'remotes' | 'audit';
 type Invite = { name?: string; code: string; command: string; persistent_command?: string; powershell_command: string; powershell_persistent_command?: string; expires_at?: number };
@@ -134,8 +135,8 @@ export default function Operations({ section }: { section: View }) {
         {!!selected && section === 'sessions' && <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h3 className="mr-auto text-sm font-semibold">{localize('com_lsm_session_detail')}</h3>
-            {['finish', 'cancel'].map(action => <button key={action} className={btn} disabled={busy}
-              onClick={() => { if (window.confirm(action + ' ' + localize('com_lsm_session'))) void act('logical-sessions/' + action, { session_id: selected }); }}>
+            {sessionLifecycleActions(detail).map(action => <button key={action} className={btn} disabled={busy}
+              onClick={() => { if (window.confirm(sessionActionConfirm(action, localize('com_lsm_finish'), localize('com_lsm_cancel'), localize('com_lsm_session')))) void act('logical-sessions/' + action, { session_id: selected }); }}>
               {action === 'finish' ? <CheckCircle2 size={15} className="mr-1 inline" /> : <Square size={15} className="mr-1 inline" />}{localize(action === 'finish' ? 'com_lsm_finish' : 'com_lsm_cancel')}
             </button>)}
           </div>
