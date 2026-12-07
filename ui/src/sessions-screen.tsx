@@ -21,6 +21,10 @@ type SessionDialog =
   | { type: "cancel"; session: LogicalSession }
   | { type: "delete"; session: LogicalSession }
 
+export function sessionListStatus(status: string): string {
+  return status.slice(0, 9).padEnd(9)
+}
+
 function short(value: string | null | undefined, length: number): string {
   const normalized = String(value || "").replace(/\s+/g, " ").trim()
   return normalized.length > length ? `${normalized.slice(0, Math.max(1, length - 1))}…` : normalized
@@ -319,7 +323,7 @@ export function SessionsScreen({
                     onMouseDown={() => setSelected(index)}
                     style={{ height: 2, flexDirection: "row", alignItems: "center", paddingLeft: 1, paddingRight: 1, backgroundColor: active ? colors.selected : index % 2 ? theme.panelAlt : undefined }}
                   >
-                    <text fg={statusColor(session.status)} attributes={1} content={`${session.status === "active" ? "●" : session.status === "completed" ? "✓" : session.status === "stale" ? "·" : "×"} ${session.status.slice(0, 7).padEnd(8)} `} />
+                    <text fg={statusColor(session.status)} attributes={1} content={`${session.status === "active" ? "●" : session.status === "completed" ? "✓" : session.status === "stale" ? "·" : "×"} ${sessionListStatus(session.status)} `} />
                     <text fg={active ? theme.text : theme.muted} attributes={active ? 1 : 0} content={short(sessionTitle(session), compact ? Math.max(18, width - 22) : 34).padEnd(compact ? 1 : 36)} />
                     {!compact && <text fg={session.plan ? colors.accent : theme.faint} content={short(goalSummary(session), 16)} />}
                   </box>
