@@ -84,7 +84,7 @@ def list_installed_skills(settings: Settings | None = None) -> dict[str, Any]:
 
     for source in skill_sources(active_settings):
         if remaining_skills == 0:
-            warnings.append(f"Skill list truncated at {active_settings.max_skills} directories")
+            warnings.append(f"Skill list truncated at {active_settings.max_skills} skills")
             break
         if remaining_scan_entries == 0:
             warnings.append(

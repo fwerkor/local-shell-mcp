@@ -378,7 +378,7 @@ def test_skill_registry_count_is_bounded(tmp_path, monkeypatch):
     listed = list_installed_skills()
 
     assert len(listed["skills"]) == 1
-    assert any("truncated at 1 directories" in warning for warning in listed["warnings"])
+    assert any("truncated at 1 skills" in warning for warning in listed["warnings"])
 
 
 def test_loading_small_skill_ignores_oversized_unrelated_skill(tmp_path, monkeypatch):
