@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { request } from 'librechat-data-provider';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import ModelProviders from './ModelProviders';
+import SettingsDialog from './Dialog';
 
 let mockLocale: string = 'en';
 
@@ -20,6 +21,7 @@ jest.mock('~/hooks/useLocalize', () => ({
 
 jest.mock('librechat-data-provider', () => ({
   apiBaseUrl: () => '',
+  SettingsTabValues: { GENERAL: 'general' },
   QueryKeys: { models: 'models', endpoints: 'endpoints', tokenConfig: 'tokenConfig' },
   request: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() },
 }));
@@ -28,6 +30,28 @@ jest.mock('~/components/Endpoints/SamplingFields', () => ({
   default: () => null,
   samplingDraft: () => ({}),
   parseSampling: () => ({}),
+}));
+
+// Keep the actual settings dialog, sidebar and channel editor mounted together
+// while isolating unrelated settings sections and application providers.
+jest.mock('~/hooks', () => ({
+  useLocalize: () => jest.requireMock('~/hooks/useLocalize').default(),
+}));
+jest.mock('@librechat/client', () => ({
+  Button: ({ variant, size, ...props }: React.ComponentProps<'button'> & { variant?: string; size?: string }) => <button {...props} />,
+  useMediaQuery: () => false,
+}));
+jest.mock('~/utils', () => ({ cn: (...classes: string[]) => classes.filter(Boolean).join(' ') }));
+jest.mock('./context', () => ({ useSettingsContext: () => ({}) }));
+jest.mock('./types', () => ({
+  TABS: [{ id: 'models', labelKey: 'com_lsm_channel_provider', sections: [] }],
+}));
+jest.mock('./Content', () => ({
+  __esModule: true,
+  default: ({ query }: { query: string }) => {
+    const Cmp = jest.requireActual('./ModelProviders').default;
+    return query.trim() ? <div>Filtered settings</div> : <Cmp />;
+  },
 }));
 
 const get = jest.mocked(request.get);
@@ -207,7 +231,10 @@ it('installs a provider plugin and uses the unified OAuth code flow', async () =
   fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Start authorization' }));
   expect(await within(dialog).findByText('Enter the fixture code')).toBeInTheDocument();
-  fireEvent.change(within(dialog).getByLabelText('Authorization code'), { target: { value: 'fixture-code' } });
+  const code = within(dialog).getByLabelText('Authorization code');
+  expect(code).toHaveAttribute('type', 'text');
+  expect(code).toHaveAttribute('autocomplete', 'off');
+  fireEvent.change(code, { target: { value: 'fixture-code' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Complete authorization' }));
   await waitFor(() => expect(post).toHaveBeenCalledWith(path + '/plugins', {
     action: 'code', flow: 'fixture-flow', code: 'fixture-code',
@@ -374,4 +401,49 @@ it('retries a failed registry load and shows server errors without dismissing th
   fireEvent.click(within(spare).getByRole('button', { name: 'Connect channel' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Plugin operation rejected');
   expect(screen.getByRole('dialog', { name: 'Manage plugins' })).toBeInTheDocument();
+});
+
+it('keeps an in-progress plugin authorization mounted when the browser fills settings search', async () => {
+  get.mockImplementation(async (target) => target.endsWith('/plugins') ?
+    { plugins: ['fixture'], installed: { fixture: 'fixture-plugin' } } : { providers: [] });
+  post.mockImplementation(async (_target, body) => {
+    const params = body as Record<string, unknown>;
+    if (params.action === 'inspect') return { providers: [{ id: 'fixture', name: 'Fixture', methods: [{ index: 0, type: 'oauth', label: 'Browser' }] }] };
+    if (params.action === 'prompt') return { complete: true };
+    if (params.action === 'authorize') return { flow: 'fixture-flow', url: 'https://login.example.invalid/authorize', instructions: 'Paste callback URL', method: 'code' };
+    if (params.action === 'status') return { state: 'pending' };
+    return { ok: true };
+  });
+  render(<QueryClientProvider client={new QueryClient()}>
+    <SettingsDialog open initialTab="models" onOpenChange={jest.fn()} />
+  </QueryClientProvider>);
+  await screen.findByText(/No channels added yet/);
+  const search = screen.getByRole('searchbox');
+  expect(search).toHaveAttribute('autocomplete', 'off');
+  // An unfocused password-manager input must not trigger a settings search.
+  fireEvent.change(search, { target: { value: 'saved-user' } });
+  expect(search).toHaveValue('');
+  expect(screen.queryByText('Filtered settings')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Add channel' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Plugin integration' }));
+  await waitFor(() => expect(search).toBeDisabled());
+  const dialog = await screen.findByRole('dialog', { name: 'Manage plugins' });
+  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Connect channel' })).toBeEnabled());
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Connect channel' }));
+  await within(dialog).findByRole('option', { name: 'Browser' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Start authorization' }));
+  await within(dialog).findByText('Paste callback URL');
+  fireEvent.change(search, { target: { value: 'saved-user' } });
+  expect(search).toHaveValue('');
+  expect(dialog).toBeInTheDocument();
+  expect(screen.queryByText('Filtered settings')).not.toBeInTheDocument();
+  expect(post).not.toHaveBeenCalledWith(path + '/plugins', { action: 'cancel', flow: 'fixture-flow' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(search).toBeEnabled());
+  expect(post).toHaveBeenCalledWith(path + '/plugins', { action: 'cancel', flow: 'fixture-flow' });
+  act(() => search.focus());
+  fireEvent.change(search, { target: { value: 'models' } });
+  expect(search).toHaveValue('models');
+  expect(screen.getByText('Filtered settings')).toBeInTheDocument();
 });

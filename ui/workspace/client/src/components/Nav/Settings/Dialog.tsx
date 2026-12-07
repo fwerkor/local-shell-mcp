@@ -7,6 +7,7 @@ import { Dialog, DialogPanel, DialogTitle, Transition, TransitionChild } from '@
 import type { TDialogProps } from '~/common';
 import type { SettingsTab } from './types';
 import { useSettingsContext } from './context';
+import { ChannelEditorActivityContext } from './channelEditorState';
 import { useLocalize } from '~/hooks';
 import Sidebar from './Sidebar';
 import Content from './Content';
@@ -23,6 +24,7 @@ export default function SettingsDialog({
   const isSmallScreen = useMediaQuery('(max-width: 767px)');
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [query, setQuery] = useState('');
+  const [channelEditorActive, setChannelEditorActive] = useState(false);
   const [mobileDetail, setMobileDetail] = useState(initialTab !== SettingsTabValues.GENERAL);
 
   const searching = query.trim().length > 0;
@@ -105,38 +107,41 @@ export default function SettingsDialog({
                   <X className="h-5 w-5" aria-hidden="true" />
                 </Button>
               </DialogTitle>
-              <Tabs.Root
-                value={effectiveTab}
-                onValueChange={(v) => setActiveTab(v as SettingsTab)}
-                orientation="vertical"
-                className="flex flex-1 flex-col gap-4 overflow-hidden p-5 md:flex-row md:gap-6"
-              >
-                {showSidebar && (
-                  <Sidebar
-                    ctx={ctx}
-                    query={query}
-                    onQueryChange={setQuery}
-                    onSelectTab={selectTab}
-                    showChevron={isSmallScreen}
-                    hideTabs={hideTabs}
-                  />
-                )}
-                {showContent && (
-                  <div className="min-w-0 flex-1 overflow-y-auto md:pr-1">
-                    {searching ? (
-                      <Content activeTab={effectiveTab} query={query} ctx={ctx} />
-                    ) : (
-                      <Tabs.Content
-                        value={effectiveTab}
-                        tabIndex={-1}
-                        className="focus:outline-none"
-                      >
+              <ChannelEditorActivityContext.Provider value={setChannelEditorActive}>
+                <Tabs.Root
+                  value={effectiveTab}
+                  onValueChange={(v) => setActiveTab(v as SettingsTab)}
+                  orientation="vertical"
+                  className="flex flex-1 flex-col gap-4 overflow-hidden p-5 md:flex-row md:gap-6"
+                >
+                  {showSidebar && (
+                    <Sidebar
+                      ctx={ctx}
+                      query={query}
+                      onQueryChange={(value) => { if (!channelEditorActive) setQuery(value); }}
+                      searchDisabled={channelEditorActive}
+                      onSelectTab={selectTab}
+                      showChevron={isSmallScreen}
+                      hideTabs={hideTabs}
+                    />
+                  )}
+                  {showContent && (
+                    <div className="min-w-0 flex-1 overflow-y-auto md:pr-1">
+                      {searching ? (
                         <Content activeTab={effectiveTab} query={query} ctx={ctx} />
-                      </Tabs.Content>
-                    )}
-                  </div>
-                )}
-              </Tabs.Root>
+                      ) : (
+                        <Tabs.Content
+                          value={effectiveTab}
+                          tabIndex={-1}
+                          className="focus:outline-none"
+                        >
+                          <Content activeTab={effectiveTab} query={query} ctx={ctx} />
+                        </Tabs.Content>
+                      )}
+                    </div>
+                  )}
+                </Tabs.Root>
+              </ChannelEditorActivityContext.Provider>
             </DialogPanel>
           </div>
         </TransitionChild>

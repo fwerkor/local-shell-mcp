@@ -6,6 +6,7 @@ import type { TranslationKeys } from '~/hooks/useLocalize';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiBaseUrl, request, QueryKeys } from 'librechat-data-provider';
 import ProviderPluginDialog from './ProviderPluginDialog';
+import { useChannelEditorActivity } from './channelEditorState';
 import SamplingFields, { samplingDraft, parseSampling } from '~/components/Endpoints/SamplingFields';
 import type { Sampling, SamplingDraft } from '~/components/Endpoints/SamplingFields';
 
@@ -84,6 +85,7 @@ export default function ModelProviders() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [addMenu, setAddMenu] = useState(false);
   const [pluginDialog, setPluginDialog] = useState<{ name?: string; plugin?: string } | null>(null);
+  useChannelEditorActivity(editor !== null || pluginDialog !== null);
   const addMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (addMenu) {
