@@ -113,7 +113,7 @@ export function SessionsScreen({
         return byId >= 0 ? byId : clampIndex(value, next.sessions.length)
       })
       setLoaded(true)
-      setStatus(`${next.counts.active || 0} active logic session(s) · ${next.counts.total || next.sessions.length} total`)
+      setStatus(`${next.counts.active || 0} active logical session(s) · ${next.counts.total || next.sessions.length} total`)
     } catch (error) {
       if (!controller.signal.aborted && requestId === refreshRequest.current) {
         setStatus(`Sessions: ${formatError(error)}`)
@@ -291,7 +291,7 @@ export function SessionsScreen({
       </box>
       <box style={{ flexGrow: 1, minHeight: 0, flexDirection: compact ? "column" : "row", gap: 1 }}>
         <Panel
-          title="Logic sessions"
+          title="Logical sessions"
           active={activePane === "list"}
           accent={colors.accent}
           activeBackground={colors.panel}
@@ -299,9 +299,9 @@ export function SessionsScreen({
           style={{ width: compact ? "100%" : "52%", height: compact ? "44%" : "100%", minHeight: 0, paddingTop: 1, overflow: "hidden" }}
         >
           {!loaded ? (
-            loading ? <Loading label="Loading logic sessions" /> : <EmptyState title="Sessions unavailable" detail="Press r to try again" />
+            loading ? <Loading label="Loading logical sessions" /> : <EmptyState title="Sessions unavailable" detail="Press r to try again" />
           ) : sessions.length === 0 ? (
-            <EmptyState title="No logic sessions" detail="Press n to create one, or let an agent start one" />
+            <EmptyState title="No logical sessions" detail="Press n to create one, or let an agent start one" />
           ) : (
             <box
               onMouseScroll={(event) => handleSelectionScroll(event, (delta) => setSelected((value) => clampIndex(value + delta, sessions.length)))}
@@ -353,7 +353,7 @@ export function SessionsScreen({
         ]}
       />
       {dialog.type === "new" && (
-        <Modal title="New logic session" width={Math.max(42, Math.min(100, width - 6))} height={Math.max(14, Math.min(24, height - 6))}>
+        <Modal title="New logical session" width={Math.max(42, Math.min(100, width - 6))} height={Math.max(14, Math.min(24, height - 6))}>
           <text style={{ height: 1, flexShrink: 0 }} fg={theme.muted} content="Prompt (optional) · saved as the session objective" />
           <textarea
             ref={promptRef}
