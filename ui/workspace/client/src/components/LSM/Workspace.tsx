@@ -1,9 +1,9 @@
-import { useContext, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useContext, useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ThemeContext } from '@librechat/client';
 import { QueryKeys } from 'librechat-data-provider';
 import Editor, { loader } from '@monaco-editor/react';
-import { ArrowUp, ChevronDown, ChevronRight, Download, File, FilePlus2, Folder, FolderPlus, Monitor, PanelBottom, PanelLeft, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, ChevronRight, Download, File, FilePlus2, Folder, FolderPlus, Monitor, PanelBottom, PanelLeft, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react';
 import useLocalize from '~/hooks/useLocalize';
 import { useAuthContext } from '~/hooks';
 import { asText, binaryRequest, qs, read, write, type Entry, type MachineRow, type RecordValue } from './api';
@@ -14,6 +14,7 @@ import WorkspaceJobs from './WorkspaceJobs';
 import Operations from './Operations';
 import type { WorkspaceConnection } from './workspaceTransport';
 import { resolveWorkspaceMachine, workspaceMachineNames } from './workspaceMachines';
+import { workspaceEntryName } from './workspaceEntryName';
 
 loader.config({ paths: { vs: '/monaco/vs' } });
 const tool = 'rounded p-1.5 hover:bg-surface-hover disabled:opacity-40';
@@ -125,6 +126,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   const [desktopPicker, setDesktopPicker] = useState(initialSection === 'desktop');
   const [error, setError] = useState('');
   const [menu, setMenu] = useState<{ path: string; directory: boolean; x: number; y: number } | null>(null);
+  const [composer, setComposer] = useState<{ dir: string; folder: boolean; name: string } | null>(null);
   const sequence = useRef(0);
   const upload = useRef<HTMLInputElement>(null);
   const uploadDir = useRef('.');
@@ -132,7 +134,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   const tab = tabs.find(t => t.id === active);
   const windows = useControllerQuery<{ windows?: RecordValue[]; available?: boolean; reason?: string }>('gui/windows', { machine }, { enabled: desktopPicker && !!machine });
   const listing = useControllerQuery<Listing>('files', { machine, path: root, include_parent: 'false' }, { enabled: treeOpen && !!machine });
-  useEffect(() => { setRootInput(root); setSelectedPath(''); setMenu(null); }, [machine, root]);
+  useEffect(() => { setRootInput(root); setSelectedPath(''); setMenu(null); setComposer(null); }, [machine, root]);
   useEffect(() => { setPanel(panelFor(initialSection)); if (initialSection === 'desktop') setDesktopPicker(true); }, [initialSection]);
   useEffect(() => {
     if (bootstrap.data && selectedMachine !== machine) setMachine(machine);
@@ -210,9 +212,13 @@ export default function Workspace({ initialSection }: { initialSection?: string 
     try { await write('files/' + action, { machine, ...args }); await refreshTree(); }
     catch (e) { setError(String(e)); }
   };
-  const create = (dir: string, folder: boolean) => {
-    const name = window.prompt(localize(folder ? 'com_lsm_folder_name' : 'com_lsm_file_name'));
-    if (machine && name && name !== '.' && name !== '..' && !/[\\/]/.test(name)) void mutate(folder ? 'mkdir' : 'touch', { path: join(dir, name) });
+  const create = (dir: string, folder: boolean) => setComposer({ dir, folder, name: '' });
+  const submitComposer = (event: FormEvent) => {
+    event.preventDefault();
+    const name = composer ? workspaceEntryName(composer.name) : null;
+    if (!machine || !composer || !name) return;
+    void mutate(composer.folder ? 'mkdir' : 'touch', { path: join(composer.dir, name) });
+    setComposer(null);
   };
   const uploadFiles = async (files: FileList | null) => {
     if (!files || !machine) return;
@@ -267,6 +273,16 @@ export default function Workspace({ initialSection }: { initialSection?: string 
             <button className={tool} title={localize('com_lsm_refresh')} aria-label={localize('com_lsm_refresh')} disabled={!machine} onClick={() => void refreshTree()}><RefreshCw size={15}/></button>
             <input type="file" multiple hidden ref={upload} onChange={e => { void uploadFiles(e.target.files); e.target.value = ''; }}/>
           </div>
+          {composer && <form className="flex shrink-0 items-center gap-1 px-2 pb-1" onSubmit={submitComposer}>
+            <span className="max-w-16 shrink-0 truncate font-mono text-[11px] text-text-secondary" title={composer.dir}>{composer.dir}</span>
+            <input autoFocus value={composer.name} onChange={e => setComposer({ ...composer, name: e.target.value })}
+              onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setComposer(null); } }}
+              aria-label={localize(composer.folder ? 'com_lsm_folder_name' : 'com_lsm_file_name')}
+              placeholder={localize(composer.folder ? 'com_lsm_folder_name' : 'com_lsm_file_name')}
+              className={input + ' w-full font-mono'} />
+            <button type="submit" className={tool} disabled={!workspaceEntryName(composer.name)} title={localize(composer.folder ? 'com_lsm_new_folder' : 'com_lsm_new_file')} aria-label={localize(composer.folder ? 'com_lsm_new_folder' : 'com_lsm_new_file')}><Check size={15} aria-hidden /></button>
+            <button type="button" className={tool} title={localize('com_ui_cancel')} aria-label={localize('com_ui_cancel')} onClick={() => setComposer(null)}><X size={15} aria-hidden /></button>
+          </form>}
           <form className="flex shrink-0 items-center gap-1 px-2 pb-2" onSubmit={e => { e.preventDefault(); setRoot(rootInput); }}>
             <button type="button" className={tool} disabled={!listing.data || listing.data.parent === root} title={localize('com_lsm_parent_directory')} onClick={() => setRoot(listing.data?.parent || '.')}><ArrowUp size={15}/></button>
             <input aria-label={localize('com_lsm_directory_path')} className={input + ' w-full font-mono'} disabled={!machine} value={rootInput} onChange={e => setRootInput(e.target.value)}/>
