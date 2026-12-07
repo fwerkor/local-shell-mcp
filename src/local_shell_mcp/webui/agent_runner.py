@@ -1164,18 +1164,16 @@ class AgentRunner:
 
         estimated = sum(map(message_token_count, summary_messages))
         limits = SummaryRequestLimits(context_limit, calibration_ratio, profile.max_output_tokens)
-        can_fragment = all(message.get('content') is None or isinstance(message.get('content'), str)
-                           for message in summary_messages[:-1])
         large = context_limit is not None and estimated >= context_limit / 2
         try:
-            summary = await self._request_summary(profile, summary_messages, limits, retry=not (can_fragment and large))
+            summary = await self._request_summary(profile, summary_messages, limits, retry=not large)
         except RuntimeSafetyError:
             raise
         except Exception as error:
             # Explicit upstream capacity failures are recoverable even when
             # the catalog overstates the window or has no window metadata.
             capacity_error = summary_capacity_error(error)
-            if not can_fragment or not (capacity_error or (large and agent_runtime._retryable_model_error(error))):
+            if not (capacity_error or (large and agent_runtime._retryable_model_error(error))):
                 raise
             if limits.context_limit is None:
                 if not summary_context_rejected(error):
@@ -1403,7 +1401,11 @@ class AgentRunner:
             summary_context_rejected,
         )
         from .content_filters import inspect_content, model_message_fragments
-        from .context_budget import message_token_count, summary_generation_budget
+        from .context_budget import (
+            content_block_token_count,
+            message_token_count,
+            summary_generation_budget,
+        )
         from .context_calibration import clamp_calibration_ratio
 
         # Preserve the original records in order, including the semantic index.
@@ -1413,12 +1415,18 @@ class AgentRunner:
         from .tokenizer import count_tokens
 
         records = []
+        media = []
+        source_length = 0
+
+        def append_record(record):
+            nonlocal source_length
+            source_length += bool(records) + len(record)
+            records.append(record)
+
         for message in project_artifact_messages(messages, profile.provider):
             content = message.get('content')
             if isinstance(content, str) and content.startswith('<summary>\n') and message.get('role') == 'system':
                 continue
-            if content is not None and not isinstance(content, str):
-                raise _SummaryResponseError('Fragmented compaction requires text-only history')
             # ToolMessage.raw_result, artifact payloads and checkpoint metadata
             # are host-only; content already contains the model-visible result.
             # Serializing them here duplicated large tool results and could
@@ -1427,14 +1435,38 @@ class AgentRunner:
                 'role', 'content', 'name', 'tool_call_id', 'tool_calls',
                 'function_call', 'reasoning_content', 'thinking', 'reasoning',
             ) if key in message}
-            records.append(json.dumps(record, ensure_ascii=False, separators=(',', ':'), default=str))
+            if isinstance(content, list):
+                # Keep model-visible blocks in order. Native media is attached
+                # to the fragment containing its numbered transcript marker,
+                # never serialized into the transcript as base64 text.
+                record['content'] = []
+                owned = set(message.get('attachmentImageIndices') or [])
+                for index, block in enumerate(content):
+                    if isinstance(block, dict) and block.get('type') in {'image_url', 'image', 'file'}:
+                        number = len(media) + 1
+                        marker = f'[Native media {number}; if unavailable, preserve that limitation.]'
+                        if record['content'] or len(record) > 2:
+                            append_record(json.dumps(record, ensure_ascii=False, separators=(',', ':'), default=str))
+                        start = source_length + bool(records)
+                        append_record(json.dumps({'role': message.get('role'), 'content': marker},
+                                                 ensure_ascii=False, separators=(',', ':')))
+                        media.append((start, source_length, block, index in owned and
+                                      message.get('source') in {'attachment', 'steer'},
+                                      content_block_token_count(block)))
+                        record = {'role': message.get('role'), 'content': []}
+                    else:
+                        record['content'].append(block)
+                if not record['content'] and len(record) == 2:
+                    continue
+            append_record(json.dumps(record, ensure_ascii=False, separators=(',', ':'), default=str))
         if semantic_appendix:
-            records.append(semantic_appendix.encode('utf-8', 'backslashreplace').decode('utf-8'))
+            append_record(semantic_appendix.encode('utf-8', 'backslashreplace').decode('utf-8'))
         source = '\n'.join(records)
-        source_budget = max(128, count_tokens(source, exact=False) // 2)
+        source_budget = max(128, (count_tokens(source, exact=False) + sum(item[4] for item in media)) // 2)
         prefix = ('The following is a consecutive fragment of the conversation transcript, '
                   'including tool calls and results as data. Preserve task state and relevant '
-                  'facts, including unfinished records across fragment boundaries.\n')
+                  'facts, including unfinished records across fragment boundaries. '
+                  'Native media blocks, when present, follow the order of their numbered transcript markers.\n')
         policy = configured_filters(WorkspaceRepository(self.database), self.owner)
         offset = 0
         rounds = 0
@@ -1452,16 +1484,38 @@ class AgentRunner:
             room = min(source_budget, int((remaining or 0) / (2 * ratio)))
             if room < 128 or rounds >= 64:
                 raise _SummaryResponseError('Insufficient bounded summary capacity')
+            pending_media = [item for item in media if item[1] > offset]
+            # Only enlarge the target when the next record is an indivisible
+            # native block. Otherwise consume text before it in a normal round.
+            if pending_media and not source[offset:pending_media[0][0]].strip():
+                room = max(room, min(pending_media[0][4] + 128,
+                                     int((remaining or 0) / ratio) - 128))
+
             lo, hi = offset, min(len(source), offset + room * 8)
             while lo < hi:
                 mid = (lo + hi + 1) // 2
-                if count_tokens(source[offset:mid], exact=False) <= room:
+                cost = count_tokens(source[offset:mid], exact=False) + sum(
+                    item[4] for item in pending_media if item[1] <= mid)
+                if cost <= room:
                     lo = mid
                 else:
                     hi = mid - 1
-            if lo == offset:
-                raise _SummaryResponseError('Unable to fit a summary fragment')
-            request = [{'role': 'user', 'content': prefix + source[offset:lo]}, fixed[1]]
+            # Do not separate a media marker from its actual native block.
+            for start, end, *_ in pending_media:
+                if start <= lo < end:
+                    lo = start
+                    break
+            if lo == offset or not source[offset:lo].strip():
+                raise _SummaryResponseError('Unable to fit a summary fragment or native media block')
+            selected = [item for item in pending_media if item[1] <= lo]
+            fragment = {'role': 'user', 'content': prefix + source[offset:lo]}
+            if selected:
+                fragment['content'] = [{'type': 'text', 'text': fragment['content']},
+                                       *(item[2] for item in selected)]
+                owned_indices = [i + 1 for i, item in enumerate(selected) if item[3]]
+                if owned_indices:
+                    fragment.update(source='attachment', attachmentImageIndices=owned_indices)
+            request = [fragment, fixed[1]]
             if inspect_content(model_message_fragments(request), policy) is not None:
                 raise RuntimeSafetyError('Summary context was blocked by content protection')
             try:
@@ -1470,6 +1524,8 @@ class AgentRunner:
                 raise
             except Exception as error:
                 if not summary_capacity_error(error) or room <= 256:
+                    raise
+                if selected and source_budget <= max(item[4] for item in selected):
                     raise
                 if summary_context_rejected(error) and not getattr(error, 'summary_context_measured', False):
                     limits.reduce_context(sum(map(message_token_count, request)))
