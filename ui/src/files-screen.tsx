@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { api, formatError } from "./api"
 import { EmptyState, KeyHint, Loading, MachineSidebar, Modal, Panel, formatBytes, useVisibleRows } from "./components"
 import {
+  highlightedRowIndex,
   isDoubleClick,
   pathBreadcrumbs,
   selectionIndexForPath,
@@ -694,7 +695,7 @@ export function FilesScreen({
                 ) : (
                   <FileRows
                     entries={parentEntries}
-                    selected={Math.max(0, parentEntries.findIndex((entry) => entry.path === path))}
+                    selected={highlightedRowIndex(parentEntries, path)}
                     height={listHeight}
                     onSelect={(entry) => {
                       if (entry.type === "dir") navigateTo(entry.path)

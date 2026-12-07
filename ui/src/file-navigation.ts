@@ -32,6 +32,14 @@ export function selectionIndexForPath(
   return index >= 0 ? index : null
 }
 
+/** Row to highlight in the parent listing. -1 leaves every row unselected. */
+export function highlightedRowIndex(
+  entries: readonly { path: string }[],
+  targetPath: string,
+): number {
+  return selectionIndexForPath(entries, targetPath) ?? -1
+}
+
 export function pathBreadcrumbs(path: string): PathBreadcrumb[] {
   if (!path || path === ".") return [{ label: ".", path: "." }]
 
