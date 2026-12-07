@@ -3134,6 +3134,7 @@
   "com_lsm_workspace_no_file": "Open a file from the explorer.",
   "com_lsm_workspace_select_window": "Sélectionnez une fenêtre",
   "com_lsm_workspace_reconnect": "Reconnecter",
+  "com_lsm_workspace_fullscreen": "Plein écran",
   "com_lsm_workspace_toggle_explorer": "Basculer les fichiers",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",

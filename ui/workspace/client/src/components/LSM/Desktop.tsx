@@ -157,7 +157,7 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
       <span className="truncate">{machine} · {localize(status === 'connected' ? 'com_lsm_workspace_connected' : status === 'connecting' ? 'com_lsm_workspace_connecting' : 'com_lsm_workspace_disconnected')}</span>
       <span className="flex-1" />
       <button className={toolButton} aria-label={localize('com_lsm_workspace_reconnect')} title={localize('com_lsm_workspace_reconnect')} onClick={() => { if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify({ type: 'refresh' })); else setGeneration(n => n + 1); }}><RefreshCw size={15}/></button>
-      <button className={toolButton} title="Fullscreen" aria-label="Fullscreen" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void container.current?.requestFullscreen(); }}><Maximize size={15}/></button>
+      <button className={toolButton} title={localize('com_lsm_workspace_fullscreen')} aria-label={localize('com_lsm_workspace_fullscreen')} onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void container.current?.requestFullscreen(); }}><Maximize size={15} aria-hidden="true"/></button>
     </div>
     {error && <div role="alert" className="shrink-0 px-2 py-1 text-xs text-status-error">{error}</div>}
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black/90 p-1">
