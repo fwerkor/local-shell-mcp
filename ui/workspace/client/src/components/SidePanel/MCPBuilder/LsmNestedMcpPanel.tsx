@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { externalMcpServersQueryKey } from '~/hooks/Plugins/useLsmExternalMcpServers';
 import type { FormEvent } from 'react';
-import { ChevronDown, CirclePlus, Plug, RefreshCw, Trash2 } from 'lucide-react';
+import { ChevronDown, CirclePlus, Pencil, Plug, Power, RefreshCw, Trash2 } from 'lucide-react';
 import { useControllerQuery, useControllerServices } from '~/components/LSM/hooks';
 
 type Server = {
@@ -58,7 +58,7 @@ export default function LsmNestedMcpPanel() {
 
   const manage = async (action: Action, server: Server, key?: string, value?: string) => {
     if (pending) return;
-    if (action === 'remove' && !window.confirm('Remove nested MCP server ' + server.name + '?')) return;
+    if (action === 'remove' && !window.confirm(localize('com_lsm_mcp_remove') + ' ' + server.name + '?')) return;
     setPending(true); setError(''); setNotice('');
     try {
       const result = await write<{ refresh_error?: string }>('nested-mcp', {
@@ -66,7 +66,12 @@ export default function LsmNestedMcpPanel() {
         ...(key ? { key } : {}),
         ...(value !== undefined ? { value } : {}),
       });
-      setNotice(result.refresh_error || (server.name + ' · ' + action + ' complete'));
+      const actionLabel = action === 'enable' ? localize('com_lsm_mcp_enable')
+        : action === 'disable' ? localize('com_lsm_mcp_disable')
+        : action === 'refresh' ? localize('com_lsm_mcp_refresh_tools')
+        : action.endsWith('_set') ? localize('com_lsm_mcp_save_credential')
+        : localize('com_lsm_mcp_remove');
+      setNotice(result.refresh_error || (server.name + ' · ' + actionLabel));
       if (action.endsWith('_set') || action.endsWith('_unset')) {
         setCredentialKey(''); setCredentialValue('');
       }
@@ -170,11 +175,11 @@ export default function LsmNestedMcpPanel() {
             </button>
             {expanded === server.name && (
               <div className="space-y-3 border-t border-border-light p-3">
-                <div className="flex flex-wrap gap-2">
-                  <button className={buttonStyle} disabled={pending} onClick={() => beginEdit(server)}>{localize('com_lsm_mcp_edit')}</button>
-                  <button className={buttonStyle} disabled={pending} onClick={() => void manage(server.enabled ? 'disable' : 'enable', server)}>{server.enabled ? localize('com_lsm_mcp_disable') : localize('com_lsm_mcp_enable')}</button>
-                  <button className={buttonStyle} disabled={pending} onClick={() => void manage('refresh', server)}>{localize('com_lsm_mcp_refresh_tools')}</button>
-                  <button className={buttonStyle + ' inline-flex items-center gap-1 text-status-error'} disabled={pending} onClick={() => void manage('remove', server)}><Trash2 size={13} /> {localize('com_lsm_mcp_remove')}</button>
+                <div className="flex flex-wrap gap-1">
+                  <button type="button" className={iconStyle} disabled={pending} title={localize('com_lsm_mcp_edit')} aria-label={localize('com_lsm_mcp_edit')} aria-pressed={editing === server.name} onClick={() => beginEdit(server)}><Pencil size={16} aria-hidden /></button>
+                  <button type="button" className={iconStyle} disabled={pending} title={server.enabled ? localize('com_lsm_mcp_disable') : localize('com_lsm_mcp_enable')} aria-label={server.enabled ? localize('com_lsm_mcp_disable') : localize('com_lsm_mcp_enable')} onClick={() => void manage(server.enabled ? 'disable' : 'enable', server)}><Power size={16} className={server.enabled ? 'text-status-success' : ''} aria-hidden /></button>
+                  <button type="button" className={iconStyle} disabled={pending} title={localize('com_lsm_mcp_refresh_tools')} aria-label={localize('com_lsm_mcp_refresh_tools')} onClick={() => void manage('refresh', server)}><RefreshCw size={16} aria-hidden /></button>
+                  <button type="button" className={iconStyle + ' hover:text-status-error'} disabled={pending} title={localize('com_lsm_mcp_remove')} aria-label={localize('com_lsm_mcp_remove')} onClick={() => void manage('remove', server)}><Trash2 size={16} aria-hidden /></button>
                 </div>
                 {editing === server.name && (
                   <form onSubmit={event => void updateServer(event, server)} className="space-y-2 rounded-lg bg-surface-secondary p-3">
@@ -207,7 +212,7 @@ export default function LsmNestedMcpPanel() {
                       {(server[property as 'env_keys' | 'header_keys'] || []).map(key => (
                         <div key={key} className="flex items-center justify-between gap-2 text-xs">
                           <span className="truncate">{key} · ••••••</span>
-                          <button className={iconStyle} title={localize('com_lsm_mcp_remove') + ' ' + key} onClick={() => void manage(action as Action, server, key)} disabled={pending}><Trash2 size={14} /></button>
+                          <button type="button" className={iconStyle} title={localize('com_lsm_mcp_remove') + ' ' + key} aria-label={localize('com_lsm_mcp_remove') + ' ' + key} onClick={() => void manage(action as Action, server, key)} disabled={pending}><Trash2 size={14} aria-hidden /></button>
                         </div>
                       ))}
                     </div>
