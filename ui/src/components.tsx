@@ -73,6 +73,7 @@ export function MachineSidebar({
   width = 23,
   accent = theme.cyan,
   selectedColor = theme.selected,
+  shortcutHint = "  [ / ] machine",
   onSelect,
 }: {
   machines: Machine[]
@@ -81,6 +82,7 @@ export function MachineSidebar({
   width?: number
   accent?: string
   selectedColor?: string
+  shortcutHint?: string
   onSelect?: (machine: string) => void
 }) {
   const selectedIndex = machines.findIndex((machine) => machine.name === selected)
@@ -130,7 +132,7 @@ export function MachineSidebar({
       })}
       {machines.length === 0 && <text fg={theme.faint} content="  No machines" />}
       <box style={{ flexGrow: 1 }} />
-      <text fg={theme.faint} content="  [ / ] machine" />
+      <text fg={theme.faint} content={shortcutHint} />
     </box>
   )
 }
