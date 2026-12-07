@@ -12,6 +12,7 @@ import Desktop from './Desktop';
 import WorkspaceTerminal from './WorkspaceTerminal';
 import WorkspaceJobs from './WorkspaceJobs';
 import Operations from './Operations';
+import { previewPixels } from './imagePreview';
 import type { WorkspaceConnection } from './workspaceTransport';
 import { resolveWorkspaceMachine, workspaceMachineNames } from './workspaceMachines';
 
@@ -70,14 +71,18 @@ function DirectoryTree({ machine, path, depth = 0, selected, onSelect, onFile, o
   </div>;
 }
 function ImagePreview({ preview }: { preview: Preview }) {
+  const localize = useLocalize();
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (!ref.current || !preview.rgba || !preview.width || !preview.height) return;
-    const raw = Uint8ClampedArray.from(atob(preview.rgba), c => c.charCodeAt(0));
-    if (raw.length !== preview.width * preview.height * 4) return;
-    ref.current.getContext('2d')?.putImageData(new ImageData(raw, preview.width, preview.height), 0, 0);
+    const canvas = ref.current;
+    if (!canvas || !preview.rgba || !preview.width || !preview.height) return;
+    const raw = previewPixels(preview.rgba, preview.width, preview.height);
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    if (!raw) { context.clearRect(0, 0, canvas.width, canvas.height); return; }
+    context.putImageData(new ImageData(raw, preview.width, preview.height), 0, 0);
   }, [preview]);
-  return <div className="flex h-full items-center justify-center overflow-auto p-4"><canvas ref={ref} width={preview.width} height={preview.height} className="max-h-full max-w-full object-contain" /></div>;
+  return <div className="flex h-full items-center justify-center overflow-auto p-4"><canvas ref={ref} role="img" aria-label={localize('com_lsm_preview')} width={preview.width} height={preview.height} className="max-h-full max-w-full object-contain" /></div>;
 }
 function FileEditor({ tab, onChange, onSave, onDownload }: { tab: FileTab; onChange: (value: string) => void; onSave: () => void; onDownload: () => void }) {
   const localize = useLocalize();
