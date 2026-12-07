@@ -42,6 +42,7 @@ from .fs_ops import (
     FileConflictError,
     delete_path,
     list_dir,
+    list_dir_page,
     perform_file_action,
     read_text,
     resolve_path,
@@ -933,16 +934,27 @@ async def api_files(request: Request) -> Response:
     include_parent = request.query_params.get("include_parent", "true") != "false"
     try:
         _require_ui_scopes(request, "shell:read", machine=machine)
+        settings = get_settings()
         limit = min(
             max(1, int(request.query_params.get("max_entries", "1000"))),
-            get_settings().max_directory_entries,
+            settings.max_directory_entries,
         )
-        entries = await _machine_dispatch(
+        # Ask a remote worker for one extra row. A local page reports the extra
+        # directly, including when the page is already at the directory cap.
+        page = await _machine_dispatch(
             machine,
-            lambda: list_dir(path, False, limit),
+            lambda: list_dir_page(path, False, limit),
             "list_files",
-            {"path": path, "recursive": False, "max_entries": limit},
+            {"path": path, "recursive": False, "max_entries": limit + 1},
         )
+        if isinstance(page, tuple):
+            listed, truncated = page
+        else:
+            listed = list(page or [])
+            at_cap = limit >= settings.max_directory_entries
+            truncated = len(listed) > limit or (at_cap and len(listed) >= limit)
+            listed = listed[:limit]
+        entries = listed
         windows_paths = _machine_uses_windows_paths(machine)
         parent = _parent_path(path, windows_paths)
         parent_entries: list[dict[str, Any]] = []
@@ -961,7 +973,7 @@ async def api_files(request: Request) -> Response:
                 "parent": parent,
                 "entries": _normalize_file_entries(list(entries or []), windows_paths),
                 "parent_entries": _normalize_file_entries(list(parent_entries or []), windows_paths),
-                "truncated": len(entries or []) >= limit,
+                "truncated": truncated,
             }
         )
     except Exception as exc:

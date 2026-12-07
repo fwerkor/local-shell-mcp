@@ -1633,6 +1633,22 @@ def test_web_file_list_marks_truncated_directories(tmp_path, monkeypatch):
     })
     assert result.status_code == 200
     assert result.json()["data"]["truncated"] is True
+    assert len(result.json()["data"]["entries"]) == 2
+
+def test_web_file_list_exact_page_is_not_truncated(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    folder = tmp_path / "page"
+    folder.mkdir()
+    for name in ("a.txt", "b.txt"):
+        (folder / name).write_text(name)
+    client = TestClient(build_http_app())
+    result = client.get("/api/ui/files", params={
+        "machine": "local", "path": "page", "include_parent": "false", "max_entries": 2,
+    })
+    assert result.status_code == 200
+    payload = result.json()["data"]
+    assert payload["truncated"] is False
+    assert len(payload["entries"]) == 2
 
 def test_native_remote_file_download_grant_and_range(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)
