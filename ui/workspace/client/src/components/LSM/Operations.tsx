@@ -148,8 +148,8 @@ export default function Operations({ section }: { section: View }) {
               <button className={btn} disabled={busy} onClick={() => {
                 const name = window.prompt(localize('com_lsm_rename_worker')); if (name) void act('remotes/rename', { machine: selected, new_name: name });
               }}>{localize('com_lsm_rename')}</button>
-              <button className={btn} disabled={busy} onClick={() => { if (window.confirm(localize('com_lsm_revoke_this_worker'))) void act('remotes/revoke', { machine: selected }, true); }}>
-                <Trash2 size={15} />
+              <button className={btn} disabled={busy} aria-label={localize('com_lsm_revoke_this_worker')} onClick={() => { if (window.confirm(localize('com_lsm_revoke_this_worker'))) void act('remotes/revoke', { machine: selected }, true); }}>
+                <Trash2 size={15} aria-hidden="true" />
               </button>
             </div>
           </div>
