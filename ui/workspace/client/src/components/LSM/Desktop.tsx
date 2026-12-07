@@ -162,7 +162,7 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
     {error && <div role="alert" className="shrink-0 px-2 py-1 text-xs text-status-error">{error}</div>}
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black/90 p-1">
       <canvas ref={canvas} role="img" aria-label={localize('com_lsm_desktop_window_frame')} className={'max-h-full max-w-full object-contain ' + (!hasFrame ? 'hidden ' : '') + (coordinateInput ? 'cursor-crosshair' : '')} onClick={click} onContextMenu={e => { e.preventDefault(); click(e); }} />
-      {!hasFrame && <span className="text-sm text-white/70">{localize('com_lsm_workspace_connecting')}</span>}
+      {!hasFrame && <span className="text-sm text-white/70">{localize(status === 'disconnected' ? 'com_lsm_workspace_disconnected' : 'com_lsm_workspace_connecting')}</span>}
     </div>
     <form className="flex shrink-0 gap-2 border-t border-border-light p-1" onSubmit={e => { e.preventDefault(); if (keys) { send({ type: 'key', keys }); setKeys(''); } }}>
       <input aria-label={localize('com_lsm_keyboard')} value={keys} onChange={e => setKeys(e.target.value)} placeholder={localize('com_lsm_e_g_ctrl_l')} className="min-w-0 flex-1 rounded border border-border-medium bg-surface-primary px-2 py-1 text-xs" />
