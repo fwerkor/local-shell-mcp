@@ -246,7 +246,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
       <div className="relative">
         <button className={tool} title={localize('com_lsm_workspace_open_desktop')} aria-label={localize('com_lsm_workspace_open_desktop')} aria-expanded={desktopPicker && !!machine} disabled={!machine} onClick={() => setDesktopPicker(v => !v)}><Monitor size={18}/></button>
         {desktopPicker && machine && <div className="absolute left-0 top-full z-30 mt-1 max-h-72 w-64 overflow-auto rounded border border-border-medium bg-surface-primary p-1 shadow-lg">
-          <div className="flex items-center justify-between px-2 py-1 text-xs font-medium"><span>{localize('com_lsm_workspace_select_window')}</span><button className={tool} onClick={() => void windows.refetch()} title={localize('com_lsm_refresh')}><RefreshCw size={14}/></button></div>
+          <div className="flex items-center justify-between px-2 py-1 text-xs font-medium"><span>{localize('com_lsm_workspace_select_window')}</span><button className={tool} onClick={() => void windows.refetch()} title={localize('com_lsm_refresh')} aria-label={localize('com_lsm_refresh')}><RefreshCw size={14} aria-hidden="true"/></button></div>
           {windows.isLoading && <p className="p-2 text-xs">{localize('com_lsm_loading')}</p>}
           {!!windows.error && <p role="alert" className="p-2 text-xs text-status-error">{String(windows.error)}</p>}
           {windows.data?.available === false && <p className="p-2 text-xs text-text-secondary">{windows.data.reason || localize('com_lsm_desktop_unavailable')}</p>}
@@ -256,7 +256,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
       </div>
       <span className="flex-1"/><button className={tool} title={localize('com_lsm_workspace_toggle_panel')} aria-label={localize('com_lsm_workspace_toggle_panel')} aria-pressed={panelOpen} onClick={() => setPanelOpen(v => !v)}><PanelBottom size={18}/></button>
     </header>
-    {!!(error || bootstrap.error) && <div role="alert" className="flex shrink-0 items-center gap-2 px-2 py-1 text-xs text-status-error"><span className="min-w-0 flex-1 break-all">{error || String(bootstrap.error)}</span><button className={tool} onClick={() => setError('')}><X size={14}/></button></div>}
+    {!!(error || bootstrap.error) && <div role="alert" className="flex shrink-0 items-center gap-2 px-2 py-1 text-xs text-status-error"><span className="min-w-0 flex-1 break-all">{error || String(bootstrap.error)}</span><button className={tool} onClick={() => setError('')} aria-label={localize('com_ui_dismiss')}><X size={14} aria-hidden="true"/></button></div>}
     <div className="flex min-h-0 flex-1 overflow-hidden">
       {treeOpen && <>
         <aside className="flex min-h-0 shrink-0 flex-col border-r border-border-light bg-surface-primary-alt" style={{ width: treeWidth, maxWidth: '45%' }}>
@@ -268,7 +268,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
             <input type="file" multiple hidden ref={upload} onChange={e => { void uploadFiles(e.target.files); e.target.value = ''; }}/>
           </div>
           <form className="flex shrink-0 items-center gap-1 px-2 pb-2" onSubmit={e => { e.preventDefault(); setRoot(rootInput); }}>
-            <button type="button" className={tool} disabled={!listing.data || listing.data.parent === root} title={localize('com_lsm_parent_directory')} onClick={() => setRoot(listing.data?.parent || '.')}><ArrowUp size={15}/></button>
+            <button type="button" className={tool} disabled={!listing.data || listing.data.parent === root} title={localize('com_lsm_parent_directory')} aria-label={localize('com_lsm_parent_directory')} onClick={() => setRoot(listing.data?.parent || '.')}><ArrowUp size={15} aria-hidden="true"/></button>
             <input aria-label={localize('com_lsm_directory_path')} className={input + ' w-full font-mono'} disabled={!machine} value={rootInput} onChange={e => setRootInput(e.target.value)}/>
           </form>
           <div className="min-h-0 flex-1 overflow-auto">{machine ? <DirectoryTree key={machine + ':' + root} machine={machine} path={root} selected={selectedPath} onSelect={setSelectedPath} onFile={p => void openFile(p)} onMenu={showMenu}/> : <p className="px-3 py-1 text-xs text-text-secondary">{localize(bootstrap.isLoading ? 'com_lsm_loading' : 'com_lsm_agent_machine_empty')}</p>}</div>
@@ -278,7 +278,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!!tabs.length && <div role="tablist" className="flex shrink-0 overflow-x-auto border-b border-border-light bg-surface-primary-alt">
           {tabs.map(item => <div key={item.id} data-context-scope className={'flex shrink-0 items-center border-r border-border-light ' + (active === item.id ? 'bg-surface-primary' : '')}>
-            <button role="tab" aria-selected={active === item.id} title={item.machine + ':' + (item.kind === 'file' ? item.path : item.title)} className="flex max-w-60 items-center gap-1.5 px-3 py-2 text-xs" onClick={() => selectTab(item)}>{item.kind === 'desktop' ? <Monitor size={14}/> : <File size={14}/>}<span className="truncate">{item.title}</span>{isDirty(item) && <span aria-label="Unsaved">●</span>}</button>
+            <button role="tab" aria-selected={active === item.id} title={item.machine + ':' + (item.kind === 'file' ? item.path : item.title)} className="flex max-w-60 items-center gap-1.5 px-3 py-2 text-xs" onClick={() => selectTab(item)}>{item.kind === 'desktop' ? <Monitor size={14}/> : <File size={14}/>}<span className="truncate">{item.title}</span>{isDirty(item) && <span aria-label={localize('com_ui_unsaved_changes')}>●</span>}</button>
             <button data-context-action className={tool + ' mr-1'} aria-label={localize('com_ui_close') + ' ' + item.title} onClick={() => closeTab(item)}><X size={13}/></button>
           </div>)}
         </div>}
