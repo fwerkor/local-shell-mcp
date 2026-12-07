@@ -89,12 +89,22 @@ def test_oauth_refresh_store_skips_malformed_rows(monkeypatch: pytest.MonkeyPatc
     now = int(time.time())
     settings = SimpleNamespace(state_backend="memory")
     monkeypatch.setattr(oauth_module, "get_settings", lambda: settings)
+    good = {
+        "expires_at": now + 60, "client_id": "web", "issuer": "https://example",
+        "resource": "https://example/mcp", "scope": "shell:read", "digest": "a" * 64,
+    }
     store = _MemoryStateStore(
         {
             oauth_module.REFRESH_STORE: __import__("json").dumps(
                 {
-                    "good": {"expires_at": now + 60, "client_id": "web"},
-                    "expired": {"expires_at": now - 5, "client_id": "old"},
+                    "good": good,
+                    "expired": {**good, "expires_at": now - 5},
+                    "infinite": {**good, "expires_at": float("inf")},
+                    "incomplete": {"expires_at": now + 60, "client_id": "web"},
+                    "bad_scope": {**good, "scope": None},
+                    "bad_digest": {**good, "digest": "非ASCII"},
+                    **{f"missing_{key}": {k: v for k, v in good.items() if k != key}
+                       for key in good},
                     "missing": {"client_id": "broken"},
                     "text": "not-a-row",
                     "flag": {"expires_at": True},
@@ -106,10 +116,28 @@ def test_oauth_refresh_store_skips_malformed_rows(monkeypatch: pytest.MonkeyPatc
 
     grants = oauth_module._read_refresh_grants()
 
-    assert list(grants) == ["good"]
+    assert grants == {"good": good}
     with pytest.raises(ValueError, match="Invalid OAuth refresh store"):
         store.values[oauth_module.REFRESH_STORE] = b"[]"
         oauth_module._read_refresh_grants()
+
+
+def test_refresh_replay_history_ignores_corrupt_entries() -> None:
+    now = int(time.time())
+    good = {"digest": "b" * 64, "at": now - 1}
+    row = {"superseded": [
+        good, None, {"digest": "非ASCII", "at": now},
+        {"digest": "c" * 64, "at": "invalid"}, {"digest": "d" * 64, "at": now + 1},
+    ]}
+    assert oauth_module._matches_superseded_refresh(row, "b" * 64, now, 5)
+    assert not oauth_module._matches_superseded_refresh(row, "c" * 64, now, 5)
+    assert not oauth_module._matches_superseded_refresh(row, "d" * 64, now, 5)
+    oauth_module._remember_superseded_refresh(row, "e" * 64, now, 5)
+    assert row["superseded"] == [good, {"digest": "e" * 64, "at": now}]
+    row["superseded"] = None
+    assert not oauth_module._matches_superseded_refresh(row, "e" * 64, now, 5)
+    oauth_module._remember_superseded_refresh(row, "f" * 64, now, 5)
+    assert row["superseded"] == [{"digest": "f" * 64, "at": now}]
 
 
 def test_oauth_invalid_top_level_fields(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

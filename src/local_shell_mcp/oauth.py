@@ -833,7 +833,27 @@ def _refresh_grant_is_current(row: Any, now: int) -> bool:
     expires_at = row.get("expires_at")
     if isinstance(expires_at, bool) or not isinstance(expires_at, (int, float)):
         return False
-    return expires_at > now
+    if isinstance(expires_at, float) and not math.isfinite(expires_at):
+        return False
+    if expires_at <= now:
+        return False
+    if not all(isinstance(row.get(key), str) for key in ("client_id", "issuer", "resource", "scope")):
+        return False
+    digest = row.get("digest")
+    return isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
+
+
+def _valid_refresh_history(row: dict[str, Any]) -> list[dict[str, Any]]:
+    history = row.get("superseded")
+    if not isinstance(history, list):
+        return []
+    return [
+        item for item in history
+        if isinstance(item, dict)
+        and isinstance(item.get("digest"), str)
+        and re.fullmatch(r"[0-9a-f]{64}", item["digest"]) is not None
+        and type(item.get("at")) is int
+    ]
 
 
 def _read_refresh_grants() -> dict[str, Any]:
@@ -864,8 +884,8 @@ def _remember_superseded_refresh(row: dict[str, Any], digest: str, now: int, gra
         return
     history = [
         item
-        for item in row.get("superseded", [])
-        if isinstance(item, dict) and now - int(item.get("at") or 0) <= grace
+        for item in _valid_refresh_history(row)
+        if 0 <= now - item["at"] <= grace
     ]
     history.append({"digest": digest, "at": now})
     row["superseded"] = history[-REFRESH_REPLAY_HISTORY:]
@@ -875,10 +895,9 @@ def _matches_superseded_refresh(row: dict[str, Any], digest: str, now: int, grac
     if grace <= 0:
         return False
     return any(
-        isinstance(item, dict)
-        and now - int(item.get("at") or 0) <= grace
-        and hmac.compare_digest(str(item.get("digest") or ""), digest)
-        for item in row.get("superseded", [])
+        0 <= now - item["at"] <= grace
+        and hmac.compare_digest(item["digest"], digest)
+        for item in _valid_refresh_history(row)
     )
 
 
