@@ -262,6 +262,9 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
         Route("/oauth/token", oauth_token, methods=["POST"]),
         Route("/oauth/revoke", oauth_revoke, methods=["POST"]),
         Route("/.well-known/oauth-protected-resource/mcp", oauth_protected_resource, methods=["GET"]),
+        # Clients that insert /.well-known/ after the resource path probe these.
+        Route("/mcp/.well-known/oauth-protected-resource", oauth_protected_resource, methods=["GET"]),
+        Route("/mcp/.well-known/oauth-authorization-server", oauth_server_metadata, methods=["GET"]),
         Mount("/", app=inner_app),
     ]
     settings = get_settings()

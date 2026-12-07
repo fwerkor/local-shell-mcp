@@ -58,6 +58,7 @@ REFRESH_STORE = "oauth-refresh-grants.json"
 _REFRESH_LOCK = threading.RLock()
 DEFAULT_CONNECTOR_ACCESS_TTL = 3600
 REFRESH_IDLE_TTL = 90 * 24 * 60 * 60
+REFRESH_REPLAY_HISTORY = 4
 MAX_REDIRECT_URIS = 10
 MAX_OAUTH_URI_LENGTH = 2_048
 MAX_CLIENT_NAME_LENGTH = 200
@@ -842,11 +843,45 @@ def _save_refresh_grants(grants: dict[str, Any]) -> None:
     )
 
 
-def _rotate_refresh(family: str, row: dict[str, Any]) -> str:
+def _refresh_digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _remember_superseded_refresh(row: dict[str, Any], digest: str, now: int, grace: int) -> None:
+    """Keep the digests this grant rotated away from, inside the grace window."""
+
+    if grace <= 0 or not digest:
+        return
+    history = [
+        item
+        for item in row.get("superseded", [])
+        if isinstance(item, dict) and now - int(item.get("at") or 0) <= grace
+    ]
+    history.append({"digest": digest, "at": now})
+    row["superseded"] = history[-REFRESH_REPLAY_HISTORY:]
+
+
+def _matches_superseded_refresh(row: dict[str, Any], digest: str, now: int, grace: int) -> bool:
+    if grace <= 0:
+        return False
+    return any(
+        isinstance(item, dict)
+        and now - int(item.get("at") or 0) <= grace
+        and hmac.compare_digest(str(item.get("digest") or ""), digest)
+        for item in row.get("superseded", [])
+    )
+
+
+def _rotate_refresh(family: str, row: dict[str, Any], *, grace: int | None = None) -> str:
+    now = int(time.time())
+    previous = row.get("digest")
+    if isinstance(previous, str):
+        window = max(0, get_settings().oauth_refresh_replay_grace_s if grace is None else grace)
+        _remember_superseded_refresh(row, previous, now, window)
     value = family + "." + secrets.token_urlsafe(32)
     token = value + "." + _refresh_signature(value)
-    row["digest"] = hashlib.sha256(token.encode()).hexdigest()
-    row["expires_at"] = int(time.time()) + REFRESH_IDLE_TTL
+    row["digest"] = _refresh_digest(token)
+    row["expires_at"] = now + REFRESH_IDLE_TTL
     return token
 
 
@@ -873,36 +908,56 @@ def _token_response(
     return _json(body)
 
 
+def _token_failed(
+    grant_type: str,
+    reason: str,
+    error: str = "invalid_grant",
+    *,
+    description: str | None = None,
+    status_code: int = 400,
+    **fields: Any,
+) -> JSONResponse:
+    audit("oauth_token_failed", grant_type=grant_type, reason=reason, **fields)
+    body = {"error": error}
+    if description:
+        body["error_description"] = description
+    return _json(body, status_code=status_code)
+
+
 def _refresh_grant(request: Request, form: Any) -> JSONResponse:
     token = str(form.get("refresh_token") or "")
     family = _refresh_family(token)
     client_id = str(form.get("client_id") or "")
-    invalid = {"error": "invalid_grant"}
     if family is None or not client_id:
-        return _json(invalid, status_code=400)
+        return _token_failed("refresh_token", "invalid_token", client_id=client_id)
     with _REFRESH_LOCK, state_lock(REFRESH_STORE):
         grants = _read_refresh_grants()
         row = grants.get(family)
         if not row or row["client_id"] != client_id or row["issuer"] != issuer_url(request):
-            return _json(invalid, status_code=400)
-        if not hmac.compare_digest(row["digest"], hashlib.sha256(token.encode()).hexdigest()):
+            return _token_failed("refresh_token", "unknown_grant", client_id=client_id, family=family)
+        grace = max(0, get_settings().oauth_refresh_replay_grace_s)
+        presented = _refresh_digest(token)
+        if not hmac.compare_digest(row["digest"], presented):
             # A correctly authenticated but superseded token is a replay.
-            grants.pop(family)
-            _save_refresh_grants(grants)
-            return _json(invalid, status_code=400)
+            if grace <= 0 or not _matches_superseded_refresh(row, presented, int(time.time()), grace):
+                if grace <= 0:
+                    grants.pop(family)
+                    _save_refresh_grants(grants)
+                return _token_failed("refresh_token", "replay", client_id=client_id, family=family)
+            audit("oauth_refresh_replay_grace", client_id=client_id, family=family)
         resource = _canonical_resource(row["resource"], request)
         requested = str(form.get("resource") or "")
         if resource is None or (requested and _canonical_resource(requested, request) != resource):
-            return _json({"error": "invalid_target"}, status_code=400)
+            return _token_failed("refresh_token", "invalid_target", "invalid_target", client_id=client_id, family=family)
         scope = row["scope"]
         if "scope" in form:
             requested_scopes = set(str(form.get("scope") or "").split())
             if not requested_scopes or not requested_scopes.issubset(scope.split()):
-                return _json({"error": "invalid_scope"}, status_code=400)
+                return _token_failed("refresh_token", "invalid_scope", "invalid_scope", client_id=client_id, family=family)
             scope = " ".join(item for item in scope.split() if item in requested_scopes)
         row["scope"] = scope
         row["resource"] = resource
-        replacement = _rotate_refresh(family, row)
+        replacement = _rotate_refresh(family, row, grace=grace)
         _save_refresh_grants(grants)
     return _token_response(request, client_id, scope, resource, replacement)
 
@@ -927,38 +982,28 @@ async def oauth_token(request: Request) -> JSONResponse:
     if grant_type == "refresh_token":
         return _refresh_grant(request, form)
     if grant_type != "authorization_code":
-        return _json({"error": "unsupported_grant_type"}, status_code=400)
+        return _token_failed(grant_type or "missing", "unsupported_grant_type", "unsupported_grant_type")
     code = str(form.get("code") or "")
     client_id = str(form.get("client_id") or "")
     redirect_uri = str(form.get("redirect_uri") or "")
     verifier = str(form.get("code_verifier") or "") or None
-    _prune_oauth_state()
     with _CODE_STORE_LOCK, state_lock(OAUTH_CODE_STORE_FILE_NAME):
         _load_codes_locked()
         code_obj = _CODES.get(code)
         if not code_obj or code_obj.used:
-            return _json(
-                {"error": "invalid_grant", "error_description": "Unknown or used code"},
-                status_code=400,
-            )
+            return _token_failed("authorization_code", "unknown_code", description="Unknown or used code")
         if int(time.time()) - code_obj.created_at > get_settings().oauth_code_ttl_s:
-            return _json(
-                {"error": "invalid_grant", "error_description": "Expired code"}, status_code=400
-            )
+            _CODES.pop(code, None)
+            _save_codes_locked()
+            return _token_failed("authorization_code", "expired_code", description="Expired code")
         if code_obj.client_id != client_id or code_obj.redirect_uri != redirect_uri:
-            return _json(
-                {"error": "invalid_grant", "error_description": "Client or redirect mismatch"},
-                status_code=400,
-            )
+            return _token_failed("authorization_code", "client_or_redirect_mismatch", description="Client or redirect mismatch")
         if not _verify_pkce(code_obj, verifier):
-            return _json(
-                {"error": "invalid_grant", "error_description": "PKCE verification failed"},
-                status_code=400,
-            )
+            return _token_failed("authorization_code", "pkce_failed", description="PKCE verification failed")
         resource = _canonical_resource(code_obj.resource, request)
         requested = str(form.get("resource") or "")
         if resource is None or (requested and _canonical_resource(requested, request) != resource):
-            return _json({"error": "invalid_target"}, status_code=400)
+            return _token_failed("authorization_code", "invalid_target", "invalid_target", client_id=client_id)
         refresh_token = None
         # The first-party WebUI uses its own session renewal and grant lifetime.
         if "admin:config" not in code_obj.scope.split():
@@ -977,6 +1022,7 @@ async def oauth_token(request: Request) -> JSONResponse:
         code_obj.used = True
         _CODES.pop(code, None)
         _save_codes_locked()
+    _prune_oauth_state()
     return _token_response(request, client_id, code_obj.scope, resource, refresh_token)
 
 

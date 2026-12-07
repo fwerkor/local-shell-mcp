@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
+import random
+import string
 import time
 from urllib.parse import parse_qs, urlsplit
 
@@ -804,3 +807,214 @@ def test_refresh_rotation_scope_binding_expiry_and_revoke(tmp_path, monkeypatch,
     now = time.time()
     monkeypatch.setattr(oauth.time, "time", lambda: now + oauth.REFRESH_IDLE_TTL + 1)
     assert client.post("/oauth/token", data=refresh).json()["error"] == "invalid_grant"
+
+
+def _rand_id(rng: random.Random, lo: int = 2, hi: int = 16) -> str:
+    chars = string.ascii_letters + string.digits + "-_"
+    return "".join(rng.choice(chars) for _ in range(rng.randint(lo, hi)))
+
+
+@pytest.mark.parametrize("backend", ["file", "sqlite"])
+@pytest.mark.parametrize("grace_s", [0, 120])
+def test_refresh_replay_state_machine_property(tmp_path, monkeypatch, backend, grace_s):
+    """Stateful property check for refresh rotation, replay grace, survival, revocation, and bounds."""
+
+    rng = random.Random(101 + grace_s)
+    _configure(
+        tmp_path,
+        monkeypatch,
+        LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=120,
+        LOCAL_SHELL_MCP_OAUTH_REFRESH_REPLAY_GRACE_S=grace_s,
+        LOCAL_SHELL_MCP_STATE_BACKEND=backend,
+    )
+    events: list[tuple[str, dict]] = []
+    monkeypatch.setattr(oauth, "audit", lambda ev, **kw: events.append((ev, kw)))
+    clock = [int(time.time())]
+    monkeypatch.setattr(oauth.time, "time", lambda: float(clock[0]))
+
+    app = _app()
+    app.router.routes.append(Route("/oauth/revoke", oauth.oauth_revoke, methods=["POST"]))
+    client = TestClient(app)
+    _, form = _connector_code(client, "http://testserver/mcp")
+    cid = form["client_id"]
+    active = client.post("/oauth/token", data=form).json()["refresh_token"]
+
+    alive, superseded, issued = True, [], [active]
+    seen = {active}
+
+    def rotate_model(new_tok: str) -> None:
+        nonlocal active, superseded
+        if grace_s > 0:
+            superseded = [(t, at) for t, at in superseded if clock[0] - at <= grace_s]
+            superseded.append((active, clock[0]))
+            superseded = superseded[-oauth.REFRESH_REPLAY_HISTORY :]
+        active = new_tok
+        issued.append(new_tok)
+        seen.add(new_tok)
+
+    for step in range(24):
+        if not alive:
+            r = client.post("/oauth/token", data={"grant_type": "refresh_token", "client_id": cid, "refresh_token": rng.choice(issued)})
+            assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
+            break
+        stale = [t for t in issued if t != active]
+        choices = ["active", "tick", "bad"] + (["replay", "replay"] if stale else [])
+        op = "revoke" if step == 20 else rng.choice(choices)
+        ev_start = len(events)
+
+        if op == "tick":
+            clock[0] += rng.choice([0, 1, max(1, grace_s // 2), grace_s, grace_s + 1])
+            continue
+        if op == "active":
+            r = client.post("/oauth/token", data={"grant_type": "refresh_token", "client_id": cid, "refresh_token": active})
+            assert r.status_code == 200 and r.json()["refresh_token"] not in seen
+            rotate_model(r.json()["refresh_token"])
+        elif op == "replay":
+            tok = rng.choice(stale)
+            graced = grace_s > 0 and any(t == tok and clock[0] - at <= grace_s for t, at in superseded)
+            r = client.post("/oauth/token", data={"grant_type": "refresh_token", "client_id": cid, "refresh_token": tok})
+            step_ev = events[ev_start:]
+            if graced:
+                assert r.status_code == 200 and r.json()["refresh_token"] not in seen
+                assert any(e == "oauth_refresh_replay_grace" for e, _ in step_ev)
+                rotate_model(r.json()["refresh_token"])
+            else:
+                assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
+                fails = [kw for e, kw in step_ev if e == "oauth_token_failed"]
+                assert len(fails) == 1 and fails[0]["reason"] == "replay"
+                if grace_s == 0:
+                    alive = False
+        elif op == "bad":
+            bad_tok, bad_cid = (active[:-4] + "AAAA", cid) if rng.random() < 0.5 else (active, f"wrong-{_rand_id(rng)}")
+            r = client.post("/oauth/token", data={"grant_type": "refresh_token", "client_id": bad_cid, "refresh_token": bad_tok})
+            assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
+        elif op == "revoke":
+            assert client.post("/oauth/revoke", data={"token": rng.choice(issued), "client_id": cid}).status_code == 200
+            alive = False
+
+        raw = oauth.get_state_store().read_bytes(oauth.REFRESH_STORE) or b"{}"
+        grants = json.loads(raw.decode())
+        if alive:
+            row = next(iter(grants.values()))
+            assert len(row.get("superseded", [])) <= oauth.REFRESH_REPLAY_HISTORY
+            if grace_s == 0:
+                assert row.get("superseded", []) == []
+        else:
+            assert grants == {}
+    assert all(tok.encode() not in (oauth.get_state_store().read_bytes(oauth.REFRESH_STORE) or b"") for tok in issued)
+    assert all(tok not in json.dumps(events) for tok in issued)
+
+
+def test_oauth_token_failures_audited_and_grace_setting_property(tmp_path, monkeypatch):
+    """All /oauth/token failure reasons audit once without leaking secrets, and grace rejects negatives."""
+
+    rng = random.Random(2026)
+    _configure(tmp_path, monkeypatch, LOCAL_SHELL_MCP_OAUTH_ACCESS_TOKEN_TTL_S=120)
+    for neg in (-1, -60, -rng.randint(2, 10_000)):
+        monkeypatch.setenv("LOCAL_SHELL_MCP_OAUTH_REFRESH_REPLAY_GRACE_S", str(neg))
+        get_settings.cache_clear()
+        with pytest.raises(ValueError, match="oauth_refresh_replay_grace_s"):
+            get_settings()
+    monkeypatch.setenv("LOCAL_SHELL_MCP_OAUTH_REFRESH_REPLAY_GRACE_S", "0")
+    get_settings.cache_clear()
+
+    events: list[tuple[str, dict]] = []
+    monkeypatch.setattr(oauth, "audit", lambda ev, **kw: events.append((ev, kw)))
+    clock = [int(time.time())]
+    monkeypatch.setattr(oauth.time, "time", lambda: float(clock[0]))
+    client = TestClient(_app())
+
+    def check_fail(data: dict, err: str, gt: str, reason: str, secrets: tuple[str, ...] = ()) -> None:
+        start = len(events)
+        resp = client.post("/oauth/token", data=data)
+        assert resp.status_code == 400 and resp.json()["error"] == err
+        fails = [kw for e, kw in events[start:] if e == "oauth_token_failed"]
+        assert len(fails) == 1 and fails[0]["grant_type"] == gt and fails[0]["reason"] == reason
+        dumped = json.dumps(fails[0])
+        assert all(s not in dumped for s in secrets if s)
+
+    for gt in ("", "client_credentials", _rand_id(rng)):
+        if gt not in {"authorization_code", "refresh_token"}:
+            check_fail({"grant_type": gt}, "unsupported_grant_type", gt or "missing", "unsupported_grant_type")
+
+    check_fail(
+        {"grant_type": "authorization_code", "code": _rand_id(rng, 8, 16), "client_id": "x", "redirect_uri": "https://client.test/callback"},
+        "invalid_grant", "authorization_code", "unknown_code",
+    )
+    _, ok_form = _connector_code(client)
+    assert client.post("/oauth/token", data=ok_form).status_code == 200
+    check_fail(ok_form, "invalid_grant", "authorization_code", "unknown_code", (ok_form["code_verifier"],))
+
+    for ttl in (1, rng.randint(5, 300)):
+        monkeypatch.setenv("LOCAL_SHELL_MCP_OAUTH_CODE_TTL_S", str(ttl))
+        get_settings.cache_clear()
+        _, exp_form = _connector_code(client)
+        clock[0] += ttl + rng.randint(1, 60)
+        check_fail(exp_form, "invalid_grant", "authorization_code", "expired_code", (exp_form["code_verifier"],))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_OAUTH_CODE_TTL_S", "300")
+    get_settings.cache_clear()
+
+    for field, bad in (("client_id", f"bad-{_rand_id(rng)}"), ("redirect_uri", f"https://evil.test/{_rand_id(rng)}")):
+        _, m_form = _connector_code(client)
+        m_form[field] = bad
+        check_fail(m_form, "invalid_grant", "authorization_code", "client_or_redirect_mismatch", (m_form["code_verifier"],))
+
+    for bad_v in ("", _rand_id(rng, 43, 50)):
+        _, p_form = _connector_code(client)
+        p_form["code_verifier"] = bad_v
+        check_fail(p_form, "invalid_grant", "authorization_code", "pkce_failed", (bad_v,))
+
+    for grace in (0, 60):
+        monkeypatch.setenv("LOCAL_SHELL_MCP_OAUTH_REFRESH_REPLAY_GRACE_S", str(grace))
+        get_settings.cache_clear()
+        _, r_form = _connector_code(client)
+        rt1 = client.post("/oauth/token", data=r_form).json()["refresh_token"]
+        rt2 = client.post("/oauth/token", data={"grant_type": "refresh_token", "client_id": r_form["client_id"], "refresh_token": rt1}).json()["refresh_token"]
+        if grace > 0:
+            clock[0] += grace + 1
+        check_fail({"grant_type": "refresh_token", "client_id": r_form["client_id"], "refresh_token": rt1}, "invalid_grant", "refresh_token", "replay", (rt1, rt2))
+    _, t_form = _connector_code(client)
+    check_fail({**t_form, "resource": "https://other.test"}, "invalid_target", "authorization_code", "invalid_target")
+    rt_live = client.post("/oauth/token", data=t_form).json()["refresh_token"]
+    check_fail({"grant_type": "refresh_token", "client_id": t_form["client_id"], "refresh_token": "bad.tok.sig"}, "invalid_grant", "refresh_token", "invalid_token")
+    check_fail({"grant_type": "refresh_token", "client_id": "wrong", "refresh_token": rt_live}, "invalid_grant", "refresh_token", "unknown_grant", (rt_live,))
+    check_fail({"grant_type": "refresh_token", "client_id": t_form["client_id"], "refresh_token": rt_live, "resource": "https://other.test"}, "invalid_target", "refresh_token", "invalid_target", (rt_live,))
+    check_fail({"grant_type": "refresh_token", "client_id": t_form["client_id"], "refresh_token": rt_live, "scope": "admin:config"}, "invalid_scope", "refresh_token", "invalid_scope", (rt_live,))
+
+
+def test_mcp_well_known_public_boundary_and_routes_property(tmp_path, monkeypatch):
+    """/mcp/.well-known/* mirrors canonical metadata without auth while /mcp* stays 401."""
+
+    from starlette.responses import JSONResponse
+
+    from local_shell_mcp.auth import AuthMiddleware, _is_public_path
+    from local_shell_mcp.main import _with_oauth_routes
+
+    rng = random.Random(777)
+    _configure(tmp_path, monkeypatch, LOCAL_SHELL_MCP_UI_ENABLED="false", LOCAL_SHELL_MCP_REMOTE_ENABLED="false")
+    monkeypatch.delenv("LOCAL_SHELL_MCP_PUBLIC_BASE_URL", raising=False)
+    get_settings.cache_clear()
+
+    for suffix in ("oauth-protected-resource", "oauth-authorization-server", *(_rand_id(rng) for _ in range(20))):
+        assert _is_public_path(f"/mcp/.well-known/{suffix}") is True
+    for bad in ("/mcp", "/mcp/", "/mcp/.well-known", "/mcp/.well-known-x/a", "/mcp2/.well-known/a", *(f"/mcp/{_rand_id(rng)}" for _ in range(20))):
+        assert _is_public_path(bad) is False
+
+    inner = Starlette(routes=[Route("/mcp", lambda req: JSONResponse({"ok": True}), methods=["GET", "POST", "DELETE"])])
+    app = _with_oauth_routes(inner)
+    app.add_middleware(AuthMiddleware)
+    client = TestClient(app, base_url="http://internal")
+
+    for _ in range(8):
+        headers = {
+            "x-forwarded-proto": rng.choice(["http", "https", "ws", "wss"]),
+            "x-forwarded-host": f"h{_rand_id(rng, 3, 8).lower().replace('_', '-')}.example.test{rng.choice(['', ':8443'])}",
+        }
+        mcp_prm = client.get("/mcp/.well-known/oauth-protected-resource", headers=headers)
+        assert mcp_prm.status_code == 200 and mcp_prm.headers["cache-control"] == "no-store"
+        assert mcp_prm.json() == client.get("/.well-known/oauth-protected-resource", headers=headers).json()
+        mcp_as = client.get("/mcp/.well-known/oauth-authorization-server", headers=headers)
+        assert mcp_as.status_code == 200
+        assert mcp_as.json() == client.get("/.well-known/oauth-authorization-server", headers=headers).json()
+        for method in ("GET", "POST", "DELETE"):
+            assert client.request(method, "/mcp", headers=headers).status_code == 401
