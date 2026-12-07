@@ -46,7 +46,7 @@ def approval_policy_decision(policy: Mapping | None, tool_name: str) -> dict | N
     return result
 
 
-def ask_user_approval_policy(policy: Mapping | None) -> Mapping | None:
+def ask_user_approval_policy(policy: Mapping | None, name: str = "ask_user_question") -> Mapping | None:
     """Port LibreChat policy.ts:exemptAskUserQuestionFromApproval.
 
     The tool remains optional; a configured exact ask/deny/allow entry wins
@@ -54,7 +54,6 @@ def ask_user_approval_policy(policy: Mapping | None) -> Mapping | None:
     """
     if policy is None:
         return None
-    name = "ask_user_question"
     if any(name in (policy.get(key) or []) for key in ("allow", "ask", "deny")):
         return policy
     return {**policy, "allow": [*(policy.get("allow") or []), name]}

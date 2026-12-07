@@ -129,6 +129,7 @@ class GenerationStore:
     def begin(self, owner: str, payload: dict, agent: dict | None = None, *,
               protocol_version: int = 2,
               trusted_new_conversation_id: str | None = None,
+              trusted_ask_user: bool = False,
               _connection: Any | None = None) -> tuple[Generation, bool]:
         client_request_id = payload.get("clientRequestId")
         if client_request_id is not None and (not isinstance(client_request_id, str) or
@@ -222,10 +223,10 @@ class GenerationStore:
             **({"modelLabel": payload["modelLabel"]} if isinstance(payload.get("modelLabel"), str)
                and payload["modelLabel"].strip() and not agent else {}),
             # Scheduled chats can pause for an explicit Ask User or tool approval
-            # just like normal chats. External triggers and child deliveries cannot.
+            # just like normal chats. A trusted parent-question delivery may also pause.
             "askUserEnabled": (
                 trusted_new_conversation_id is None and (
-                    _connection is None or (isinstance(client_request_id, str)
+                    _connection is None or trusted_ask_user or (isinstance(client_request_id, str)
                                             and client_request_id.startswith("schedule:"))
                 )
             ),

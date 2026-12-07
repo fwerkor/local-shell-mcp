@@ -26,6 +26,7 @@ from typing import Any
 from .agent_runtime import RuntimeSafetyError
 from .agents import AgentRepository
 from .generations import GenerationStore
+from .subagent_questions import ParentQuestionPending, ParentQuestionRoute, pending_questions
 from .subagents import SubagentInvocation, filter_subagent_result
 
 log = logging.getLogger(__name__)
@@ -197,7 +198,8 @@ class SQLiteSubagentTaskHost:
 
     async def start(self, invocation: SubagentInvocation, *, thread_id: str | None = None,
                     mcp_enabled: bool = False, web_search_enabled: bool = True,
-                    chat_model: str | None = None, chat_parameters: dict | None = None, parent_approval_mode=None) -> str:
+                    chat_model: str | None = None, chat_parameters: dict | None = None, parent_approval_mode=None,
+                    parent_namespace: str = "") -> str:
         """Persist immutable owner/parent/tool identity before launching any child run."""
         if not invocation.parent_tool_call_id or not invocation.parent_run_id:
             return _json({"status": "rejected", "tool": "subagent",
@@ -301,7 +303,7 @@ class SQLiteSubagentTaskHost:
                                    "remaining_depth": invocation.remaining_depth,
                                    "child_types": [config.type for config in invocation.child_configs],
                                    "mcp_enabled": mcp_enabled, "web_search_enabled": web_search_enabled,
-                                   "parent_approval_mode": parent_approval_mode, **chat_options}), task_text,
+                                   "parent_approval_mode": parent_approval_mode, "parent_namespace": parent_namespace, **chat_options}), task_text,
                             _json(history), _json(sorted(invocation.scopes)), invocation.grant_expires,
                             reserved_child_id, "running", now, now))
                 # The original completion trigger is pre-enqueued in the
@@ -339,7 +341,7 @@ class SQLiteSubagentTaskHost:
         with self.db.connect() as db:
             wakeup = db.execute("SELECT 1 FROM subagent_wakeups WHERE task_id=? "
                                 "AND status IN ('pending','dispatched')", (task["taskId"],)).fetchone()
-        if wakeup and task["status"] == "running":
+        if wakeup and task["status"] == "running" and not parent_namespace:
             from .subagent_wakeup import SOURCE_WAKEUP_GUIDANCE
 
             message = (f'Task handle: background_task_id "{task["taskId"]}". '
@@ -347,7 +349,7 @@ class SQLiteSubagentTaskHost:
         else:
             message = (f'{"Started" if is_new else "Reused"} subagent "{task["subagentType"]}" '
                        f'background task. Use check_background_task with background_task_id '
-                       f'"{task["taskId"]}" to inspect or collect its result.')
+                       f'"{task["taskId"]}" to inspect or collect its result. Stay available to answer pending questions before ending your task.')
         return _json({"background_task_id": task["taskId"],
                       "subagent_thread_id": task["threadId"], "tool": "subagent",
                       "subagent_type": task["subagentType"], "status": task["status"],
@@ -567,6 +569,8 @@ class SQLiteSubagentTaskHost:
                 web_search_enabled=options.get("web_search_enabled", True),
                 background_deny=True, authorization_conversation_id=self.conversation_id,
                 parent_approval_mode=options.get("parent_approval_mode"),
+                question_parent=ParentQuestionRoute(row['parent_run_id'], options.get('parent_namespace', ''),
+                    row['parent_agent_id'], row['parent_tool_call_id'], {}, task_id),
                 task_control_host=self, task_control_id=task_id,
                 selected_tools=options.get("selected_tools"),
                 child_configs=nested,
@@ -582,9 +586,22 @@ class SQLiteSubagentTaskHost:
             # AgentRunner mutates history in place; capture the invocation
             # boundary before it appends tool calls and assistant replies.
             invocation_input = copy.deepcopy(initial)
-            result = await asyncio.wait_for(runner.run(
-                initial, recursion_limit=options.get("recursion_limit")
-            ), timeout=_TIMEOUT_SECONDS)
+            while True:
+                try:
+                    result = await asyncio.wait_for(runner.run(
+                        copy.deepcopy(invocation_input), recursion_limit=options.get("recursion_limit")
+                    ), timeout=_TIMEOUT_SECONDS)
+                    break
+                except ParentQuestionPending:
+                    # The checkpoint and question are durable; no provider is
+                    # running while the parent decides. Keep lease/cancel checks.
+                    while True:
+                        runner._check_grant()
+                        with self.db.connect() as db:
+                            waiting = pending_questions(db, task_id)
+                        if not waiting:
+                            break
+                        await asyncio.sleep(.25)
             # A continued thread carries previous assistant answers in its
             # input history. Those must never become this invocation's result.
             # System instructions (including refreshed memory context) can
@@ -746,7 +763,7 @@ class SQLiteSubagentTaskHost:
                                (boundary, _now(), row["id"]))
 
     async def check(self, args: dict, *, tool_call_id: str = "",
-                    parent_run_id: str = "", parent_agent_id: str = "") -> str:
+                    parent_run_id: str = "", parent_agent_id: str = "", parent_namespace: str = "") -> str:
         """Durably fence one source check_background_task invocation before effects."""
         if not tool_call_id or not parent_run_id or not parent_agent_id:
             return await self._check_once(args)
@@ -796,7 +813,9 @@ class SQLiteSubagentTaskHost:
                        "VALUES(?,?,?,?,?,?,?,?,?)",
                        (self.owner, self.conversation_id,parent_run_id,parent_agent_id,
                         tool_call_id,fingerprint,"reserved",now,now))
-        output = await self._check_once(args, invocation_key=invocation_key)
+        output = await self._check_once(args, invocation_key=invocation_key,
+                                        parent_run_id=parent_run_id, parent_agent_id=parent_agent_id,
+                                        parent_namespace=parent_namespace)
         with self.db.connect() as db:
             db.execute("UPDATE subagent_task_invocations SET status='completed',result=?,updated_at=? "
                        "WHERE owner=? AND parent_conversation_id=? AND parent_run_id=? "
@@ -805,7 +824,8 @@ class SQLiteSubagentTaskHost:
                         parent_agent_id,tool_call_id))
         return output
 
-    async def _check_once(self, args: dict, *, invocation_key: str | None = None) -> str:
+    async def _check_once(self, args: dict, *, invocation_key: str | None = None,
+                          parent_run_id=None, parent_agent_id=None, parent_namespace=None) -> str:
         """Host check_background_task status, list, one-shot claim and cancel."""
         raw_id = args.get("background_task_id")
         if isinstance(raw_id, str) and len(raw_id.strip()) > 256:
@@ -816,6 +836,14 @@ class SQLiteSubagentTaskHost:
             if action != "poll":
                 return _json({"status": "invalid", "message": "A background_task_id is required for control actions."})
             listed = [_out(task) for task in self.list()]
+            with self.db.connect() as db:
+                for task in listed:
+                    if task['status'] != 'running':
+                        continue
+                    questions = pending_questions(db, task['background_task_id'], parent_run_id=parent_run_id,
+                                                  parent_namespace=parent_namespace, parent_agent_id=parent_agent_id)
+                    if questions:
+                        task['pending_questions'] = questions
             return _json({"tasks": listed,
                           "outstanding": sum(task["status"] == "running" for task in listed)})
         row = self._get(task_id)
@@ -828,7 +856,12 @@ class SQLiteSubagentTaskHost:
                 row = self._row(db, task_id)
                 task = _snapshot(row)
                 if task["status"] == "running":
-                    return _json(_out(task))
+                    output = _out(task)
+                    questions = pending_questions(db, task_id, parent_run_id=parent_run_id,
+                                                  parent_namespace=parent_namespace, parent_agent_id=parent_agent_id)
+                    if questions:
+                        output['pending_questions'] = questions
+                    return _json(output)
                 if task["resultClaimed"]:
                     if row["result_claim_key"] == "wakeup:" + task_id:
                         return _json(_out(task, status="delivery_scheduled"))
@@ -922,7 +955,7 @@ def check_background_task_tools() -> list[dict]:
             "Provide a background_task_id to inspect one task; omit it to list every "
             "background task in this thread. Use action poll, steer, queue, "
             "interrupt, cancel or cancel_message to control a detached subagent. "
-            "A result is claimable exactly once."
+            "A result is claimable exactly once. Pending subagent questions appear as pending_questions; use answer_subagent_question to answer them."
         ),
         "parameters": {"type": "object", "properties": {
             "background_task_id": {"type": "string", "maxLength": 256,

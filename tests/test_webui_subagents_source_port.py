@@ -132,7 +132,7 @@ def test_optional_config_self_defaults_children_cycle_pruning_and_own_tools(db):
     assert [config.type for config in configs] == ["self", child["id"]]
     assert configs[0].self_spawn and not configs[0].allow_nested
     assert "subagents" not in configs[0].agent
-    assert configs[1].agent["tools"] == ["file_read"]
+    assert configs[1].agent["tools"] == ["file_read", "ask_user_question"]
     assert configs[1].max_turns == 10
     assert configs[1].children == ()
     assert child["tools"] == ["file_read", "ask_user_question"]
@@ -192,7 +192,7 @@ async def test_shared_child_execution_is_isolated_and_scope_bound(db):
     async def execute(invocation):
         assert invocation.messages == [{"role": "system", "content": "Be precise\n\nUse source"},
                                        {"role": "user", "content": "Review this file"}]
-        assert invocation.selected_tools == ("file_read",)
+        assert invocation.selected_tools == ("file_read", "ask_user_question")
         assert invocation.scopes == frozenset({"shell:read"})
         assert invocation.grant_expires == expiry
         assert invocation.recursion_limit is None and invocation.remaining_depth == 4

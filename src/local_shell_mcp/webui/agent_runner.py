@@ -63,6 +63,14 @@ from .semantic_index import (
 )
 from .sleep_tool import SLEEP_TOOLS, invoke_sleep, sleep_seconds
 from .steering import SteeringStore, merged_text
+from .subagent_questions import (
+    ParentQuestionPending,
+    ParentQuestionRoute,
+    answer_question,
+    answer_tools,
+    parent_ask_tools,
+    request_question,
+)
 from .subagents import (
     MAX_SUBAGENT_DEPTH,
     build_subagent_configs,
@@ -84,7 +92,7 @@ class AgentRunner:
                  task_control_host=None, task_control_id=None, subagent_depth=MAX_SUBAGENT_DEPTH,
                  on_injected=None, wakeup_lease=None, event_delivery_lease=None,
                  actor_lease=None, recovery_steers=False, on_tool_completed=None, compaction_semantic_index=None, webui_cookie=None, web_search_enabled=True,
-                 parent_approval_mode=None):
+                 parent_approval_mode=None, question_parent=None):
         self.owner, self.generation, self.database, self.store = owner, generation, database, store
         self.scopes, self.grant_expires = scopes, grant_expires
         self.webui_cookie = webui_cookie
@@ -100,6 +108,8 @@ class AgentRunner:
         self.authorization_conversation_id = authorization_conversation_id or generation.conversation_id
         self.background_deny = background_deny
         self.parent_approval_mode = parent_approval_mode
+        self.question_parent = question_parent
+        self._question_answer_lock = asyncio.Lock()
         self.task_control_host, self.task_control_id = task_control_host, task_control_id
         self.subagent_depth = subagent_depth
         self.on_injected = on_injected
@@ -306,7 +316,9 @@ class AgentRunner:
                 and memory_enabled(settings, self.owner, tools=True)):
             config = memory_config(settings, self.owner) or {}
             tools += tool_definitions(config.get('validKeys'))
-        if self.ask_user_enabled and not self.background_deny and self._publishes_tool_steps():
+        if self.question_parent is not None:
+            tools += parent_ask_tools()
+        elif self.ask_user_enabled and not self.background_deny and self._publishes_tool_steps():
             tools += ASK_USER_TOOLS
         identity = (agent or {}).get("id") or "default"
         configs = self.child_configs if self.child_configs is not None else build_subagent_configs(
@@ -321,6 +333,7 @@ class AgentRunner:
             from .subagent_task_host import check_background_task_tools
 
             tools += subagent_tools(configs, background=True, thread_continuation=True)
+            tools += answer_tools()
             tools += check_background_task_tools()
         if agent is not None:
             from .actions import ActionRepository
@@ -604,7 +617,8 @@ class AgentRunner:
                                   ensure_ascii=False)
             child = await host.check(call.arguments, tool_call_id=call.call_id,
                                      parent_run_id=self.generation.run_id,
-                                     parent_agent_id=(state.context.agent or {}).get("id", "default"))
+                                     parent_agent_id=(state.context.agent or {}).get("id") or "default",
+                                     parent_namespace=self.namespace)
             if not task_id and action == "poll":
                 from .background_tools import check_tool_task
 
@@ -664,6 +678,24 @@ class AgentRunner:
                                              dispatch=detached_dispatch,
                                              event_delivery_lease=self.event_delivery_lease)
             call = native_call
+        if call.name == "answer_subagent_question":
+            async with self._question_answer_lock:
+                row, error = answer_question(
+                    self.database, self.owner, self.authorization_conversation_id,
+                    self.generation.run_id, self.namespace, (state.context.agent or {}).get('id') or 'default',
+                    call.arguments)
+                if error:
+                    return json.dumps({'status': 'invalid', 'message': error})
+                if row['task_id']:
+                    from .subagent_task_host import SQLiteSubagentTaskHost
+
+                    host = SQLiteSubagentTaskHost(self.database, self.owner, self.authorization_conversation_id,
+                                                   stream_tools=self.stream_tools, stream_text=self.stream_text)
+                    await host._ensure_active(row['task_id'])
+                    return json.dumps({'status': 'answered', 'background_task_id': row['task_id'],
+                                       'message': 'Child will resume; collect its result using check_background_task.'})
+                original = ModelToolCall(row['parent_call_id'], 'subagent', json.loads(row['parent_arguments']))
+                return await self._filtered_invoke(original, state)
         if call.name == "subagent":
             from .subagent_task_host import SQLiteSubagentTaskHost
 
@@ -675,13 +707,15 @@ class AgentRunner:
                 call, self.configs[(state.context.agent or {}).get("id") or "default"],
                 execute_child=lambda invocation: self._child(
                     invocation, profile=state.context.profile, parameters=state.context.parameters,
-                    parent_approval_mode=self._approval_mode(state.context.agent)),
+                    parent_approval_mode=self._approval_mode(state.context.agent),
+                    question_parent=ParentQuestionRoute(self.generation.run_id, self.namespace,
+                        (state.context.agent or {}).get('id') or 'default', call.call_id, call.arguments)),
                 start_background=lambda invocation, thread: host.start(
                     invocation, thread_id=thread, mcp_enabled=self.mcp_enabled,
                     web_search_enabled=self.web_search_enabled,
                     chat_model=state.context.profile.model,
                     chat_parameters=state.context.parameters,
-                    parent_approval_mode=self._approval_mode(state.context.agent)), owner=self.owner,
+                    parent_approval_mode=self._approval_mode(state.context.agent), parent_namespace=self.namespace), owner=self.owner,
                 conversation_id=self.authorization_conversation_id, parent_run_id=self.generation.run_id,
                 parent_agent_id=(state.context.agent or {}).get("id"),
                 scopes=frozenset(self.scopes), grant_expires=self.grant_expires, database=self.database,
@@ -766,7 +800,7 @@ class AgentRunner:
         finally:
             managed_skill_context.reset(token)
 
-    async def _child(self, invocation, *, profile=None, parameters=None, parent_approval_mode=None):
+    async def _child(self, invocation, *, profile=None, parameters=None, parent_approval_mode=None, question_parent=None):
         async def quiet(text):
             pass
 
@@ -784,6 +818,7 @@ class AgentRunner:
                             authorization_conversation_id=self.authorization_conversation_id,
                             background_deny=self.background_deny,
                             parent_approval_mode=parent_approval_mode or self._approval_mode(),
+                            question_parent=question_parent,
                             task_control_host=self.task_control_host, task_control_id=self.task_control_id,
                             subagent_depth=invocation.remaining_depth,
                             wakeup_lease=self.wakeup_lease,
@@ -794,7 +829,10 @@ class AgentRunner:
 
         history = with_agent_context(self.database, self.owner, invocation.agent,
                                      invocation.messages)
-        return await child.run(history, recursion_limit=invocation.recursion_limit)
+        try:
+            return await child.run(history, recursion_limit=invocation.recursion_limit)
+        except ParentQuestionPending as pending:
+            return json.dumps(pending.question, ensure_ascii=False)
 
     async def _prepare_oauth(self, calls, state):
         """Durably suspend *before* launching side-effecting sibling tools.
@@ -839,6 +877,12 @@ class AgentRunner:
                                "tool_call_id": call.call_id, "tool_name": call.name,
                                "step_id": step["id"]},
                               state, oauth_delta=auth_delta)
+
+    def _request_parent_question(self, payload):
+        self._check_grant()
+        return request_question(self.database, self.owner, self.authorization_conversation_id,
+                                self.generation.run_id, self.namespace,
+                                self.active_config['configurable']['checkpoint_id'], self.question_parent, payload)
 
     async def _pause(self, payload, state, *, approval=False, oauth_delta=None):
         import uuid
@@ -961,7 +1005,7 @@ class AgentRunner:
                 self.cache[replay_key(requested, calls.index(requested))] = record
         elif ask:
             await self._pause(build_approval_payload(ask), state, approval=True)
-        if questions and self.background_deny:
+        if questions and self.background_deny and self.question_parent is None:
             for requested in questions:
                 blocked = "Blocked: Ask User requires foreground human interaction."
                 record = {"proposal": {"name": requested.name,
@@ -982,13 +1026,20 @@ class AgentRunner:
                 await self._completed(question, record, executed=False)
                 self.cache[replay_key(question, calls.index(question))] = record
             else:
-                await self._pause(payload, state)
+                if self.question_parent is None:
+                    await self._pause(payload, state)
+                else:
+                    output = self._request_parent_question(payload)
+                    record = {'proposal': {'name': question.name, 'args': copy.deepcopy(question.arguments)},
+                              'output': output}
+                    await self._completed(question, record)
+                    self.cache[replay_key(question, calls.index(question))] = record
         await self._prepare_oauth(
             [call for call in unresolved if replay_key(call, calls.index(call)) not in self.cache], state,
         )
         outputs = await execute_tool_batch(
             calls, lambda call: self._filtered_invoke(call, state), settled=self.cache,
-            interrupting_names=frozenset({"subagent"}),
+            interrupting_names=frozenset({"subagent", "answer_subagent_question"}),
             is_interrupt=lambda error: isinstance(error, AgentSuspended),
             check_breaker=self._check_grant, on_completed=self._completed,
         )
@@ -1975,7 +2026,10 @@ class AgentRunner:
                 if cached:
                     return cached["output"]
                 if call.name == "ask_user_question":
-                    await self._pause(build_ask_user_payload(call.arguments, call.call_id), state)
+                    payload = build_ask_user_payload(call.arguments, call.call_id)
+                    if self.question_parent is not None:
+                        return self._request_parent_question(payload)
+                    await self._pause(payload, state)
                     raise AssertionError("Suspended question should not return")
                 return await self._filtered_invoke(call, state)
 

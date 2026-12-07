@@ -33,7 +33,7 @@ def is_dangerous(name, arguments):
     # Never trust model-provided descriptions or readOnlyHint annotations.
     from .lsm_tool_registry import _READ_TOOLS
 
-    if name in _READ_TOOLS or name in {"web_search", "web_fetch", "ask_user_question", "subagent", "sleep"}:
+    if name in _READ_TOOLS or name in {"web_search", "web_fetch", "ask_user_question", "answer_subagent_question", "subagent", "sleep"}:
         return False
     if name == "browser_session":
         return arguments.get("action") != "list"
@@ -51,10 +51,11 @@ def is_dangerous(name, arguments):
 def call_decision(mode, legacy_policy, name, arguments):
     # Preserve explicitly configured legacy deny/ask policy. The new modes
     # never expand machine grants or override an existing explicit denial.
-    policy = ask_user_approval_policy(legacy_policy) if name == "ask_user_question" else legacy_policy
+    question_tools = {"ask_user_question", "answer_subagent_question"}
+    policy = ask_user_approval_policy(legacy_policy, name) if name in question_tools else legacy_policy
     legacy = approval_policy_decision(policy, name)
     if legacy and legacy["decision"] in {"deny", "ask"}:
         return legacy
-    if name != "ask_user_question" and (mode == "all" or mode == "dangerous" and is_dangerous(name, arguments)):
+    if name not in question_tools and (mode == "all" or mode == "dangerous" and is_dangerous(name, arguments)):
         return {"decision": "ask"}
     return legacy

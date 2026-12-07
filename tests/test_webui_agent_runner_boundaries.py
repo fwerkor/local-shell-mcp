@@ -162,7 +162,7 @@ async def test_enabled_registry_and_nested_mcp_error_guards(runner_parts, monkey
     assert await obj._invoke(ModelToolCall('call', 'mcp_tool_call', {}), state) == 'called'
     assert calls == ['search', 'call']
 
-    async def check(self, args, *, tool_call_id, parent_run_id, parent_agent_id):
+    async def check(self, args, *, tool_call_id, parent_run_id, parent_agent_id, parent_namespace):
         assert tool_call_id == 'task-poll' and parent_run_id == runner_parts[2].run_id
         return 'queued child'
 

@@ -18,12 +18,13 @@ from collections.abc import Callable
 from typing import Any
 
 from .generations import GenerationConflict, GenerationStore
+from .subagent_questions import public_question
 
 log = logging.getLogger(__name__)
 _SOURCE = "subagent-completion"
 SOURCE_WAKEUP_GUIDANCE = (
     "Automatic completion delivery is enabled for this subagent task. Continue independent work "
-    "if available; otherwise end this turn and the host will resume you when the task finishes. "
+    "if available; otherwise end this turn and the host will resume you when the task finishes or needs your clarification. "
     "Do not repeatedly poll an unchanged running task. Use check_background_task only for "
     "explicit status or control, or as a fallback if automatic delivery is unavailable."
 )
@@ -265,6 +266,16 @@ def _input(db: Any, task: Any, anchor: str) -> str:
     ])
 
 
+def _question_input(question) -> str:
+    prefix = ("Your detached subagent needs clarification. Answer it using your context; "
+              "ask the user only if necessary. Use answer_subagent_question to continue.\n")
+    payload = _json(public_question(question))
+    if len(payload.encode('utf-8')) > 48 * 1024:
+        payload = _json({'question_id': question['id'], 'background_task_id': question['task_id']})
+        prefix += 'Poll check_background_task for the full questions.\n'
+    return prefix + payload
+
+
 def assert_wakeup_lease(database: Any, owner: str, run_id: str,
                         wakeup_lease: tuple[str, str]) -> None:
     """A stale Controller can neither checkpoint nor invoke model tools.
@@ -353,10 +364,14 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
             expiry = row["grant_expires"]
             options = json.loads(row["execution_options"])
             ordinary_chat = options.get("ordinary_chat") is True and row["parent_agent_id"] == "default"
+            question = None
+            if row['status'] == 'pending' and row['child_status'] == 'running' and not options.get('parent_namespace'):
+                question = db.execute('SELECT * FROM subagent_questions WHERE task_id=? AND answer IS NULL '
+                                      'AND notified=0 ORDER BY created_at,id LIMIT 1', (task_id,)).fetchone()
             if row["status"] == "pending":
                 if now - row["created_at"] < _DELAY_MS:
                     continue
-                if row["child_status"] == "running":
+                if row["child_status"] == "running" and question is None:
                     _defer_pending(db, row, now)
                     continue
                 if row["child_status"] == "cancelled":
@@ -389,7 +404,7 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                         lineage.get("parentConversationId") != row["parent_conversation_id"]):
                     _retire(db, task_id, "The child transcript lineage no longer matches its owner")
                     continue
-                if child["status"] in {"running", "requires_action"}:
+                if child["status"] in {"running", "requires_action"} and question is None:
                     _defer_pending(db, row, now)
                     continue  # Child terminal messages are not durable yet.
                 if expiry is not None and expiry <= time.time():
@@ -435,12 +450,15 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                 except (PermissionError, ValueError):
                     _retire(db, task_id, "Parent provider or delegated permission unavailable")
                     continue
+                # The same branch/authorization admission applies to questions and final results.
+                question_id = question['id'] if question is not None else None
+                ask_user = bool(question_id and json.loads(parent['state']).get('askUserEnabled'))
                 try:
                     generation, _ = store.begin(owner, {
                         "conversationId": row["parent_conversation_id"],
                         "parentMessageId": branch,
-                        "text": _input(db, row, original),
-                        "clientRequestId": "subagent-wakeup:" + task_id + (
+                        "text": _question_input(question) if question is not None else _input(db, row, original),
+                        "clientRequestId": ("subagent-question:" + question_id if question_id else "subagent-wakeup:" + task_id) + (
                             ":requeue:" + str(row["requeue_count"])
                             if row["requeue_count"] else ""
                         ),
@@ -448,17 +466,20 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                         **({"provider": options["provider"], "model": profile.model,
                             "web_search": options.get("web_search_enabled", True)}
                            if ordinary_chat else {}),
-                    }, agent, _connection=db)
+                    }, agent, _connection=db, trusted_ask_user=ask_user)
                 except GenerationConflict:
                     _defer_pending(db, row, now)
                     continue
-                db.execute("UPDATE subagent_tasks SET result_claimed=1,result_claim_key=? "
-                           "WHERE id=? AND result_claimed=0", ("wakeup:" + task_id, task_id))
+                if question_id:
+                    db.execute('UPDATE subagent_questions SET notified=1 WHERE id=?', (question_id,))
+                else:
+                    db.execute("UPDATE subagent_tasks SET result_claimed=1,result_claim_key=? "
+                               "WHERE id=? AND result_claimed=0", ("wakeup:" + task_id, task_id))
                 token = _PROCESS + ":" + secrets.token_hex(12)
                 db.execute("UPDATE subagent_wakeups SET status='dispatched',run_id=?,"
-                           "lease_owner=?,lease_until=?,updated_at=? WHERE task_id=? AND status='pending'",
-                           (generation.run_id, token, now + _LEASE_MS, now, task_id))
-                prepared = (generation, profile, agent, owner, scopes, expiry, policy, True, task_id, token)
+                           "lease_owner=?,lease_until=?,updated_at=?,question_id=? WHERE task_id=? AND status='pending'",
+                           (generation.run_id, token, now + _LEASE_MS, now, question_id, task_id))
+                prepared = (generation, profile, agent, owner, scopes, expiry, policy, True, task_id, token, ask_user)
             else:
                 generation = store.get(owner, row["run_id"]) if row["run_id"] else None
                 if generation is None:
@@ -468,6 +489,13 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                                "WHERE id=? AND result_claim_key=?", (task_id, "wakeup:" + task_id))
                     continue
                 if generation.status in {"complete", "requires_action"}:
+                    if row['question_id']:
+                        # The parent's normal HITL resume owns any user pause.
+                        # Rearm the original completion trigger without claiming the child result.
+                        db.execute("UPDATE subagent_wakeups SET status='pending',run_id=NULL,question_id=NULL,"
+                                   "lease_owner=NULL,lease_until=NULL,next_attempt_at=NULL,attempts=0,"
+                                   "failure_history='[]',updated_at=? WHERE task_id=?", (now, task_id))
+                        continue
                     db.execute("UPDATE subagent_wakeups SET status='done',lease_owner=NULL,"
                                "lease_until=NULL,updated_at=? WHERE task_id=?", (now, task_id))
                     continue
@@ -515,9 +543,12 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                 ).rowcount
                 if claimed != 1:
                     continue
-                prepared = (generation, profile, agent, owner, scopes, expiry, policy, False, task_id, token)
+                ask_user = bool(row['question_id'] and db.execute(
+                    "SELECT json_extract(state,'$.askUserEnabled') FROM runs WHERE id=?", (generation.run_id,)
+                ).fetchone()[0])
+                prepared = (generation, profile, agent, owner, scopes, expiry, policy, False, task_id, token, ask_user)
         if prepared is not None:
-            generation, profile, agent, owner, scopes, expiry, policy, new_turn, task_id, token = prepared
+            generation, profile, agent, owner, scopes, expiry, policy, new_turn, task_id, token, ask_user = prepared
             from . import generation_routes as runner
             # The existing scheduler owns provider streaming and tools. It is
             # the only task runner; the wakeup queue only admits trusted turns.
@@ -530,7 +561,7 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                     await dispatch(owner, generation, profile, agent,
                                    native_file_tools=any(v in {"read", "write"} for v in policy.values()),
                                    write_tools=any(v == "write" for v in policy.values()),
-                                   ask_user_enabled=False,
+                                   ask_user_enabled=ask_user,
                                    mcp_enabled=flags["mcp"] and (not ordinary_chat or bool(options.get("mcp_enabled"))),
                                    resume_history=None if new_turn else store.history(
                                        owner, generation.conversation_id,

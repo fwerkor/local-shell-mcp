@@ -406,11 +406,30 @@ CREATE TABLE IF NOT EXISTS subagent_wakeups (
     next_attempt_at INTEGER,
     failure_history TEXT NOT NULL DEFAULT '[]',
     requeue_count INTEGER NOT NULL DEFAULT 0,
+    question_id TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_subagent_wakeups_pending ON
     subagent_wakeups(status,created_at);
+CREATE TABLE IF NOT EXISTS subagent_questions (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    parent_run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    parent_namespace TEXT NOT NULL,
+    parent_agent_id TEXT NOT NULL,
+    parent_call_id TEXT NOT NULL,
+    parent_arguments TEXT NOT NULL,
+    child_run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    task_id TEXT REFERENCES subagent_tasks(id) ON DELETE CASCADE,
+    payload TEXT NOT NULL,
+    answer TEXT,
+    notified INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_subagent_questions_task ON subagent_questions(task_id,answer);
+
 -- Original LibreChat Agent Trigger source admission: separate API-key identity,
 -- envelope idempotency, ordered SQLite lane and per-replica leased dispatch.
 CREATE TABLE IF NOT EXISTS agent_event_source_keys (
@@ -700,6 +719,7 @@ class SQLiteDatabase:
                 ("next_attempt_at", "INTEGER"),
                 ("failure_history", "TEXT NOT NULL DEFAULT '[]'"),
                 ("requeue_count", "INTEGER NOT NULL DEFAULT 0"),
+                ("question_id", "TEXT"),
             ):
                 if column not in existing_wakeup:
                     db.execute(f"ALTER TABLE subagent_wakeups ADD COLUMN {column} {definition}")

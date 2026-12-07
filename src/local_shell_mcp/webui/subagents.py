@@ -119,8 +119,6 @@ def build_subagent_configs(owner: str, parent: dict | None, database: Any, *,
             if description is None:
                 description = f"Delegate a subtask to the {name} agent in an isolated context."
         child = copy.deepcopy(agent)
-        # run.ts buildAgentInput excludes Ask User in every child scope.
-        child["tools"] = [tool for tool in child.get("tools", []) if tool != "ask_user_question"]
         for key in ("initialSummary", "discoveredTools", "initial_summary", "discovered_tools"):
             child.pop(key, None)
         children = []

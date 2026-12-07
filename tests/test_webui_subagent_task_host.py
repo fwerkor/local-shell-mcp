@@ -443,7 +443,7 @@ async def test_ordinary_chat_self_subagent_inherits_model_without_recursive_spaw
         observed.append((active_profile, list(history), kwargs))
         if any(item.get("content") == "isolated task" for item in history):
             names = {t["function"]["name"] for t in kwargs.get("tools", [])}
-            assert "subagent" not in names and "ask_user_question" not in names
+            assert "subagent" not in names and "ask_user_question" in names
             assert not names.intersection({"web_search", "web_fetch"})
             assert kwargs.get("temperature") == 0.3
             yield "child answer"
@@ -556,4 +556,174 @@ async def test_ordinary_chat_background_recovery_and_wakeup(runtime, monkeypatch
                    for m in store.history("local", wakeup.conversation_id, message_id=wakeup.user_message_id))
     finally:
         release.set()
+        await shutdown_subagent_tasks()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('background', [False, True])
+async def test_subagent_question_is_answered_by_parent(runtime, background):
+    database, _, store, child, parent = runtime
+    seen = []
+
+    async def model(profile, history, **kwargs):
+        tools = [m for m in history if m.get('role') == 'tool']
+        if profile.model == 'child':
+            if not tools:
+                assert 'ask_user_question' in {t['function']['name'] for t in kwargs['tools']}
+                yield ModelToolCall('clarify', 'ask_user_question', {'questions': [
+                    {'id': 'format', 'question': 'Which format?'}]})
+            else:
+                seen.append(json.loads(tools[-1]['content']))
+                yield 'child completed'
+        elif not tools:
+            yield ModelToolCall('delegate', 'subagent', {'subagent_type': child['id'],
+                'description': 'Prepare output', 'run_in_background': background})
+        elif tools[-1]['content'] == 'child completed':
+            yield 'parent completed'
+        else:
+            value = json.loads(tools[-1]['content'])
+            if value.get('status') == 'question':
+                yield ModelToolCall('answer', 'answer_subagent_question', {
+                    'question_id': value['question_id'], 'answers': {'format': 'JSON'}})
+            elif value.get('pending_questions'):
+                yield ModelToolCall('answer', 'answer_subagent_question', {
+                    'question_id': value['pending_questions'][0]['question_id'], 'answers': {'format': 'JSON'}})
+            elif value.get('status') == 'completed':
+                assert value['result'] == 'child completed'
+                yield 'parent completed'
+            else:
+                await asyncio.sleep(.3)
+                yield ModelToolCall('poll-' + str(len(tools)), 'check_background_task', {
+                    'background_task_id': value['background_task_id']})
+
+    runner, generation = make_runner(runtime, model)
+    try:
+        result = await asyncio.wait_for(runner.run(store.history('local', generation.conversation_id)), 15)
+        assert result[-1]['content'] == 'parent completed'
+        assert seen == [{'answers': {'format': 'JSON'}}]
+        with database.connect() as db:
+            rows = db.execute('SELECT * FROM subagent_questions').fetchall()
+            assert len(rows) == 1 and rows[0]['answer']
+    finally:
+        await shutdown_subagent_tasks()
+
+
+@pytest.mark.asyncio
+async def test_nested_question_escalation_and_human_resume(runtime):
+    from local_shell_mcp.webui.agent_runtime import AgentSuspended
+
+    database, repo, store, leaf, middle = runtime
+    root = repo.create('local', {'name': 'root', 'provider': 'openAI', 'model': 'root', 'tools': [],
+        'subagents': {'enabled': True, 'allowSelf': False, 'agent_ids': [middle['id']]}})
+    seen = []
+
+    async def model(profile, history, **kwargs):
+        tools = [m for m in history if m.get('role') == 'tool']
+        if profile.model == 'child':
+            if not tools:
+                yield ModelToolCall('leaf-ask', 'ask_user_question', {'questions': [{'id': 'x', 'question': 'X?'}]})
+            else:
+                seen.append(json.loads(tools[-1]['content']))
+                yield 'leaf completed'
+        elif not tools:
+            target = middle if profile.model == 'root' else leaf
+            yield ModelToolCall(profile.model + '-delegate', 'subagent', {
+                'subagent_type': target['id'], 'description': 'Do the task'})
+        elif tools[-1]['content'] in ('leaf completed', 'parent completed'):
+            yield profile.model + ' completed'
+        elif len(tools) == 1:
+            assert json.loads(tools[0]['content'])['status'] == 'question'
+            yield ModelToolCall(profile.model + '-ask', 'ask_user_question', {'questions': [{'id': 'x', 'question': 'X?'}]})
+        else:
+            question = json.loads(tools[0]['content'])
+            answer = json.loads(tools[-1]['content'])['answers']
+            yield ModelToolCall(profile.model + '-answer', 'answer_subagent_question', {
+                'question_id': question['question_id'], 'answers': answer})
+
+    generation, _ = store.begin('local', {'text': 'delegate'}, root)
+    args = dict(scopes=frozenset(), grant_expires=None, stream_tools=model, stream_text=model,
+                on_text=_noop, agent=root, ask_user_enabled=True)
+    first = AgentRunner('local', generation, database, store, **args)
+    with pytest.raises(AgentSuspended):
+        await first.run(store.history('local', generation.conversation_id))
+    pending = store.pending_action('local', generation.run_id)
+    assert pending['namespace'] == '' and pending['payload']['tool_call_id'] == 'root-ask'
+    _, history, _ = store.answer_question('local', generation.run_id, pending['actionId'], {'answers': {'x': 'yes'}})
+    second = AgentRunner('local', generation, database, store, resume_history=history, **args)
+    result = await second.run(history)
+    assert result[-1]['content'] == 'root completed'
+    assert seen == [{'answers': {'x': 'yes'}}]
+    with database.connect() as db:
+        rows = db.execute('SELECT parent_namespace,answer FROM subagent_questions').fetchall()
+    assert len(rows) == 2 and all(row['answer'] for row in rows)
+    assert {row['parent_namespace'] for row in rows} == {'', '/subagent:root-delegate'}
+
+
+@pytest.mark.asyncio
+async def test_background_question_wakes_parent_and_preserves_completion(runtime, monkeypatch):
+    from local_shell_mcp.webui import providers, subagent_wakeup
+    from local_shell_mcp.webui.subagent_questions import answer_question
+
+    database, _, store, child, parent = runtime
+    monkeypatch.setattr(subagent_wakeup, '_DELAY_MS', 0)
+    monkeypatch.setattr(providers, 'provider_config', lambda kind, model: ProviderConfig(
+        'openai', model, 'https://stub.invalid', ''))
+    seen = []
+
+    async def model(profile, history, **kwargs):
+        tools = [m for m in history if m.get('role') == 'tool']
+        if profile.model == 'child':
+            if not tools:
+                yield ModelToolCall('ask', 'ask_user_question', {'questions': [{'id': 'x', 'question': 'X?'}]})
+            else:
+                seen.append(json.loads(tools[-1]['content']))
+                yield 'child completed'
+        elif not tools:
+            yield ModelToolCall('delegate', 'subagent', {'subagent_type': child['id'],
+                'description': 'task', 'run_in_background': True})
+        else:
+            yield 'parent waits'
+
+    runner, generation = make_runner(runtime, model)
+    try:
+        result = await runner.run(store.history('local', generation.conversation_id))
+        handle = json.loads(next(m['content'] for m in result if m.get('role') == 'tool'))
+        task_id = handle['background_task_id']
+        host = SQLiteSubagentTaskHost(database, 'local', generation.conversation_id, stream_tools=model, stream_text=model)
+        store.finish('local', generation.run_id, status='complete', text='parent waits')
+        for _ in range(80):
+            poll = json.loads(await host.check({'background_task_id': task_id}))
+            if poll.get('pending_questions'):
+                break
+            await asyncio.sleep(.05)
+        question = poll['pending_questions'][0]
+        # The wrong parent cannot consume a question even within the same conversation.
+        _, error = answer_question(database, 'local', generation.conversation_id, generation.run_id,
+                                   '/wrong', parent['id'], {'question_id': question['question_id'], 'answers': {'x': 'bad'}})
+        assert error
+        # Restore the child's unanswered checkpoint after controller shutdown.
+        await shutdown_subagent_tasks()
+        await host.check({'background_task_id': task_id})
+        dispatched = []
+
+        async def dispatch(owner, wakeup, profile, agent, **kwargs):
+            dispatched.append((wakeup, kwargs))
+
+        assert await subagent_wakeup.process_wakeups(database, dispatch=dispatch) == 1
+        wakeup, options = dispatched[-1]
+        assert options['ask_user_enabled'] is True
+        history = store.history('local', wakeup.conversation_id, message_id=wakeup.user_message_id)
+        assert question['question_id'] in history[-1]['content']
+        assert host._get(task_id)['result_claimed'] == 0
+        _, error = answer_question(database, 'local', generation.conversation_id, wakeup.run_id,
+                                   '', parent['id'], {'question_id': question['question_id'], 'answers': {'x': 'yes'}})
+        assert error is None
+        store.finish('local', wakeup.run_id, status='complete', text='answered')
+        assert await subagent_wakeup.process_wakeups(database, dispatch=dispatch) == 0
+        await poll_until(host, task_id)
+        assert seen == [{'answers': {'x': 'yes'}}]
+        assert await subagent_wakeup.process_wakeups(database, dispatch=dispatch) == 1
+        assert len(dispatched) == 2 and dispatched[-1][1]['ask_user_enabled'] is False
+        assert host._get(task_id)['result_claimed'] == 1
+    finally:
         await shutdown_subagent_tasks()
