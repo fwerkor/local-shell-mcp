@@ -1129,6 +1129,7 @@ def test_explicit_session_edge_contracts_cover_terminal_and_cleanup_paths(tmp_pa
 
     lease = manager.begin_tool_call(session_id, "call-1", data={"tool": "run_shell"})
     assert lease is not None
+    assert manager.get(session_id, subject="user")["in_flight_calls"] == 1
     with pytest.raises(ValueError, match="while tool calls are in flight"):
         manager.manage("user", action="delete", session_id=session_id)
     assert manager.renew_tool_call({"session_id": session_id, "call_id": "missing"}) is False
@@ -1136,6 +1137,7 @@ def test_explicit_session_edge_contracts_cover_terminal_and_cleanup_paths(tmp_pa
         {"session_id": "s_missing", "call_id": "missing"}, "tool.completed"
     ) is None
     assert manager.finish_tool_call(lease, "tool.completed") is None
+    assert manager.get(session_id, subject="user")["in_flight_calls"] == 0
 
     cancelled = manager.manage("user", action="cancel", session_id=session_id)
     assert cancelled["status"] == "cancelled"

@@ -1,4 +1,3 @@
-import { describe, expect, test } from 'bun:test';
 import { sessionActionConfirm, sessionLifecycleActions } from './sessionActions';
 
 describe('session lifecycle actions', () => {
@@ -9,6 +8,10 @@ describe('session lifecycle actions', () => {
     expect(sessionLifecycleActions({ status: 'completed' })).toEqual([]);
     expect(sessionLifecycleActions({ status: 'cancelled' })).toEqual([]);
     expect(sessionLifecycleActions(null)).toEqual([]);
+    expect(sessionLifecycleActions({ status: 'stale' })).toEqual([]);
+    expect(sessionLifecycleActions({ status: 'active', in_flight_calls: 1 })).toEqual([]);
+    expect(sessionLifecycleActions({ status: 'active', plan: { status: 'active', in_flight_calls: 2 } })).toEqual([]);
+    expect(sessionLifecycleActions({ status: 'active', in_flight_calls: 0 })).toEqual(['finish', 'cancel']);
   });
 
   test('confirms with the localized action name', () => {

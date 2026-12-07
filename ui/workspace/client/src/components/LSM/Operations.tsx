@@ -20,11 +20,27 @@ export default function Operations({ section }: { section: View }) {
   const [error, setError] = useState('');
   const [selected, setSelected] = useState('');
   const requestVersion = useRef(0);
-  const [detail, setDetail] = useState<RecordValue | null>(null);
+  const [remoteDetail, setRemoteDetail] = useState<RecordValue | null>(null);
+  const [inspected, setInspected] = useState<{ id: string; revision: number; data: RecordValue } | null>(null);
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const [invite, setInvite] = useState<Invite | null>(null);
   const [refreshId, setRefreshId] = useState(0);
+  const detail = section === 'remotes' ? remoteDetail :
+    inspected?.id === selected && inspected.revision === refreshId ? inspected.data : null;
+
+  useEffect(() => {
+    if (!selected || section === 'remotes') return;
+    let current = true;
+    const path = section === 'sessions' ? 'logical-sessions/detail' : 'audit/detail';
+    const params: Record<string, string> = section === 'sessions' ? { session_id: selected } : { id: selected };
+    void read<RecordValue>(path, params).then(data => {
+      if (current) { setInspected({ id: selected, revision: refreshId, data }); setError(''); }
+    }).catch(e => {
+      if (current) setError(String(e));
+    });
+    return () => { current = false; };
+  }, [read, section, selected, refreshId]);
 
   const refresh = async () => {
     const version = ++requestVersion.current;
@@ -54,14 +70,15 @@ export default function Operations({ section }: { section: View }) {
         setInvite(result as Invite);
       }
       setError('');
-      if (clear) { setSelected(''); setDetail(null); }
+      if (clear) { setSelected(''); setRemoteDetail(null); setInspected(null); }
       setRefreshId(n => n + 1);
-    } catch (e) { setError(String(e)); }
+    } catch (e) {
+      setError(String(e));
+      if (path === 'logical-sessions/finish' || path === 'logical-sessions/cancel') {
+        setInspected(null);
+      }
+    }
     finally { setBusy(false); }
-  };
-  const inspect = async (path: string, params: Record<string, string>) => {
-    try { setDetail(await read<RecordValue>(path, params)); setError(''); }
-    catch (e) { setError(String(e)); }
   };
   const sessionRows = (payload?.sessions as RecordValue[] | undefined) ?? [];
   const remoteRows = (payload?.machines as RecordValue[] | undefined) ?? [];
@@ -115,9 +132,10 @@ export default function Operations({ section }: { section: View }) {
             const id = keyFor(item, i);
             return <button key={id + i} className={row + (selected === id ? ' bg-surface-active-alt' : '')}
               onClick={() => {
-                setSelected(id); setDetail(item);
-                if (section === 'sessions') void inspect('logical-sessions/detail', { session_id: id });
-                if (section === 'audit') void inspect('audit/detail', { id });
+                if (section === 'remotes') setRemoteDetail(item);
+                else if (selected !== id) setInspected(null);
+                else setRefreshId(n => n + 1);
+                setSelected(id);
               }}>
               <div className="flex items-center justify-between gap-2">
                 <strong className="truncate font-medium">{labelFor(item)}</strong>

@@ -174,6 +174,7 @@ class LogicalSession:
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "progress": self.progress.public_state(),
+            "in_flight_calls": in_flight_calls,
             "plan": (
                 self.plan.public_state(
                     in_flight_calls=in_flight_calls, session_active=self.status == "active"
