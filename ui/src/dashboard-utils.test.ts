@@ -24,6 +24,15 @@ describe("dashboard trends", () => {
     expect(chart.every((row) => row.length === 9)).toBe(true)
     expect(chart.join("")) .toContain("█")
   })
+
+  test("leaves a gap for a non-finite sample instead of a blank or full bar", () => {
+    const line = sparkline([0, Number.NaN, 100], 3)
+    expect(line).toHaveLength(3)
+    expect(line).toContain("·")
+    expect(line).not.toContain("undefined")
+    const chart = areaChart([Number.POSITIVE_INFINITY], 4, 2)
+    expect(chart.every((row) => row.trim() === "")).toBe(true)
+  })
 })
 
 describe("dashboard formatting", () => {
