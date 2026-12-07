@@ -132,6 +132,12 @@ async def open_entry(entry, timeout=30, *, plugin_id=None):
             storage = root() / "storage" / hashlib.sha256(
                 (plugin_id or str(entry)).encode()).hexdigest()
             catalog = await host.call("init", {"entry": str(entry), "storage": str(storage)})
+            missing = [provider["id"] for provider in catalog if provider.get("needsCatalog")]
+            if missing:
+                from ..model_metadata import plugin_provider_sources
+                sources = await plugin_provider_sources(missing)
+                if sources:
+                    catalog = await host.call("seedCatalog", {"sources": sources})
             yield host, catalog
         finally:
             await host.close()

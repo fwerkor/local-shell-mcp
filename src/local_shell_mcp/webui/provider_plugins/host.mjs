@@ -51,7 +51,7 @@ function modelCatalog(id, catalog, baseURL) {
     output: model.limit?.output,
     status: model.status,
   })).filter(model => model.status !== 'deprecated');
-  return { id, name: text(provider.name, id), models, methods: methods(providers.get(id)), ...(v2 ? {version: 2} : {}) };
+  return { id, name: text(provider.name, id), models, methods: methods(providers.get(id)), ...(v2 ? {version: 2} : {needsCatalog: provider.models === undefined}) };
 }
 
 async function init({ entry, storage }) {
@@ -75,6 +75,17 @@ async function init({ entry, storage }) {
     if (typeof id === 'string' && id && Array.isArray(hooks.auth.methods)) {
       providers.set(id, hooks);
     }
+  }
+  return [...providers.keys()].map(id => modelCatalog(id));
+}
+
+// Only seed missing V1 sources. Never override a plugin's own model catalog,
+// including an explicitly empty one, or change V2's source contract.
+function seedCatalog({sources}) {
+  if (!initialized || v2 || !sources || typeof sources !== 'object') fail();
+  for (const [id, source] of Object.entries(sources)) {
+    if (!providers.has(id) || config.provider[id]?.models !== undefined) continue;
+    config.provider[id] = {...source, ...config.provider[id]};
   }
   return [...providers.keys()].map(id => modelCatalog(id));
 }
@@ -283,7 +294,7 @@ function frame(value) {
   return new Promise((resolve, reject) => send(JSON.stringify(value) + '\n', error => error ? reject(error) : resolve()));
 }
 
-const handlers = { init, providers: () => [...providers.keys()].map(id => modelCatalog(id)), prompt: nextPrompt, validate: nextPrompt, apiKey, authorize, callback, discover, usage, fetch: streamFetch };
+const handlers = { init, seedCatalog, providers: () => [...providers.keys()].map(id => modelCatalog(id)), prompt: nextPrompt, validate: nextPrompt, apiKey, authorize, callback, discover, usage, fetch: streamFetch };
 for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   let id = null;
   try {

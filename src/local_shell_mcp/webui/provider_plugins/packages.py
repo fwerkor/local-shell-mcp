@@ -84,8 +84,13 @@ async def ensure_bun():
         raise ValueError("Bun or npm must be installed on the controller")
     directory = root() / "runtime"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # npm otherwise walks upward to the nearest package.json or node_modules.
+    manifest = directory / "package.json"
+    if not manifest.exists():
+        manifest.write_text('{"private":true}', encoding="utf-8")
     # Pin the runtime to the same tested version as the image builder.
-    await _command(npm, "install", "--no-audit", "--no-fund", "bun@1.3.14", cwd=directory)
+    await _command(npm, "install", "--prefix", str(directory), "--no-audit", "--no-fund",
+                   "bun@1.3.14", cwd=directory)
     found = bun_path()
     if not found:
         raise ValueError("Bun installation failed")

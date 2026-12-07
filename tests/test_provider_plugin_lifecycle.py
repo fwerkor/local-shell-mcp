@@ -65,7 +65,11 @@ async def test_bun_installation_checks_actual_runtime(plugin_state, monkeypatch)
     monkeypatch.setattr(packages, '_command', command)
     with pytest.raises(ValueError, match='Bun installation failed'):
         await packages.ensure_bun()
-    command.assert_awaited_once()
+    command.assert_awaited_once_with(
+        'npm', 'install', '--prefix', str(plugin_state / 'runtime'),
+        '--no-audit', '--no-fund', 'bun@1.3.14', cwd=plugin_state / 'runtime',
+    )
+    assert json.loads((plugin_state / 'runtime/package.json').read_text()) == {'private': True}
     binary = plugin_state / 'runtime/node_modules/.bin' / ('bun.exe' if sys.platform == 'win32' else 'bun')
     binary.parent.mkdir(parents=True)
     binary.touch()

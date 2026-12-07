@@ -179,3 +179,30 @@ async def test_saved_channel_upstream_and_manual_precedence(setup_profiles, monk
         assert current["discovered_model_contexts"] == {"same": 128000, "manual": 64000}
         assert current["model_contexts"] == {"same": 128000, "manual": 16000}
         assert current["model_context_overrides"] == {"manual": 16000}
+
+
+@pytest.mark.asyncio
+async def test_plugin_source_projection_and_exact_provider(monkeypatch):
+    text = {"modalities": {"output": ["text"]}, "limit": {"context": 128000, "output": 16000}}
+    catalog = model_metadata._parse_catalog({
+        "openai": {"name": "OpenAI", "npm": "@ai-sdk/openai", "models": {
+            "coder": text,
+            "embedding": {**text, "type": "embedding"},
+            "image": {**text, "modalities": {"output": ["image"]}},
+            "old": {**text, "status": "deprecated"},
+            "other-sdk": {**text, "provider": {"npm": "@ai-sdk/anthropic"}},
+        }},
+        "unknown": {"npm": "@ai-sdk/openai", "models": {"coder": text}},
+    })
+    from unittest.mock import AsyncMock
+    get = AsyncMock(return_value=catalog)
+    monkeypatch.setattr(model_metadata._cache, "get", get)
+    assert await model_metadata.plugin_provider_sources(["unknown"]) == {}
+    get.assert_not_awaited()
+    sources = await model_metadata.plugin_provider_sources(["openai", "unknown"])
+    assert sources == {"openai": {
+        "name": "OpenAI", "npm": "@ai-sdk/openai", "api": OPENAI,
+        "models": {"coder": {"id": "coder", "name": "coder",
+                             "limit": {"context": 128000, "output": 16000}}},
+    }}
+    assert catalog.contexts["openai"]["embedding"] == 128000
