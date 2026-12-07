@@ -79,8 +79,13 @@ rotation, cancellation and migration. No real third-party Codex plugin has
 been verified. The V2 fixture exercises both code and automatic OAuth flows, refresh,
 persistent storage, dual exports, form validation, account-specific model
 discovery and loopback HTTP streaming with request/response hooks. It was
-also loaded through the published SDK. V2 plugins must supply their provider
-source definitions; the full OpenCode built-in catalog is not emulated.
+also loaded through the published SDK. V1 authentication-only plugins can use a bounded text-model source from the
+shared public models.dev cache, matched by the declared provider ID. Explicit
+plugin model catalogs take precedence, and loader endpoint overrides still
+apply. This fallback is not an account entitlement check; the provider may
+reject models unavailable to the authorized account. V2 plugins must supply
+their provider source definitions; the full OpenCode built-in catalog is not
+emulated.
 Effect plugins, command/external/env authentication methods, manual redirect
 submission to an automatic callback, custom SDK/driver execution, WebSocket,
 session/agent/tool hooks and pi packages are outside this provider subset.

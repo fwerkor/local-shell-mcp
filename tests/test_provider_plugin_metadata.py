@@ -13,8 +13,8 @@ RUNTIME = shutil.which('bun') or shutil.which('node')
 
 @unittest.skipUnless(RUNTIME, 'requires Bun or Node')
 class ProviderPluginMetadataTest(unittest.TestCase):
-    def rpc(self, *requests):
-        messages = [{'id': 0, 'method': 'init', 'params': {'entry': str(FIXTURE)}}]
+    def rpc(self, *requests, fixture=FIXTURE):
+        messages = [{'id': 0, 'method': 'init', 'params': {'entry': str(fixture)}}]
         messages.extend({'id': i, 'method': method, 'params': params}
                         for i, (method, params) in enumerate(requests, 1))
         result = subprocess.run([RUNTIME, str(HOST)], input=''.join(json.dumps(msg) + '\n' for msg in messages),
@@ -30,6 +30,27 @@ class ProviderPluginMetadataTest(unittest.TestCase):
         self.assertEqual([m['type'] for m in provider['methods']], ['api', 'oauth', 'oauth'])
         model, = provider['models']
         self.assertEqual((model['id'], model['context'], model['output']), ('coder', 200000, 32000))
+
+    def test_seed_only_missing_v1_models(self):
+        source = {'name': 'OpenAI', 'npm': '@ai-sdk/openai', 'api': 'https://api.openai.com/v1',
+                  'models': {'coder': {'id': 'coder', 'limit': {'context': 128000}}}}
+        _, seeded, discovered = self.rpc(
+            ('seedCatalog', {'sources': {'openai': source, 'undeclared': source}}),
+            ('discover', {'provider': 'openai', 'auth': {
+                'type': 'oauth', 'access': 'fixture-access', 'refresh': 'fixture-refresh',
+                'expires': 4102444800000,
+            }}),
+            fixture=FIXTURE.with_name('auth-only.mjs'),
+        )
+        provider, = seeded['result']
+        self.assertEqual(provider['id'], 'openai')
+        self.assertFalse(provider['needsCatalog'])
+        model, = discovered['result']['models']
+        self.assertEqual((model['id'], model['npm'], model['api'], model['context']),
+                         ('coder', '@ai-sdk/openai', 'https://account.example.invalid/v1', 128000))
+        _, seeded = self.rpc(('seedCatalog', {'sources': {'acme': source}}))
+        model, = seeded['result'][0]['models']
+        self.assertEqual(model['apiId'], 'wire-coder')
 
     def test_prompts(self):
         def question(answers):
@@ -113,6 +134,23 @@ class PluginRuntimeTest(unittest.IsolatedAsyncioTestCase):
         usage = next(event for event in events if isinstance(event, ModelUsage))
         self.assertIsNotNone(usage)
         self.assertNotIn("plugin=", repr(config))
+
+    async def test_runtime_seeds_auth_only_plugin(self):
+        from unittest.mock import AsyncMock, patch
+        from local_shell_mcp.webui.provider_plugins.runtime import open_entry
+        from local_shell_mcp.webui.provider_plugins import model_channel_metadata
+        source = {'npm': '@ai-sdk/openai', 'api': 'https://api.openai.com/v1',
+                  'models': {'coder': {'id': 'coder', 'limit': {'context': 128000}}}}
+        with patch('local_shell_mcp.webui.model_metadata.plugin_provider_sources',
+                   new=AsyncMock(return_value={'openai': source})) as get:
+            async with open_entry(FIXTURE.with_name('auth-only.mjs')) as (host, catalog):
+                get.assert_awaited_once_with(['openai'])
+                self.assertEqual(catalog[0]['models'][0]['id'], 'coder')
+                auth = {'type': 'oauth', 'access': 'fixture-access', 'refresh': 'fixture-refresh',
+                        'expires': 4102444800000}
+                discovered = await host.call('discover', {'provider': 'openai', 'auth': auth})
+                self.assertEqual(model_channel_metadata(discovered['models'][0])['base_url'],
+                                 'https://account.example.invalid/v1')
 
     async def test_unapproved_plugin_rejected(self):
         from local_shell_mcp.webui.provider_plugins.runtime import PluginError, open_plugin

@@ -70,6 +70,7 @@ def _provider(kind: str, base: str) -> str | None:
 class ModelCatalog:
     contexts: dict[str, dict[str, int]] = field(default_factory=dict)
     outputs: dict[str, dict[str, int]] = field(default_factory=dict)
+    plugin_sources: dict[str, dict] = field(default_factory=dict)
 
 
 def _parse_catalog(data: dict) -> ModelCatalog:
@@ -81,16 +82,47 @@ def _parse_catalog(data: dict) -> ModelCatalog:
         models = entry.get("models") if isinstance(entry, dict) else None
         if not isinstance(models, dict):
             continue
+        # V1 authentication plugins may expect OpenCode's built-in provider
+        # source. Keep a bounded, text-generation-only projection separately
+        # from context metadata used by ordinary API channels.
+        sdk = entry.get("npm")
+        api = entry.get("api") or {
+            "openai": "https://api.openai.com/v1",
+            "anthropic": "https://api.anthropic.com/v1",
+            "google": "https://generativelanguage.googleapis.com/v1beta",
+        }.get(provider)
+        source_models = {}
         for model, item in models.items():
             if not (isinstance(model, str) and isinstance(item, dict) and item.get("id", model) == model):
                 continue
             limit = item.get("limit")
+            modalities = item.get("modalities")
+            if (isinstance(sdk, str) and isinstance(modalities, dict)
+                    and isinstance(modalities.get("output"), list)
+                    and "text" in modalities["output"]
+                    and item.get("type") in (None, "language", "chat", "text")
+                    and item.get("status") != "deprecated"
+                    and 0 < len(model) <= 200 and model.strip() == model
+                    and not any(ord(char) < 32 for char in model)):
+                override = item.get("provider") or {}
+                if isinstance(override, dict) and override.get("npm", sdk) == sdk and override.get("api", api) == api:
+                    source_models[model] = {
+                        "id": model, "name": item.get("name", model),
+                        "limit": {key: value for key, value in (limit or {}).items()
+                                  if key in ("context", "output") and type(value) is int and 0 < value <= 2_000_000}
+                                  if isinstance(limit, dict) else {},
+                    }
             if not isinstance(limit, dict):
                 continue
             for field_name, target in (("context", result.contexts), ("output", result.outputs)):
                 value = limit.get(field_name)
                 if type(value) is int and 0 < value <= 2_000_000:
                     target.setdefault(provider, {})[model] = value
+        if source_models and len(source_models) <= 128:
+            result.plugin_sources[provider] = {
+                "name": entry.get("name", provider), "npm": sdk, "api": api,
+                "models": source_models,
+            }
     if not result.contexts and not result.outputs:
         raise ValueError("No supported providers in public model catalog")
     return result
@@ -138,6 +170,15 @@ class _CatalogCache:
 
 
 _cache = _CatalogCache()
+
+
+async def plugin_provider_sources(providers: list[str]) -> dict:
+    """Return public source metadata only for explicitly declared V1 providers."""
+    requested = _PROVIDERS.intersection(providers)
+    if not requested:
+        return {}
+    catalog = await _cache.get()
+    return {key: catalog.plugin_sources[key] for key in requested if key in catalog.plugin_sources}
 
 
 async def fill_missing_contexts(kind: str, base: str, models: dict[str, int | None], *,
