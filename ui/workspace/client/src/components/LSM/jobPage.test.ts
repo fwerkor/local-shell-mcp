@@ -1,4 +1,3 @@
-import { describe, expect, test } from 'bun:test';
 import { jobPageLabel, jobStatusClass } from './jobPage';
 
 describe('job list presentation', () => {
