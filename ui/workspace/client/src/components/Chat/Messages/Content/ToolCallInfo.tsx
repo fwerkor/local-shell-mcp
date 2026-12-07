@@ -4,7 +4,7 @@ import { Tools } from 'librechat-data-provider';
 import type { TAttachment, UIResource } from 'librechat-data-provider';
 import UIResourceRenderer, { isSupportedUIResource } from '~/components/MCPUIResource/Renderer';
 import { useOptionalMessagesOperations } from '~/Providers';
-import { useLocalize, useExpandCollapse } from '~/hooks';
+import { useLocalize, useExpandCollapse, useLazyCollapseBody } from '~/hooks';
 import UIResourceCarousel from './UIResourceCarousel';
 import { OutputRenderer } from './ToolOutput';
 import { handleUIAction, cn } from '~/utils';
@@ -103,8 +103,9 @@ export default function ToolCallInfo({
 }) {
   const localize = useLocalize();
   const { ask } = useOptionalMessagesOperations();
-  const [showParams, setShowParams] = useState(false);
-  const { style: paramsExpandStyle, ref: paramsExpandRef } = useExpandCollapse(showParams);
+  const [showResult, setShowResult] = useState(false);
+  const { style: resultExpandStyle, ref: resultExpandRef } = useExpandCollapse(showResult);
+  const { shouldRenderBody, mountBody, handleTransitionEnd } = useLazyCollapseBody(showResult);
 
   const hasParams = useMemo(() => {
     if (!input || input.trim().length === 0) {
@@ -131,9 +132,9 @@ export default function ToolCallInfo({
 
   return (
     <div className="w-full px-3 py-3.5">
-      {output && <OutputRenderer text={output} />}
+      {hasParams && <InputRenderer input={input} />}
       {output && hasParams && <div className="my-2 border-t border-border-light" />}
-      {hasParams && (
+      {output && (
         <>
           <button
             type="button"
@@ -141,21 +142,28 @@ export default function ToolCallInfo({
               'inline-flex items-center gap-1 text-xs text-text-secondary',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-heavy',
             )}
-            onClick={() => setShowParams((prev) => !prev)}
-            aria-expanded={showParams}
+            onClick={() => {
+              mountBody();
+              setShowResult((prev) => !prev);
+            }}
+            aria-expanded={showResult}
           >
-            <span>{localize('com_ui_parameters')}</span>
+            <span>{localize('com_ui_result')}</span>
             <ChevronDown
               className={cn(
                 'size-3 shrink-0 transition-transform duration-200 ease-out',
-                showParams && 'rotate-180',
+                showResult && 'rotate-180',
               )}
               aria-hidden="true"
             />
           </button>
-          <div style={paramsExpandStyle}>
-            <div className="overflow-hidden pt-1" ref={paramsExpandRef}>
-              <InputRenderer input={input} />
+          <div style={resultExpandStyle} onTransitionEnd={handleTransitionEnd}>
+            <div className="overflow-hidden" ref={resultExpandRef}>
+              {shouldRenderBody && (
+                <div className="pt-1">
+                  <OutputRenderer text={output} />
+                </div>
+              )}
             </div>
           </div>
         </>
