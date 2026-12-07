@@ -1,4 +1,3 @@
-import { describe, expect, test } from 'bun:test';
 import { previewPixels } from './imagePreview';
 
 describe('image previews', () => {
@@ -11,5 +10,9 @@ describe('image previews', () => {
     expect(previewPixels(btoa('no'), 1, 1)).toBeNull();
     expect(previewPixels('@@@', 1, 1)).toBeNull();
     expect(previewPixels(btoa('rgba'), 0, 1)).toBeNull();
+    expect(previewPixels('', 1, 1)).toBeNull();
+    expect(previewPixels(undefined, 1, 1)).toBeNull();
+    expect(previewPixels(btoa('rgba'), undefined, 1)).toBeNull();
+    expect(previewPixels(btoa('rgba'), 1.5, 1)).toBeNull();
   });
 });

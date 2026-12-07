@@ -75,11 +75,11 @@ function ImagePreview({ preview }: { preview: Preview }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas || !preview.rgba || !preview.width || !preview.height) return;
+    if (!canvas) return;
     const raw = previewPixels(preview.rgba, preview.width, preview.height);
     const context = canvas.getContext('2d');
     if (!context) return;
-    if (!raw) { context.clearRect(0, 0, canvas.width, canvas.height); return; }
+    if (!raw || !preview.width || !preview.height) { context.clearRect(0, 0, canvas.width, canvas.height); return; }
     context.putImageData(new ImageData(raw, preview.width, preview.height), 0, 0);
   }, [preview]);
   return <div className="flex h-full items-center justify-center overflow-auto p-4"><canvas ref={ref} role="img" aria-label={localize('com_lsm_preview')} width={preview.width} height={preview.height} className="max-h-full max-w-full object-contain" /></div>;
