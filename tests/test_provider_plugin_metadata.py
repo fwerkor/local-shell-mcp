@@ -137,8 +137,9 @@ class PluginRuntimeTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_runtime_seeds_auth_only_plugin(self):
         from unittest.mock import AsyncMock, patch
-        from local_shell_mcp.webui.provider_plugins.runtime import open_entry
+
         from local_shell_mcp.webui.provider_plugins import model_channel_metadata
+        from local_shell_mcp.webui.provider_plugins.runtime import open_entry
         source = {'npm': '@ai-sdk/openai', 'api': 'https://api.openai.com/v1',
                   'models': {'coder': {'id': 'coder', 'limit': {'context': 128000}}}}
         with patch('local_shell_mcp.webui.model_metadata.plugin_provider_sources',
