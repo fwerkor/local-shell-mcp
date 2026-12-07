@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -83,6 +84,33 @@ def test_oauth_code_store_loader_handles_rows_and_invalid_store(
     store.values[oauth_module.OAUTH_CODE_STORE_FILE_NAME] = b'{"version":1,"codes":"bad"}'
     oauth_module._load_codes_locked()
     assert oauth_module._CODES == {}
+
+def test_oauth_refresh_store_skips_malformed_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = int(time.time())
+    settings = SimpleNamespace(state_backend="memory")
+    monkeypatch.setattr(oauth_module, "get_settings", lambda: settings)
+    store = _MemoryStateStore(
+        {
+            oauth_module.REFRESH_STORE: __import__("json").dumps(
+                {
+                    "good": {"expires_at": now + 60, "client_id": "web"},
+                    "expired": {"expires_at": now - 5, "client_id": "old"},
+                    "missing": {"client_id": "broken"},
+                    "text": "not-a-row",
+                    "flag": {"expires_at": True},
+                }
+            ).encode()
+        }
+    )
+    monkeypatch.setattr(oauth_module, "get_state_store", lambda: store)
+
+    grants = oauth_module._read_refresh_grants()
+
+    assert list(grants) == ["good"]
+    with pytest.raises(ValueError, match="Invalid OAuth refresh store"):
+        store.values[oauth_module.REFRESH_STORE] = b"[]"
+        oauth_module._read_refresh_grants()
+
 
 def test_oauth_invalid_top_level_fields(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     settings = SimpleNamespace(

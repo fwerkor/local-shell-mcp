@@ -826,6 +826,16 @@ def _refresh_family(token: str) -> str | None:
     return parts[0]
 
 
+def _refresh_grant_is_current(row: Any, now: int) -> bool:
+    """Ignore a corrupt grant instead of failing every refresh on the store."""
+    if not isinstance(row, dict):
+        return False
+    expires_at = row.get("expires_at")
+    if isinstance(expires_at, bool) or not isinstance(expires_at, (int, float)):
+        return False
+    return expires_at > now
+
+
 def _read_refresh_grants() -> dict[str, Any]:
     raw = get_state_store().read_bytes(REFRESH_STORE)
     if raw is None:
@@ -834,7 +844,7 @@ def _read_refresh_grants() -> dict[str, Any]:
     if not isinstance(grants, dict):
         raise ValueError("Invalid OAuth refresh store")
     now = int(time.time())
-    return {key: row for key, row in grants.items() if row["expires_at"] > now}
+    return {key: row for key, row in grants.items() if _refresh_grant_is_current(row, now)}
 
 
 def _save_refresh_grants(grants: dict[str, Any]) -> None:
