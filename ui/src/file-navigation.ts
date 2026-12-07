@@ -40,6 +40,15 @@ export function highlightedRowIndex(
   return selectionIndexForPath(entries, targetPath) ?? -1
 }
 
+export function fileListKey(
+  key: { name: string; shift?: boolean },
+  options: { directoryUnavailable: boolean },
+): "refresh" | "rename" | null {
+  if (key.name !== "r") return null
+  if (options.directoryUnavailable || key.shift) return "refresh"
+  return "rename"
+}
+
 export function pathBreadcrumbs(path: string): PathBreadcrumb[] {
   if (!path || path === ".") return [{ label: ".", path: "." }]
 

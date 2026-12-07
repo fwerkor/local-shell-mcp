@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import {
   DOUBLE_CLICK_WINDOW_MS,
   highlightedRowIndex,
+  fileListKey,
   isDoubleClick,
   pathBreadcrumbs,
   selectionIndexForPath,
@@ -29,6 +30,16 @@ describe("file pointer navigation", () => {
     const entries = [{ path: "src" }, { path: "tests" }]
     expect(highlightedRowIndex(entries, "docs")).toBe(-1)
     expect(highlightedRowIndex(entries, "tests")).toBe(1)
+  })
+})
+
+describe("file list keys", () => {
+  test("refreshes a failed directory with r, and renames only when it loaded", () => {
+    expect(fileListKey({ name: "r" }, { directoryUnavailable: true })).toBe("refresh")
+    expect(fileListKey({ name: "r", shift: true }, { directoryUnavailable: true })).toBe("refresh")
+    expect(fileListKey({ name: "r" }, { directoryUnavailable: false })).toBe("rename")
+    expect(fileListKey({ name: "r", shift: true }, { directoryUnavailable: false })).toBe("refresh")
+    expect(fileListKey({ name: "n" }, { directoryUnavailable: true })).toBeNull()
   })
 })
 
