@@ -6,7 +6,7 @@ import { webClipboardClearSequence, webClipboardSequence } from "./clipboard-pro
 import { EmptyState, KeyHint, Loading, Modal, Panel, formatAge, useVisibleRows } from "./components"
 import { handleSelectionScroll } from "./mouse"
 import { cyclePane, scrollPaneForKey } from "./pane-navigation"
-import { remoteSystemInfo, remoteVersion } from "./remotes-utils"
+import { inviteResultAction, remoteSystemInfo, remoteVersion } from "./remotes-utils"
 import { clampIndex } from "./state-utils"
 import { screenTheme, theme } from "./theme"
 import type { InvitePayload, Machine } from "./types"
@@ -255,7 +255,9 @@ export function RemotesScreen({
       return
     }
     if (dialog.type === "invite-result") {
-      if (key.name === "escape" || key.name === "return") setDialog({ type: "none" })
+      const action = inviteResultAction(key.name, browserClipboardEnabled)
+      if (action === "close") setDialog({ type: "none" })
+      if (action === "copy") process.stdout.write(webClipboardSequence(dialog.invite.command))
       return
     }
     if (dialog.type === "reset") {
