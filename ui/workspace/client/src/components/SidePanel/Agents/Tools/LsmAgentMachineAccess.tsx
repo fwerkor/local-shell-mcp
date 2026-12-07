@@ -122,7 +122,7 @@ export default function LsmAgentMachineAccess() {
             )}
           </span>
           <select
-            aria-label={`${machine} machine access`}
+            aria-label={`${machine} ${localize('com_lsm_agent_machine_access')}`}
             value={legacy ? 'legacy' : (selected?.[machine] ?? 'inherit')}
             onChange={(event) => change(machine, event.target.value as Access | 'inherit')}
             disabled={isError || legacy}
