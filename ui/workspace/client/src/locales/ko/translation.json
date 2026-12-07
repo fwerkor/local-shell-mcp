@@ -3121,6 +3121,7 @@
   "com_lsm_workspace_no_file": "Open a file from the explorer.",
   "com_lsm_workspace_select_window": "창을 선택하세요",
   "com_lsm_workspace_reconnect": "다시 연결",
+  "com_lsm_workspace_fullscreen": "전체 화면",
   "com_lsm_workspace_toggle_explorer": "파일 전환",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",

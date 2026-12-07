@@ -3121,6 +3121,7 @@
   "com_lsm_workspace_no_file": "Open a file from the explorer.",
   "com_lsm_workspace_select_window": "Pasirinkite langą",
   "com_lsm_workspace_reconnect": "Prisijungti iš naujo",
+  "com_lsm_workspace_fullscreen": "Visas ekranas",
   "com_lsm_workspace_toggle_explorer": "Perjungti failus",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",

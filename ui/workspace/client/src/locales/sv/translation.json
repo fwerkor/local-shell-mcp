@@ -3121,6 +3121,7 @@
   "com_lsm_workspace_no_file": "Open a file from the explorer.",
   "com_lsm_workspace_select_window": "Välj ett fönster",
   "com_lsm_workspace_reconnect": "Återanslut",
+  "com_lsm_workspace_fullscreen": "Helskärm",
   "com_lsm_workspace_toggle_explorer": "Växla filer",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",

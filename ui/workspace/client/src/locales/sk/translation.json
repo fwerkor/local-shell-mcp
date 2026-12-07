@@ -3121,6 +3121,7 @@
   "com_lsm_workspace_no_file": "Open a file from the explorer.",
   "com_lsm_workspace_select_window": "Vyberte okno",
   "com_lsm_workspace_reconnect": "Znovu sa pripojte",
+  "com_lsm_workspace_fullscreen": "Celá obrazovka",
   "com_lsm_workspace_toggle_explorer": "Prepínať súbory",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",

@@ -3121,6 +3121,7 @@
   "com_lsm_workspace_no_file": "Open a file from the explorer.",
   "com_lsm_workspace_select_window": "یک پنجره را انتخاب کنید",
   "com_lsm_workspace_reconnect": "اتصال مجدد",
+  "com_lsm_workspace_fullscreen": "تمام‌صفحه",
   "com_lsm_workspace_toggle_explorer": "تغییر وضعیت فایل ها",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",

@@ -3121,6 +3121,7 @@
   "com_lsm_workspace_no_file": "Open a file from the explorer.",
   "com_lsm_workspace_select_window": "Chọn một cửa sổ",
   "com_lsm_workspace_reconnect": "Kết nối lại",
+  "com_lsm_workspace_fullscreen": "Toàn màn hình",
   "com_lsm_workspace_toggle_explorer": "Chuyển đổi tập tin",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
