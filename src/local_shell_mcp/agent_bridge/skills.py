@@ -436,7 +436,7 @@ def scan_agent_skills(
     if len(candidates) > skill_limit:
         _append_warning(
             warnings,
-            f"Skill list truncated at {skill_limit} directories",
+            f"Skill list truncated at {skill_limit} skills",
         )
         candidates = candidates[:skill_limit]
 
