@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 import uuid
 from dataclasses import dataclass
@@ -10,6 +11,8 @@ from .runtime import open_plugin
 
 _TTL = 600
 _MAX_FLOWS = 8
+_MAX_COMPLETED = 64
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -21,6 +24,7 @@ class Flow:
     descriptor: dict | None = None
     state: str = "pending"
     name: str | None = None
+    error: str | None = None
 
 
 _flows: dict[str, Flow] = {}
@@ -39,12 +43,17 @@ async def start(plugin, params, save):
     _prune()
     if sum(flow.state == "pending" for flow in _flows.values()) >= _MAX_FLOWS:
         raise ValueError("Too many pending plugin sign-ins")
+    # Bound terminal status retention while allowing a lost poll response to be retried.
+    completed = [key for key, item in _flows.items() if item.state != "pending"]
+    for key in completed[:max(0, len(completed) - _MAX_COMPLETED + 1)]:
+        _flows.pop(key, None)
     loop = asyncio.get_running_loop()
     flow = Flow(time.monotonic() + _TTL, loop.create_future(), loop.create_future())
     identity = uuid.uuid4().hex
     _flows[identity] = flow
 
     async def run():
+        stage = "start"
         try:
             async with asyncio.timeout(_TTL), open_plugin(plugin) as (host, _):
                 descriptor = await host.call("authorize", params)
@@ -52,7 +61,11 @@ async def start(plugin, params, save):
                 if not flow.ready.done():
                     flow.ready.set_result(descriptor)
                 host.timeout = _TTL
+                stage = "callback"
                 code = await flow.code if descriptor["method"] == "code" else None
+                # Do not retain the submitted callback URL in a completed flow.
+                flow.code = loop.create_future()
+                flow.code.set_result(None)
                 auth = await host.call("callback", {"code": code})
                 # A credential rotation during initial discovery must be stored
                 # along with the final catalog, not discarded.
@@ -63,15 +76,21 @@ async def start(plugin, params, save):
                     latest = value
                 host.on_auth = update
                 host.timeout = 30
+                stage = "discovery"
                 catalog = await host.call("discover", {"provider": params["provider"], "auth": auth})
+                stage = "save"
                 flow.name = save(catalog, latest)
                 flow.state = "connected"
         except asyncio.CancelledError:
             flow.state = "cancelled"
             raise
-        except Exception:
+        except Exception as exc:
             flow.state = "failed"
+            flow.error = "timeout" if isinstance(exc, TimeoutError) else stage
+            # Do not log exception text: plugins can include codes or credentials.
+            logger.warning("Provider plugin authorization failed at %s (%s)", stage, type(exc).__name__)
         finally:
+            flow.expires = time.monotonic() + 60
             if not flow.ready.done():
                 flow.ready.set_result(None)
 
@@ -98,8 +117,8 @@ def get(identity):
 def status(identity):
     flow = get(identity)
     value = {"state": flow.state, "name": flow.name}
-    if flow.state != "pending":
-        _flows.pop(identity, None)
+    if flow.error:
+        value["error"] = flow.error
     return value
 
 

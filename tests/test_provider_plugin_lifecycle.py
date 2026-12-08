@@ -177,6 +177,38 @@ async def test_flow_errors_and_cancellation(monkeypatch):
     await flows.shutdown()
 
 
+@pytest.mark.parametrize("stage", ["callback", "discovery", "save"])
+async def test_flow_failure_reports_stage_without_secrets(monkeypatch, caplog, stage):
+    class Host:
+        async def call(self, method, params):
+            if method == "authorize":
+                return {"method": "code"}
+            if (stage, method) in {("callback", "callback"), ("discovery", "discover")}:
+                raise ValueError("private-test-credential")
+            return {}
+
+    @asynccontextmanager
+    async def plugin(*args):
+        yield Host(), []
+
+    def save(*args):
+        raise ValueError("private-test-credential")
+
+    monkeypatch.setattr(flows, "_flows", {})
+    monkeypatch.setattr(flows, "open_plugin", plugin)
+    result = await flows.start("fixture", {"provider": "fixture"}, save)
+    identity = result["flow"]
+    flow = flows.get(identity)
+    flows.submit(identity, "private-test-code")
+    await flow.task
+    expected = {"state": "failed", "name": None, "error": stage}
+    assert flows.status(identity) == expected
+    assert flows.status(identity) == expected  # A lost poll response is retryable.
+    assert flow.code.result() is None
+    assert "private-test" not in caplog.text
+    await flows.shutdown()
+
+
 @pytest.mark.parametrize('raw', [b'', b'not json', b'{"id":2,"result":{}}', b'{"id":1,"event":"auth","auth":{}}'])
 async def test_runtime_rejects_bad_frames(raw):
     process = runtime.Process(SimpleNamespace(stdout=SimpleNamespace(readline=AsyncMock(return_value=raw))), 1)

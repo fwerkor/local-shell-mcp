@@ -5,7 +5,7 @@ import { request } from 'librechat-data-provider';
 import useLocalize from '~/hooks/useLocalize';
 
 type Method = { index: number; type: 'api' | 'oauth'; label: string; placeholder: string };
-type Provider = { id: string; name: string; methods: Method[] };
+type Provider = { id: string; name: string; suggested_name?: string; methods: Method[] };
 type Answer = string | string[];
 type Question = { type: 'text' | 'password' | 'select' | 'multiselect'; key: string; message: string;
   placeholder: string; default?: Answer; optional?: boolean; options?: { label: string; value: string; hint?: string }[] };
@@ -71,7 +71,11 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
     catch (reason) {
       const data = (reason as { response?: { data?: unknown } })?.response?.data;
       const detail = typeof data === 'string' ? data : (data as { detail?: unknown } | null)?.detail;
-      setError(typeof detail === 'string' && detail.trim() && detail.length <= 512 && !detail.trim().startsWith('<')
+      if (detail === 'Reserved channel name; choose a different name (for example, OpenAI-Codex)') {
+        setError(localize('com_lsm_channel_plugin_reserved_name'));
+      } else if (detail === 'Channel name already exists') {
+        setError(localize('com_lsm_channel_plugin_duplicate_name'));
+      } else setError(typeof detail === 'string' && detail.trim() && detail.length <= 512 && !detail.trim().startsWith('<')
         ? detail : localize('com_ui_error_connection'));
     } finally { setBusy(false); setPending(''); }
   };
@@ -90,7 +94,7 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
     setCatalog(available);
     setProvider(available[0]?.id ?? '');
     setMethod(available[0]?.methods[0]?.index ?? null);
-    setName(replacement?.name ?? available[0]?.name ?? '');
+    setName(replacement?.name ?? available[0]?.suggested_name ?? available[0]?.name ?? '');
     setPrompt(null);
     setAnswers({});
     setAnswer('');
@@ -99,7 +103,7 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
   const chooseProvider = (id: string) => {
     setProvider(id);
     const item = catalog?.find((p) => p.id === id);
-    setName(replacement?.name ?? item?.name ?? '');
+    setName(replacement?.name ?? item?.suggested_name ?? item?.name ?? '');
     setMethod(item?.methods[0]?.index ?? null);
     setPrompt(null);
     setAnswers({});
@@ -145,23 +149,49 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
     if (!authorization) return;
     let live = true;
     let timer: number | undefined;
+    const end = (message: string) => {
+      setAuthorization(null);
+      setPrompt(null);
+      setAnswers({});
+      setCode('');
+      setError(message);
+    };
+    let failures = 0;
     const poll = async () => {
       try {
-        const value = await request.post(url, { action: 'status', flow: authorization.flow }) as { state: string };
+        const value = await request.post(url, { action: 'status', flow: authorization.flow }) as { state: string; error?: string };
         if (!live) return;
+        if (failures) setError('');
+        failures = 0;
         if (value.state === 'connected') {
           await callbacks.current.onSaved();
           return;
         }
-        if (value.state !== 'pending') throw new Error('Sign-in ended');
-        timer = window.setTimeout(() => void poll(), 1000);
-      } catch {
-        if (live) {
-          setAuthorization(null);
-          setPrompt(null);
-          setAnswers({});
-          setError(callbacks.current.localize('com_lsm_channel_oauth_ended'));
+        if (value.state !== 'pending') {
+          const t = callbacks.current.localize;
+          const message = value.error === 'callback' ? t('com_lsm_channel_oauth_callback_failed')
+            : value.error === 'discovery' ? t('com_lsm_channel_oauth_discovery_failed')
+            : value.error === 'save' ? t('com_lsm_channel_oauth_save_failed')
+            : value.error === 'timeout' ? t('com_lsm_channel_oauth_flow_expired')
+            : t('com_lsm_channel_oauth_ended');
+          end(message);
+          return;
         }
+        timer = window.setTimeout(() => void poll(), 1000);
+      } catch (reason) {
+        if (!live) return;
+        const status = (reason as { response?: { status?: number } })?.response?.status;
+        if (status === 410) {
+          end(callbacks.current.localize('com_lsm_channel_oauth_flow_expired'));
+          return;
+        }
+        if (status === 400 || status === 401 || status === 403) {
+          end(callbacks.current.localize('com_ui_error_connection'));
+          return;
+        }
+        failures += 1;
+        setError(callbacks.current.localize('com_lsm_channel_oauth_poll_failed'));
+        timer = window.setTimeout(() => void poll(), Math.min(failures * 1000, 5000));
       }
     };
     void poll();
