@@ -387,7 +387,7 @@ export default function ModelProviders() {
           <div className="min-w-0 flex-1">
             <p className="break-words font-medium text-text-primary">{channelLabel(profile)}</p>
             <p className="text-xs text-text-secondary">{protocolLabel(profile.provider)} · {localize('com_lsm_channel_model_count', { count: profile.models.length })}
-              {profile.provider_plugin && ' · OpenCode: ' + profile.provider_plugin}
+              {profile.provider_plugin && ' · Plugin: ' + profile.provider_plugin}
               {profile.auth_method && ' · ' + localize('com_lsm_channel_oauth_account', { name: profile.auth_method })}
               {profile.source === 'environment'  ? localize('com_lsm_channel_environment') : ''}
               {profile.source === 'saved' ? localize('com_lsm_channel_legacy') : ''}
@@ -540,7 +540,7 @@ export default function ModelProviders() {
                 <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_base_url')}</span>
                   <input aria-label={localize('com_lsm_channel_model_base_url')} className={input} value={draft.base} disabled={Boolean(original?.auth_method || original?.provider_plugin)} onChange={(event) => setDraft({ ...draft, base: event.target.value })} required />
                 </label>
-                {original?.provider_plugin ? <p className="text-text-secondary">OpenCode: {original.provider_plugin}</p> : original?.auth_method ? <div className="space-y-1 text-sm text-text-primary">
+                {original?.provider_plugin ? <p className="text-text-secondary">Plugin: {original.provider_plugin}</p> : original?.auth_method ? <div className="space-y-1 text-sm text-text-primary">
                   <span>{localize('com_lsm_channel_oauth_authorization')}</span>
                   <p className="text-text-secondary">{original.oauth_error ? localize('com_lsm_channel_oauth_required') : localize('com_lsm_channel_oauth_auto_refresh')}</p>
                 </div> : <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_key')}</span>
