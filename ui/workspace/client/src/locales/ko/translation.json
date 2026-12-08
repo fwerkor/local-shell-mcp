@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "이미지 주소 복사",
   "com_lsm_context_open_image": "새 탭에서 이미지 열기",
   "com_lsm_context_copy_page": "페이지 링크 복사",
-  "com_lsm_context_copy_selection": "선택한 텍스트 복사"
+  "com_lsm_context_copy_selection": "선택한 텍스트 복사",
+  "com_lsm_channel_oauth_callback_failed": "제공업체가 인증을 거부했거나 토큰 교환에 실패했습니다. 새 콜백 URL로 다시 시작하세요.",
+  "com_lsm_channel_oauth_discovery_failed": "인증에는 성공했지만 플러그인이 모델 목록을 불러오지 못했습니다.",
+  "com_lsm_channel_oauth_save_failed": "인증에는 성공했지만 채널을 저장하지 못했습니다. 이름과 설정을 확인하세요.",
+  "com_lsm_channel_oauth_flow_expired": "인증이 만료되었습니다. 다시 시작하세요.",
+  "com_lsm_channel_oauth_poll_failed": "인증 상태를 확인하지 못했습니다. 다시 시도 중…",
+  "com_lsm_channel_plugin_reserved_name": "이 채널 이름은 예약되어 있습니다. OpenAI-Codex 등 다른 이름을 선택하세요.",
+  "com_lsm_channel_plugin_duplicate_name": "이미 사용 중인 채널 이름입니다. 다른 이름을 선택하세요."
 }

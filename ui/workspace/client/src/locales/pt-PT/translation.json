@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Copiar endereço da imagem",
   "com_lsm_context_open_image": "Abrir imagem num novo separador",
   "com_lsm_context_copy_page": "Copiar ligação da página",
-  "com_lsm_context_copy_selection": "Copiar texto selecionado"
+  "com_lsm_context_copy_selection": "Copiar texto selecionado",
+  "com_lsm_channel_oauth_callback_failed": "O fornecedor rejeitou a autorização ou a troca de tokens falhou. Recomece com um novo URL de retorno.",
+  "com_lsm_channel_oauth_discovery_failed": "A autorização foi concluída, mas a extensão não conseguiu carregar o catálogo de modelos.",
+  "com_lsm_channel_oauth_save_failed": "A autorização foi concluída, mas não foi possível guardar o canal. Verifique o nome e as definições.",
+  "com_lsm_channel_oauth_flow_expired": "A autorização expirou. Recomece.",
+  "com_lsm_channel_oauth_poll_failed": "Não foi possível verificar o estado da autorização. A tentar novamente…",
+  "com_lsm_channel_plugin_reserved_name": "Este nome de canal está reservado. Escolha outro, como OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Este nome de canal já existe. Escolha outro."
 }

@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Копіювати адресу зображення",
   "com_lsm_context_open_image": "Відкрити зображення в новій вкладці",
   "com_lsm_context_copy_page": "Копіювати посилання на сторінку",
-  "com_lsm_context_copy_selection": "Копіювати виділений текст"
+  "com_lsm_context_copy_selection": "Копіювати виділений текст",
+  "com_lsm_channel_oauth_callback_failed": "Постачальник відхилив авторизацію або не вдалося обміняти токен. Почніть знову з новою URL-адресою зворотного виклику.",
+  "com_lsm_channel_oauth_discovery_failed": "Авторизація пройшла, але плагін не зміг завантажити каталог моделей.",
+  "com_lsm_channel_oauth_save_failed": "Авторизація пройшла, але не вдалося зберегти канал. Перевірте назву й налаштування.",
+  "com_lsm_channel_oauth_flow_expired": "Строк дії авторизації минув. Почніть знову.",
+  "com_lsm_channel_oauth_poll_failed": "Не вдалося перевірити стан авторизації. Повторюємо спробу…",
+  "com_lsm_channel_plugin_reserved_name": "Цю назву каналу зарезервовано. Виберіть іншу, наприклад OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Канал із такою назвою вже існує. Виберіть іншу назву."
 }

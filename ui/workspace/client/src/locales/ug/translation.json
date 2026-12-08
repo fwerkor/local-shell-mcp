@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "رەسىم ئادرېسىنى كۆچۈرۈش",
   "com_lsm_context_open_image": "رەسىمنى يېڭى بەتكۈچتە ئېچىش",
   "com_lsm_context_copy_page": "بەت ئۇلانمىسىنى كۆچۈرۈش",
-  "com_lsm_context_copy_selection": "تاللانغان تېكىستنى كۆچۈرۈش"
+  "com_lsm_context_copy_selection": "تاللانغان تېكىستنى كۆچۈرۈش",
+  "com_lsm_channel_oauth_callback_failed": "تەمىنلىگۈچى ئىجازەتنى رەت قىلدى ياكى توكېن ئالماشتۇرۇلمىدى. يېڭى قايتۇرۇش URL ئادرېسى بىلەن قايتا باشلاڭ.",
+  "com_lsm_channel_oauth_discovery_failed": "ئىجازەت بېرىلدى، ئەمما قىستۇرما مودېل تىزىملىكىنى يۈكلىيەلمىدى.",
+  "com_lsm_channel_oauth_save_failed": "ئىجازەت بېرىلدى، ئەمما قانالنى ساقلىغىلى بولمىدى. نامى ۋە تەڭشەكلىرىنى تەكشۈرۈڭ.",
+  "com_lsm_channel_oauth_flow_expired": "ئىجازەتنىڭ ۋاقتى ئۆتتى. قايتا باشلاڭ.",
+  "com_lsm_channel_oauth_poll_failed": "ئىجازەت ھالىتىنى تەكشۈرگىلى بولمىدى. قايتا سىنىلىۋاتىدۇ…",
+  "com_lsm_channel_plugin_reserved_name": "بۇ قانال نامى زاپاسلانغان. OpenAI-Codex دېگەندەك باشقا نام تاللاڭ.",
+  "com_lsm_channel_plugin_duplicate_name": "بۇ قانال نامى ئاللىقاچان بار. باشقا نام تاللاڭ."
 }

@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Copier l’adresse de l’image",
   "com_lsm_context_open_image": "Ouvrir l’image dans un nouvel onglet",
   "com_lsm_context_copy_page": "Copier le lien de la page",
-  "com_lsm_context_copy_selection": "Copier le texte sélectionné"
+  "com_lsm_context_copy_selection": "Copier le texte sélectionné",
+  "com_lsm_channel_oauth_callback_failed": "Le fournisseur a refusé l’autorisation ou l’échange de jetons a échoué. Recommencez avec une nouvelle URL de retour.",
+  "com_lsm_channel_oauth_discovery_failed": "L’autorisation a réussi, mais l’extension n’a pas pu charger le catalogue de modèles.",
+  "com_lsm_channel_oauth_save_failed": "L’autorisation a réussi, mais le canal n’a pas pu être enregistré. Vérifiez son nom et sa configuration.",
+  "com_lsm_channel_oauth_flow_expired": "L’autorisation a expiré. Recommencez.",
+  "com_lsm_channel_oauth_poll_failed": "Impossible de vérifier l’état de l’autorisation. Nouvelle tentative…",
+  "com_lsm_channel_plugin_reserved_name": "Ce nom de canal est réservé. Choisissez-en un autre, par exemple OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Ce nom de canal existe déjà. Choisissez-en un autre."
 }

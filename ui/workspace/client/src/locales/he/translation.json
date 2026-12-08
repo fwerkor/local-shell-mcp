@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "העתקת כתובת התמונה",
   "com_lsm_context_open_image": "פתיחת תמונה בכרטיסייה חדשה",
   "com_lsm_context_copy_page": "העתקת קישור לדף",
-  "com_lsm_context_copy_selection": "העתקת הטקסט שנבחר"
+  "com_lsm_context_copy_selection": "העתקת הטקסט שנבחר",
+  "com_lsm_channel_oauth_callback_failed": "הספק דחה את ההרשאה או שהחלפת האסימון נכשלה. יש להתחיל מחדש עם כתובת חזרה חדשה.",
+  "com_lsm_channel_oauth_discovery_failed": "ההרשאה הצליחה, אך התוסף לא הצליח לטעון את קטלוג המודלים.",
+  "com_lsm_channel_oauth_save_failed": "ההרשאה הצליחה, אך לא ניתן היה לשמור את הערוץ. יש לבדוק את שמו ואת ההגדרות שלו.",
+  "com_lsm_channel_oauth_flow_expired": "תוקף ההרשאה פג. יש להתחיל מחדש.",
+  "com_lsm_channel_oauth_poll_failed": "לא ניתן לבדוק את מצב ההרשאה. מנסים שוב…",
+  "com_lsm_channel_plugin_reserved_name": "שם הערוץ הזה שמור. יש לבחור שם אחר, למשל OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "שם הערוץ הזה כבר קיים. יש לבחור שם אחר."
 }

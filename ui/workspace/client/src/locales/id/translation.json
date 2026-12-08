@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Salin alamat gambar",
   "com_lsm_context_open_image": "Buka gambar di tab baru",
   "com_lsm_context_copy_page": "Salin tautan halaman",
-  "com_lsm_context_copy_selection": "Salin teks yang dipilih"
+  "com_lsm_context_copy_selection": "Salin teks yang dipilih",
+  "com_lsm_channel_oauth_callback_failed": "Penyedia menolak otorisasi atau pertukaran token gagal. Mulai ulang dengan URL callback baru.",
+  "com_lsm_channel_oauth_discovery_failed": "Otorisasi berhasil, tetapi plugin tidak dapat memuat katalog model.",
+  "com_lsm_channel_oauth_save_failed": "Otorisasi berhasil, tetapi kanal tidak dapat disimpan. Periksa nama dan konfigurasinya.",
+  "com_lsm_channel_oauth_flow_expired": "Otorisasi kedaluwarsa. Mulai ulang.",
+  "com_lsm_channel_oauth_poll_failed": "Status otorisasi tidak dapat diperiksa. Mencoba lagi…",
+  "com_lsm_channel_plugin_reserved_name": "Nama kanal ini dicadangkan. Pilih nama lain, misalnya OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Nama kanal ini sudah ada. Pilih nama lain."
 }

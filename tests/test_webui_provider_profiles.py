@@ -888,6 +888,11 @@ async def test_plugin_install_oauth_migration_and_cleanup(setup_profiles, monkey
                   "name": "Legacy Account", "replace": True, "answers": {}}
         flow = await call("authorize", **params)
         assert flow["method"] == "code"
+        invalid_code = await client.post(path, headers=_ADMIN, json={
+            "action": "code", "flow": flow["flow"], "code": " ",
+        })
+        assert invalid_code.status_code == 400
+        assert "Invalid authorization code" in invalid_code.text
         await call("code", flow=flow["flow"], code="fixture-code")
 
         async def wait_for_flow(identity):
@@ -899,6 +904,7 @@ async def test_plugin_install_oauth_migration_and_cleanup(setup_profiles, monkey
             pytest.fail("Plugin authorization did not complete")
 
         assert await wait_for_flow(flow["flow"]) == {"state": "connected", "name": "Legacy Account"}
+        assert await call("status", flow=flow["flow"]) == {"state": "connected", "name": "Legacy Account"}
         value = repo.setting("__lsm_controller__", "model.channel.Legacy Account")
         assert "oauth_credentials" not in value
         assert value["model_contexts"] == {"coder": 8192}
@@ -976,6 +982,67 @@ async def test_plugin_route_validation_and_duplicate_channel(setup_profiles, mon
         assert (await client.post(path, headers=_ADMIN, json=body)).status_code == 200
         assert (await client.post(path, headers=_ADMIN, json=body)).status_code == 409
         assert (await client.post(path, headers=_ADMIN, json={**body, 'name': 'Missing', 'replace': True})).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_plugin_authorization_rejects_reserved_name_before_opening_plugin(setup_profiles, monkeypatch):
+    from local_shell_mcp.webui.provider_plugins import routes as plugin_routes
+
+    def must_not_open(*args):
+        pytest.fail("Reserved names must be rejected before invoking the plugin")
+
+    monkeypatch.setattr(plugin_routes, "open_plugin", must_not_open)
+    _, app = setup_profiles
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://lsm.invalid") as client:
+        for action in ("authorize", "connect"):
+            response = await client.post("/api/lsm/providers/plugins", headers=_ADMIN, json={
+                "action": action, "plugin": "fixture", "provider": "openai", "method": 1, "name": "OpenAI",
+            })
+            assert response.status_code == 400
+            assert "Reserved channel name" in response.text
+        expired = await client.post("/api/lsm/providers/plugins", headers=_ADMIN, json={
+            "action": "status", "flow": "missing",
+        })
+        assert expired.status_code == 410
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [ValueError, TimeoutError])
+async def test_plugin_authorization_start_failure_is_sanitized(setup_profiles, monkeypatch, error):
+    from contextlib import asynccontextmanager
+
+    from local_shell_mcp.webui.provider_plugins import routes as plugin_routes
+
+    @asynccontextmanager
+    async def open_fixture(plugin):
+        assert plugin == "fixture"
+        yield None, [{"id": "acme", "methods": [{"index": 1, "type": "oauth"}]}]
+
+    async def fail_start(plugin, params, save):
+        raise error("private-plugin-detail")
+
+    monkeypatch.setattr(plugin_routes, "open_plugin", open_fixture)
+    monkeypatch.setattr(plugin_routes.flows, "start", fail_start)
+    _, app = setup_profiles
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://lsm.invalid") as client:
+        response = await client.post("/api/lsm/providers/plugins", headers=_ADMIN, json={
+            "action": "authorize", "plugin": "fixture", "provider": "acme", "method": 1,
+            "name": "Fixture account",
+        })
+        assert response.status_code == 400
+        assert "Could not start authorization" in response.text
+        assert "private-plugin-detail" not in response.text
+        assert routes._repo().setting("__lsm_controller__", "model.channel.Fixture account") is None
+
+
+def test_plugin_suggested_name_avoids_reserved_and_existing_names():
+    from local_shell_mcp.webui.provider_plugins.routes import _suggest_name
+
+    assert _suggest_name({"name": "OpenAI"}, set()) == "OpenAI account"
+    assert _suggest_name({"name": "OpenAI"}, {"openai account"}) == "OpenAI account 2"
+    assert _suggest_name({"name": "Acme"}, set()) == "Acme"
+    assert _suggest_name({"name": "123"}, set()) == "Plugin channel"
+    assert len(_suggest_name({"name": "A" * 64}, {"a" * 64})) <= 64
 
 
 def test_virtual_channel_validation_detects_nested_cycle_and_shared_descendants():

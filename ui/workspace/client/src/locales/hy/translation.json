@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Պատճենել պատկերի հասցեն",
   "com_lsm_context_open_image": "Բացել պատկերը նոր ներդիրում",
   "com_lsm_context_copy_page": "Պատճենել էջի հղումը",
-  "com_lsm_context_copy_selection": "Պատճենել ընտրված տեքստը"
+  "com_lsm_context_copy_selection": "Պատճենել ընտրված տեքստը",
+  "com_lsm_channel_oauth_callback_failed": "Մատակարարը մերժեց լիազորումը կամ նշանի փոխանակումը չհաջողվեց։ Սկսեք նորից՝ վերադարձի նոր URL-ով։",
+  "com_lsm_channel_oauth_discovery_failed": "Լիազորումը հաջողվեց, բայց հավելումը չկարողացավ բեռնել մոդելների կատալոգը։",
+  "com_lsm_channel_oauth_save_failed": "Լիազորումը հաջողվեց, բայց չհաջողվեց պահել ալիքը։ Ստուգեք անունը և կարգավորումները։",
+  "com_lsm_channel_oauth_flow_expired": "Լիազորման ժամկետը լրացել է։ Սկսեք նորից։",
+  "com_lsm_channel_oauth_poll_failed": "Չհաջողվեց ստուգել լիազորման կարգավիճակը։ Կրկին փորձ է արվում…",
+  "com_lsm_channel_plugin_reserved_name": "Ալիքի այս անունը ամրագրված է։ Ընտրեք մեկ ուրիշը, օրինակ՝ OpenAI-Codex։",
+  "com_lsm_channel_plugin_duplicate_name": "Ալիքի այս անունն արդեն գոյություն ունի։ Ընտրեք մեկ ուրիշը։"
 }

@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Bildadresse kopieren",
   "com_lsm_context_open_image": "Bild in neuem Tab öffnen",
   "com_lsm_context_copy_page": "Seitenlink kopieren",
-  "com_lsm_context_copy_selection": "Ausgewählten Text kopieren"
+  "com_lsm_context_copy_selection": "Ausgewählten Text kopieren",
+  "com_lsm_channel_oauth_callback_failed": "Der Anbieter hat die Autorisierung abgelehnt oder der Token-Austausch ist fehlgeschlagen. Beginne erneut mit einer neuen Rückruf-URL.",
+  "com_lsm_channel_oauth_discovery_failed": "Die Autorisierung war erfolgreich, aber das Plugin konnte den Modellkatalog nicht laden.",
+  "com_lsm_channel_oauth_save_failed": "Die Autorisierung war erfolgreich, aber der Kanal konnte nicht gespeichert werden. Prüfe Namen und Einstellungen.",
+  "com_lsm_channel_oauth_flow_expired": "Die Autorisierung ist abgelaufen. Beginne erneut.",
+  "com_lsm_channel_oauth_poll_failed": "Der Autorisierungsstatus konnte nicht abgefragt werden. Neuer Versuch…",
+  "com_lsm_channel_plugin_reserved_name": "Dieser Kanalname ist reserviert. Wähle einen anderen, etwa OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Dieser Kanalname ist bereits vergeben. Wähle einen anderen."
 }

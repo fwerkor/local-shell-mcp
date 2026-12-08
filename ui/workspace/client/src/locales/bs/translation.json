@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kopiraj adresu slike",
   "com_lsm_context_open_image": "Otvori sliku u novoj kartici",
   "com_lsm_context_copy_page": "Kopiraj vezu stranice",
-  "com_lsm_context_copy_selection": "Kopiraj odabrani tekst"
+  "com_lsm_context_copy_selection": "Kopiraj odabrani tekst",
+  "com_lsm_channel_oauth_callback_failed": "Pružalac je odbio autorizaciju ili razmjena tokena nije uspjela. Počnite ponovo s novim povratnim URL-om.",
+  "com_lsm_channel_oauth_discovery_failed": "Autorizacija je uspjela, ali dodatak nije učitao katalog modela.",
+  "com_lsm_channel_oauth_save_failed": "Autorizacija je uspjela, ali kanal nije sačuvan. Provjerite naziv i postavke.",
+  "com_lsm_channel_oauth_flow_expired": "Autorizacija je istekla. Počnite ponovo.",
+  "com_lsm_channel_oauth_poll_failed": "Nije moguće provjeriti status autorizacije. Pokušavamo ponovo…",
+  "com_lsm_channel_plugin_reserved_name": "Naziv kanala je rezerviran. Odaberite drugi, npr. OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Naziv kanala već postoji. Odaberite drugi."
 }

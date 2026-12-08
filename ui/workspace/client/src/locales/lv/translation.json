@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kopēt attēla adresi",
   "com_lsm_context_open_image": "Atvērt attēlu jaunā cilnē",
   "com_lsm_context_copy_page": "Kopēt lapas saiti",
-  "com_lsm_context_copy_selection": "Kopēt atlasīto tekstu"
+  "com_lsm_context_copy_selection": "Kopēt atlasīto tekstu",
+  "com_lsm_channel_oauth_callback_failed": "Pakalpojuma sniedzējs noraidīja autorizāciju vai neizdevās apmainīt piekļuves marķieri. Sāciet no jauna ar jaunu atgriešanas URL.",
+  "com_lsm_channel_oauth_discovery_failed": "Autorizācija izdevās, bet spraudnis nevarēja ielādēt modeļu katalogu.",
+  "com_lsm_channel_oauth_save_failed": "Autorizācija izdevās, bet kanālu neizdevās saglabāt. Pārbaudiet nosaukumu un iestatījumus.",
+  "com_lsm_channel_oauth_flow_expired": "Autorizācijas termiņš ir beidzies. Sāciet no jauna.",
+  "com_lsm_channel_oauth_poll_failed": "Neizdevās pārbaudīt autorizācijas statusu. Mēģinām vēlreiz…",
+  "com_lsm_channel_plugin_reserved_name": "Šis kanāla nosaukums ir rezervēts. Izvēlieties citu, piemēram, OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Šis kanāla nosaukums jau pastāv. Izvēlieties citu."
 }

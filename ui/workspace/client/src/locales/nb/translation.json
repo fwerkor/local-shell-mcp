@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kopier bildeadresse",
   "com_lsm_context_open_image": "Åpne bilde i ny fane",
   "com_lsm_context_copy_page": "Kopier sidelenke",
-  "com_lsm_context_copy_selection": "Kopier markert tekst"
+  "com_lsm_context_copy_selection": "Kopier markert tekst",
+  "com_lsm_channel_oauth_callback_failed": "Leverandøren avviste autoriseringen, eller tokenutvekslingen mislyktes. Start på nytt med en ny returadresse.",
+  "com_lsm_channel_oauth_discovery_failed": "Autoriseringen lyktes, men programtillegget kunne ikke laste inn modellkatalogen.",
+  "com_lsm_channel_oauth_save_failed": "Autoriseringen lyktes, men kanalen kunne ikke lagres. Sjekk navn og innstillinger.",
+  "com_lsm_channel_oauth_flow_expired": "Autoriseringen er utløpt. Start på nytt.",
+  "com_lsm_channel_oauth_poll_failed": "Kunne ikke sjekke autoriseringsstatusen. Prøver igjen…",
+  "com_lsm_channel_plugin_reserved_name": "Dette kanalnavnet er reservert. Velg et annet, for eksempel OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Dette kanalnavnet finnes allerede. Velg et annet."
 }

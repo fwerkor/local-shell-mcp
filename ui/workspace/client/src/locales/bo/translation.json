@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "པར་གྱི་ཁ་བྱང་འདྲ་བཤུས་བྱེད།",
   "com_lsm_context_open_image": "པར་མཆོང་ལྡེ་གསར་པར་ཁ་ཕྱེ།",
   "com_lsm_context_copy_page": "ཤོག་ངོས་ཀྱི་མཐུད་སྦྲེལ་འདྲ་བཤུས་བྱེད།",
-  "com_lsm_context_copy_selection": "བདམས་པའི་ཡི་གེ་འདྲ་བཤུས་བྱེད།"
+  "com_lsm_context_copy_selection": "བདམས་པའི་ཡི་གེ་འདྲ་བཤུས་བྱེད།",
+  "com_lsm_channel_oauth_callback_failed": "ཞབས་ཞུའི་ཆོག་མཆན་ནམ་རྟགས་བརྗེ་རེས་མ་འགྲུབ། ལོག་ལམ་གསར་པས་བསྐྱར་དུ་འགོ་ཚུགས།",
+  "com_lsm_channel_oauth_discovery_failed": "ཆོག་མཆན་ལེགས་གྲུབ་བྱུང་ཡང་ནང་སྦྱར་གྱིས་དཔེ་གཞིའི་ཐོ་འགེལ་མ་ཐུབ།",
+  "com_lsm_channel_oauth_save_failed": "ཆོག་མཆན་ལེགས་གྲུབ་བྱུང་ཡང་རྒྱུ་ལམ་ཉར་མ་ཐུབ། མིང་དང་སྒྲིག་སྟངས་ལ་ཞིབ་བཤེར་བྱེད།",
+  "com_lsm_channel_oauth_flow_expired": "ཆོག་མཆན་གྱི་དུས་ཚོད་ཡོལ། བསྐྱར་དུ་འགོ་ཚུགས།",
+  "com_lsm_channel_oauth_poll_failed": "ཆོག་མཆན་གྱི་གནས་སྟངས་ཞིབ་བཤེར་མ་ཐུབ། བསྐྱར་ཚོད་ལྟ་བྱེད་བཞིན་པ།",
+  "com_lsm_channel_plugin_reserved_name": "རྒྱུ་ལམ་གྱི་མིང་འདི་ཉར་ཚགས་བྱས་ཡོད། OpenAI-Codex ལྟ་བུའི་མིང་གཞན་འདེམས།",
+  "com_lsm_channel_plugin_duplicate_name": "རྒྱུ་ལམ་གྱི་མིང་འདི་ཡོད་ཟིན། མིང་གཞན་འདེམས།"
 }

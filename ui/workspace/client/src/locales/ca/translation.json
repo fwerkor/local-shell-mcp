@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Copia l’adreça de la imatge",
   "com_lsm_context_open_image": "Obre la imatge en una pestanya nova",
   "com_lsm_context_copy_page": "Copia l’enllaç de la pàgina",
-  "com_lsm_context_copy_selection": "Copia el text seleccionat"
+  "com_lsm_context_copy_selection": "Copia el text seleccionat",
+  "com_lsm_channel_oauth_callback_failed": "El proveïdor ha rebutjat l’autorització o ha fallat l’intercanvi de testimonis. Torna-ho a provar amb un URL de retorn nou.",
+  "com_lsm_channel_oauth_discovery_failed": "L’autorització ha funcionat, però el complement no ha pogut carregar el catàleg de models.",
+  "com_lsm_channel_oauth_save_failed": "L’autorització ha funcionat, però no s’ha pogut desar el canal. Comprova’n el nom i la configuració.",
+  "com_lsm_channel_oauth_flow_expired": "L’autorització ha caducat. Torna a començar.",
+  "com_lsm_channel_oauth_poll_failed": "No s’ha pogut consultar l’estat de l’autorització. Es torna a provar…",
+  "com_lsm_channel_plugin_reserved_name": "Aquest nom de canal està reservat. Tria’n un altre, com ara OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Aquest nom de canal ja existeix. Tria’n un altre."
 }

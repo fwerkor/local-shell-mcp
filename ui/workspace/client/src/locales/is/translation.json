@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Afrita slóð myndar",
   "com_lsm_context_open_image": "Opna mynd í nýjum flipa",
   "com_lsm_context_copy_page": "Afrita tengil á síðu",
-  "com_lsm_context_copy_selection": "Afrita valinn texta"
+  "com_lsm_context_copy_selection": "Afrita valinn texta",
+  "com_lsm_channel_oauth_callback_failed": "Þjónustuveitan hafnaði heimildinni eða ekki tókst að skipta um aðgangslykil. Byrjaðu aftur með nýrri vefslóð fyrir endurvísun.",
+  "com_lsm_channel_oauth_discovery_failed": "Heimild tókst en viðbótin gat ekki hlaðið módelskránni.",
+  "com_lsm_channel_oauth_save_failed": "Heimild tókst en ekki tókst að vista rásina. Athugaðu nafnið og stillingarnar.",
+  "com_lsm_channel_oauth_flow_expired": "Heimildin er útrunnin. Byrjaðu aftur.",
+  "com_lsm_channel_oauth_poll_failed": "Ekki tókst að athuga stöðu heimildar. Reyni aftur…",
+  "com_lsm_channel_plugin_reserved_name": "Þetta rásarheiti er frátekið. Veldu annað, til dæmis OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Þetta rásarheiti er þegar til. Veldu annað."
 }
