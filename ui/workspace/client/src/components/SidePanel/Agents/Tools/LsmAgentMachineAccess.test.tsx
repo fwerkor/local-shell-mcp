@@ -36,15 +36,15 @@ beforeEach(() => {
 test('legacy tool grants are visible and cannot silently become machine grants', async () => {
   mount(true);
   expect(await screen.findByText('com_lsm_agent_machine_legacy')).toBeInTheDocument();
-  expect(screen.getByLabelText('local machine access')).toBeDisabled();
+  expect(screen.getByLabelText('local com_lsm_agent_machine_access')).toBeDisabled();
   fireEvent.click(screen.getByText('com_lsm_agent_machine_revoke'));
   await waitFor(() => expect(screen.getByTestId('policy')).toHaveTextContent('{}'));
-  expect(screen.getByLabelText('local machine access')).not.toBeDisabled();
+  expect(screen.getByLabelText('local com_lsm_agent_machine_access')).not.toBeDisabled();
 });
 
 test('new agents deny by default and inherit without losing explicit overrides', async () => {
   mount(false);
-  const picker = await screen.findByLabelText('local machine access');
+  const picker = await screen.findByLabelText('local com_lsm_agent_machine_access');
   expect(picker).toHaveValue('inherit');
   const defaultPicker = screen.getByLabelText('com_lsm_agent_machine_default');
   expect(defaultPicker).toHaveValue('none');
@@ -60,16 +60,16 @@ test('new agents deny by default and inherit without losing explicit overrides',
 test('local is present and first even if an older server omits it', async () => {
   (request.get as jest.Mock).mockResolvedValue({ machines: [{ name: 'aia1', status: 'online' }] });
   mount(false);
-  await screen.findByLabelText('aia1 machine access');
+  await screen.findByLabelText('aia1 com_lsm_agent_machine_access');
   const pickers = screen.getAllByRole('combobox').filter((picker) => picker !== screen.getByLabelText('com_lsm_agent_machine_default'));
-  expect(pickers[0]).toHaveAccessibleName('local machine access');
+  expect(pickers[0]).toHaveAccessibleName('local com_lsm_agent_machine_access');
   fireEvent.change(pickers[0], { target: { value: 'none' } });
   expect(screen.getByTestId('policy')).toHaveTextContent('{"local":"none"}');
 });
 
 test('inherits global permissions without replacing explicit machine overrides', async () => {
   mount(false);
-  const picker = await screen.findByLabelText('local machine access');
+  const picker = await screen.findByLabelText('local com_lsm_agent_machine_access');
   const defaults = screen.getByLabelText('com_lsm_agent_machine_default');
   fireEvent.change(picker, { target: { value: 'read' } });
   fireEvent.change(defaults, { target: { value: 'inherit' } });
