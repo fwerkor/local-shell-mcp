@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 from weakref import WeakValueDictionary
 
@@ -115,3 +116,39 @@ async def open_account(name, *, timeout=30, expected=None):
             yield host, catalog, value, auth
     finally:
         release()
+
+
+async def refresh_plugin_accounts(database):
+    """Keep OAuth credentials warm independently of channel routing state."""
+    with database.connect() as db:
+        rows = db.execute(
+            "SELECT value FROM settings WHERE owner=? AND key LIKE ? "
+            "AND json_extract(value,'$.provider_plugin') IS NOT NULL",
+            (_OWNER, _CHANNEL_PREFIX + "%")).fetchall()
+    semaphore = asyncio.Semaphore(4)
+
+    async def refresh(row):
+        async with semaphore:
+            try:
+                value = json.loads(row[0])
+                if unseal(value["provider_plugin"]).get("type") != "oauth":
+                    return
+                async with open_account(value["name"]) as (host, _, current, auth):
+                    if auth.get("type") == "oauth":
+                        await host.call("refreshCredentials", {
+                            "provider": current["provider_plugin"]["provider"], "auth": auth})
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "Provider credential refresh failed (%s)", type(exc).__name__)
+
+    await asyncio.gather(*(refresh(row) for row in rows))
+
+
+async def serve_plugin_account_refresh(database):
+    while True:
+        try:
+            await refresh_plugin_accounts(database)
+        except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "Provider credential refresh cycle failed (%s)", type(exc).__name__)
+        await asyncio.sleep(60)

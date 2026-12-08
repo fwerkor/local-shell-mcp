@@ -124,11 +124,13 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
     from .provider_profiles import profile
 
     value = profile(provider)
+    if value.get("enabled", True) is False:
+        raise ValueError("Model channel is disabled: " + provider)
     kind = value["provider"]
     if kind == "virtual":
         from .virtual_channels import physical_members
         name = model or value["models"][0]
-        members = list(physical_members(value, name))
+        members = list(physical_members(value, name, active_only=True))
         if name not in value["models"] or not members:
             raise ValueError("No available models in this virtual channel")
         output_limits = [(stored.get("model_output_limits") or {}).get(member["model"])

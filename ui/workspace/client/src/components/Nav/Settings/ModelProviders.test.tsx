@@ -23,7 +23,7 @@ jest.mock('librechat-data-provider', () => ({
   apiBaseUrl: () => '',
   SettingsTabValues: { GENERAL: 'general' },
   QueryKeys: { models: 'models', endpoints: 'endpoints', tokenConfig: 'tokenConfig' },
-  request: { get: jest.fn(), post: jest.fn(), put: jest.fn(), delete: jest.fn() },
+  request: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() },
 }));
 jest.mock('~/components/Endpoints/SamplingFields', () => ({
   __esModule: true,
@@ -446,4 +446,34 @@ it('keeps an in-progress plugin authorization mounted when the browser fills set
   fireEvent.change(search, { target: { value: 'models' } });
   expect(search).toHaveValue('models');
   expect(screen.getByText('Filtered settings')).toBeInTheDocument();
+});
+
+it('toggles a channel independently of its refresh and edit controls', async () => {
+  get.mockResolvedValue({ providers: [existing] });
+  jest.mocked(request.patch).mockImplementation(async () => {
+    get.mockResolvedValue({ providers: [{ ...existing, enabled: false }] });
+    return {};
+  });
+  mount();
+  const enabled = await screen.findByRole('switch', { name: 'DeepSeek: Enabled' });
+  expect(enabled).toBeChecked();
+  fireEvent.click(enabled);
+  await waitFor(() => expect(enabled).not.toBeChecked());
+  expect(request.patch).toHaveBeenCalledWith(path, { name: 'DeepSeek', enabled: false });
+  expect(screen.getByRole('button', { name: 'Refresh DeepSeek' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Edit DeepSeek' })).toBeEnabled();
+});
+
+it('opens a deletion confirmation dialog before issuing a delete', async () => {
+  get.mockResolvedValue({ providers: [existing] });
+  jest.mocked(request.delete).mockResolvedValue({});
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete DeepSeek' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete DeepSeek' });
+  expect(request.delete).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'Delete DeepSeek' }));
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirm delete: DeepSeek' }));
+  await waitFor(() => expect(request.delete).toHaveBeenCalledWith(path + '?name=DeepSeek'));
 });

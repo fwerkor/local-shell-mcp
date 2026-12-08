@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
-import { X } from 'lucide-react';
+import { Pencil, RefreshCw, Trash2, X } from 'lucide-react';
 import useLocalize from '~/hooks/useLocalize';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,6 +32,7 @@ type Profile = {
   model_sync_at?: number | null;
   model_sync_error?: string | null;
   configured: boolean;
+  enabled?: boolean;
   auth_method?: string;
   oauth_error?: string | null;
   provider_plugin?: string;
@@ -50,6 +51,7 @@ type Editor = { original: Profile | null };
 
 const input = 'w-full rounded-lg border border-border-medium bg-surface-primary px-3 py-2 text-sm text-text-primary';
 const button = 'rounded-lg border border-border-medium px-3 py-2 text-sm text-text-primary hover:bg-surface-secondary disabled:opacity-40';
+const iconButton = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-medium text-text-secondary hover:bg-surface-secondary hover:text-text-primary disabled:opacity-40';
 const kinds: { value: Kind; label: TranslationKeys; defaultUrl: string }[] = [
   { value: 'openai', label: 'com_lsm_channel_protocol_openai', defaultUrl: 'https://api.openai.com/v1' },
   { value: 'openai-responses', label: 'com_lsm_channel_protocol_responses', defaultUrl: 'https://api.openai.com/v1' },
@@ -85,7 +87,7 @@ export default function ModelProviders() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [addMenu, setAddMenu] = useState(false);
   const [pluginDialog, setPluginDialog] = useState<{ name?: string; plugin?: string } | null>(null);
-  useChannelEditorActivity(editor !== null || pluginDialog !== null);
+
   const addMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (addMenu) {
@@ -95,6 +97,7 @@ export default function ModelProviders() {
   const [draft, setDraft] = useState<Draft>(newDraft);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [forceDelete, setForceDelete] = useState<string | null>(null);
+  useChannelEditorActivity(editor !== null || pluginDialog !== null || confirmDelete !== null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -103,6 +106,7 @@ export default function ModelProviders() {
   const [previewRevision, setPreviewRevision] = useState(0);
   const url = apiBaseUrl() + '/api/lsm/providers';
   const channels = profiles.filter((profile) => profile.source !== 'default');
+  const deleting = channels.find((profile) => channelId(profile) === confirmDelete);
   const isVirtual = draft.provider === 'virtual';
   const draftModels = isVirtual ? draft.virtualModels.map((model) => model.model.trim()).filter(Boolean) : [...new Set(draft.models.split(/[\n,]/).map((model) => model.trim()).filter(Boolean))];
 
@@ -313,6 +317,28 @@ export default function ModelProviders() {
       setBusy(false);
     }
   };
+  const setChannelEnabled = async (profile: Profile, enabled: boolean) => {
+    setBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      await request.patch(url, {
+        ...(profile.name ? { name: profile.name } : { legacy_provider: profile.provider }),
+        enabled,
+      });
+      await refresh();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const closeDelete = () => {
+    if (busy) return;
+    setConfirmDelete(null);
+    setForceDelete(null);
+    setError('');
+  };
   const remove = async (profile: Profile, force = false) => {
     setBusy(true);
     setError('');
@@ -353,7 +379,7 @@ export default function ModelProviders() {
         </div>}
       </div>
     </div>
-    {!editor && error && <p role="alert" className="text-sm text-status-error">{error}</p>}
+    {!editor && !deleting && error && <p role="alert" className="text-sm text-status-error">{error}</p>}
     {!editor && success && <p role="status" className="text-sm text-text-primary">{success}</p>}
     {loading ? <p className="text-sm text-text-secondary">{localize('com_lsm_channel_loading')}</p> : (
       channels.length ? <ul aria-label={localize('com_lsm_channel_configured')} className="divide-y divide-border-light rounded-lg border border-border-light">
@@ -372,34 +398,49 @@ export default function ModelProviders() {
                 profile.model_sync_at ? localize('com_lsm_channel_synced', { date: new Date(profile.model_sync_at * 1000).toLocaleString() }) : localize('com_lsm_channel_auto_discovery')}
             </p>}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {profile.provider_plugin && <button type="button" className={button} disabled={busy || editor != null}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button type="button" role="switch" aria-checked={profile.enabled !== false}
+              aria-label={channelLabel(profile) + ': ' + localize('com_ui_enabled')}
+              title={localize(profile.enabled === false ? 'com_ui_disabled' : 'com_ui_enabled')}
+              disabled={busy || editor != null || pluginDialog != null}
+              onClick={() => void setChannelEnabled(profile, profile.enabled === false)}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border-medium transition-colors focus-visible:outline focus-visible:outline-2 disabled:opacity-40 ${profile.enabled !== false ? 'bg-green-600' : 'bg-surface-tertiary'}`}>
+              <span aria-hidden="true" className={`absolute left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${profile.enabled !== false ? 'translate-x-5' : 'translate-x-0'}`} />
+            </button>
+            {profile.provider_plugin && <button type="button" className={iconButton} disabled={busy || editor != null}
               onClick={() => { setBusy(true); setError(''); void request.post(url + '/plugins', { action: 'refresh', name: profile.name })
                 .then(() => refresh()).catch((reason) => setError(errorMessage(reason))).finally(() => setBusy(false)); }}
-              aria-label={localize('com_lsm_channel_refresh_name', { name: channelLabel(profile) })}>{localize('com_ui_refresh')}</button>}
-            {profile.auto_discover && <button type="button" className={button} disabled={busy || editor != null}
-              onClick={() => void refreshSaved(profile)} aria-label={localize('com_lsm_channel_refresh_name', { name: channelLabel(profile) })}>{localize('com_ui_refresh')}</button>}
+              title={localize('com_ui_refresh')} aria-label={localize('com_lsm_channel_refresh_name', { name: channelLabel(profile) })}><RefreshCw size={16} aria-hidden="true" /></button>}
+            {!profile.provider_plugin && profile.auto_discover && <button type="button" className={iconButton} disabled={busy || editor != null}
+              onClick={() => void refreshSaved(profile)} title={localize('com_ui_refresh')} aria-label={localize('com_lsm_channel_refresh_name', { name: channelLabel(profile) })}><RefreshCw size={16} aria-hidden="true" /></button>}
             {(profile.provider_plugin || profile.auth_method) && profile.name && <button type="button" className={button} disabled={busy || pluginDialog != null}
               onClick={() => setPluginDialog({ name: profile.name, plugin: profile.provider_plugin })}>{localize('com_lsm_channel_oauth_reauthorize')}</button>}
-            <button type="button" className={button} disabled={busy || pluginDialog != null} onClick={() => beginEdit(profile)} aria-label={localize('com_lsm_channel_edit_name', { name: channelLabel(profile) })}>{localize('com_ui_edit')}</button>
-            {profile.source !== 'environment' && (
-              confirmDelete === channelId(profile) ? <>
-                {forceDelete === channelId(profile)
-                  ? <button type="button" className={button + ' text-status-error'} disabled={busy} onClick={() => void remove(profile, true)} aria-label={localize('com_lsm_channel_delete_anyway_name', { name: channelLabel(profile) })}>{localize('com_lsm_channel_delete_anyway')}</button>
-                  : <button type="button" className={button + ' text-status-error'} disabled={busy} onClick={() => void remove(profile)} aria-label={localize('com_lsm_channel_confirm_delete_name', { name: channelLabel(profile) })}>{localize('com_lsm_channel_confirm_delete')}</button>}
-                <button type="button" className={button} disabled={busy} onClick={() => { setConfirmDelete(null); setForceDelete(null); setError(''); }}>{localize('com_ui_cancel')}</button>
-              </> : <button type="button" className={button + ' text-status-error'} disabled={busy} onClick={() => { setConfirmDelete(channelId(profile)); setForceDelete(null); setEditor(null); setError(''); }} aria-label={localize('com_lsm_channel_delete_name', { name: channelLabel(profile) })}>{localize('com_ui_delete')}</button>
-            )}
+            <button type="button" className={iconButton} disabled={busy || pluginDialog != null} onClick={() => beginEdit(profile)}
+              title={localize('com_ui_edit')} aria-label={localize('com_lsm_channel_edit_name', { name: channelLabel(profile) })}><Pencil size={16} aria-hidden="true" /></button>
+            {profile.source !== 'environment' && <button type="button" className={iconButton + ' hover:text-status-error'} disabled={busy || pluginDialog != null}
+              onClick={() => { setConfirmDelete(channelId(profile)); setForceDelete(null); setEditor(null); setError(''); setSuccess(''); }}
+              title={localize('com_ui_delete')} aria-label={localize('com_lsm_channel_delete_name', { name: channelLabel(profile) })}><Trash2 size={16} aria-hidden="true" /></button>}
           </div>
-          {confirmDelete === channelId(profile) && <p className="w-full text-xs text-text-secondary">
-            {profile.name ? localize('com_lsm_channel_delete_confirm') : localize('com_lsm_channel_delete_legacy_confirm')}
-            {' '}{forceDelete === channelId(profile)
-              ? localize('com_lsm_channel_delete_force_help')
-              : localize('com_lsm_channel_delete_help')}
-          </p>}
         </li>)}
       </ul> : <p className="rounded-lg border border-dashed border-border-medium p-5 text-sm text-text-secondary">{localize('com_lsm_channel_empty')}</p>
     )}
+    {deleting && <Dialog open onClose={closeDelete} className="relative z-[60]">
+      <div className="fixed inset-0 bg-black/50" aria-hidden="true" />
+      <div className="fixed inset-0 flex items-center justify-center p-4">
+        <DialogPanel className="w-full max-w-md space-y-4 rounded-xl border border-border-medium bg-surface-dialog p-5 shadow-2xl">
+          <DialogTitle className="break-words font-semibold text-text-primary">{localize('com_lsm_channel_delete_name', { name: channelLabel(deleting) })}</DialogTitle>
+          <p className="text-sm text-text-secondary">{deleting.name ? localize('com_lsm_channel_delete_confirm') : localize('com_lsm_channel_delete_legacy_confirm')}
+            {' '}{forceDelete === channelId(deleting) ? localize('com_lsm_channel_delete_force_help') : localize('com_lsm_channel_delete_help')}</p>
+          {error && <p role="alert" className="text-sm text-status-error">{error}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" data-autofocus className={button} disabled={busy} onClick={closeDelete}>{localize('com_ui_cancel')}</button>
+            {forceDelete === channelId(deleting)
+              ? <button type="button" className={button + ' text-status-error'} disabled={busy} onClick={() => void remove(deleting, true)} aria-label={localize('com_lsm_channel_delete_anyway_name', { name: channelLabel(deleting) })}>{localize('com_lsm_channel_delete_anyway')}</button>
+              : <button type="button" className={button + ' text-status-error'} disabled={busy} onClick={() => void remove(deleting)} aria-label={localize('com_lsm_channel_confirm_delete_name', { name: channelLabel(deleting) })}>{localize('com_lsm_channel_confirm_delete')}</button>}
+          </div>
+        </DialogPanel>
+      </div>
+    </Dialog>}
     {pluginDialog && <ProviderPluginDialog url={url + '/plugins'} channels={channels.flatMap((profile) => profile.provider_plugin && profile.name ? [{ name: profile.name, plugin: profile.provider_plugin }] : [])}
       replacement={pluginDialog.name ? { name: pluginDialog.name, plugin: pluginDialog.plugin } : undefined}
       onClose={() => setPluginDialog(null)} onSaved={async () => { await refresh(); setPluginDialog(null); setSuccess(localize('com_lsm_channel_saved')); }} />}

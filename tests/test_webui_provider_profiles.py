@@ -912,6 +912,25 @@ async def test_plugin_install_oauth_migration_and_cleanup(setup_profiles, monkey
         assert "".join(
             e for e in [e async for e in stream_model(config, [{"role": "user", "content": "test"}])]
             if isinstance(e, str)) == "hello world"
+        # Disabling a channel must not prevent its plugin authentication maintenance.
+        from local_shell_mcp.webui.provider_plugins.accounts import (
+            load,
+            refresh_plugin_accounts,
+            save_auth,
+        )
+        assert (await client.patch("/api/lsm/providers", headers=_ADMIN,
+                                   json={"name": "Legacy Account", "enabled": False})).status_code == 200
+        stored = load("Legacy Account")
+        binding = stored["provider_plugin"]
+        save_auth("Legacy Account", binding, {**unseal(binding), "expires": 1})
+        await refresh_plugin_accounts(repo.database)
+        stored = load("Legacy Account")
+        assert stored["enabled"] is False
+        assert unseal(stored["provider_plugin"])["expires"] > 1
+        assert (await call("refresh", name="Legacy Account"))["name"] == "Legacy Account"
+        assert load("Legacy Account")["enabled"] is False
+        assert (await client.patch("/api/lsm/providers", headers=_ADMIN,
+                                   json={"name": "Legacy Account", "enabled": True})).status_code == 200
         # A device flow can complete without the UI submitting a code.
         device = await call("authorize", **{**params, "method": 2, "name": "Device Account", "replace": False})
         assert await wait_for_flow(device["flow"]) == {"state": "connected", "name": "Device Account"}
@@ -989,3 +1008,32 @@ def test_legacy_oauth_channel_is_not_configured():
                            'api_key': 'legacy-key'})
     with pytest.raises(ValueError, match='Invalid model channel'):
         profile(None)
+
+
+@pytest.mark.asyncio
+async def test_disabled_channel_and_virtual_pool(setup_profiles):
+    _, app = setup_profiles
+    path = "/api/lsm/providers"
+    body = {"provider": "openai", "name": "Physical", "base_url": "http://localhost:8000/v1",
+            "models": ["m"]}
+    virtual = {"name": "Pool", "provider": "virtual", "routes": {
+        "alias": [{"channel": "Physical", "model": "m"}]}}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://lsm.invalid", headers=_ADMIN) as client:
+        for value in (body, virtual):
+            assert (await client.put(path, json=value)).status_code == 200
+        assert (await client.patch(path, json={"name": "Physical", "enabled": False})).status_code == 200
+        with pytest.raises(ValueError, match="disabled"):
+            provider_config("Physical")
+        with pytest.raises(ValueError, match="No available"):
+            provider_config("Pool")
+        assert (await client.get("/api/models")).json() == {"agents": []}
+        assert (await client.put(path, json=body)).status_code == 200
+        entries = (await client.get(path)).json()["providers"]
+        physical = next(p for p in entries if p.get("name") == "Physical")
+        assert physical["enabled"] is False and physical["models"] == ["m"]
+        assert (await client.patch(path, json={"name": "Physical", "enabled": True})).status_code == 200
+        assert (await client.get("/api/models")).json()["Pool"] == ["alias"]
+        assert (await client.patch(path, json={"name": "Pool", "enabled": False})).status_code == 200
+        assert "Pool" not in (await client.get("/api/models")).json()
+        assert (await client.patch(path, json={"name": "missing", "enabled": False})).status_code == 404
+        assert (await client.patch(path, json={"name": "Physical", "enabled": "false"})).status_code == 400

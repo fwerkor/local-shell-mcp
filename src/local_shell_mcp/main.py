@@ -210,20 +210,25 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
                 name="dynamic-mcp-discovery",
             )
             model_refresh_task = None
+            plugin_refresh_task = None
             if enabled:
                 from .webui.model_discovery import serve_model_refresh
+                from .webui.provider_plugins.accounts import serve_plugin_account_refresh
                 from .webui.provider_plugins.packages import cleanup
 
                 cleanup()
 
                 model_refresh_task = asyncio.create_task(
                     serve_model_refresh(generation_store.database), name="model-catalog-refresh")
+                plugin_refresh_task = asyncio.create_task(
+                    serve_plugin_account_refresh(generation_store.database), name="provider-credential-refresh")
             try:
                 yield
             finally:
-                if model_refresh_task is not None:
-                    model_refresh_task.cancel()
-                    await asyncio.gather(model_refresh_task, return_exceptions=True)
+                refresh_tasks = [task for task in (model_refresh_task, plugin_refresh_task) if task is not None]
+                for task in refresh_tasks:
+                    task.cancel()
+                await asyncio.gather(*refresh_tasks, return_exceptions=True)
                 mcp_refresh_task.cancel()
                 await asyncio.gather(mcp_refresh_task, return_exceptions=True)
                 if enabled:

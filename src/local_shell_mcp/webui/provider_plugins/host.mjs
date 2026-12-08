@@ -240,6 +240,12 @@ async function discover(params) {
   return modelCatalog(params.provider, models, v2 ? undefined : options.baseURL);
 }
 
+async function refreshCredentials(params) {
+  // Invoke the ordinary authentication hooks without a model request.
+  await loaded(params);
+  return null;
+}
+
 async function usage(params) {
   await refreshAuth(params);
   const hook = providers.get(params.provider).auth.usage;
@@ -294,7 +300,7 @@ function frame(value) {
   return new Promise((resolve, reject) => send(JSON.stringify(value) + '\n', error => error ? reject(error) : resolve()));
 }
 
-const handlers = { init, seedCatalog, providers: () => [...providers.keys()].map(id => modelCatalog(id)), prompt: nextPrompt, validate: nextPrompt, apiKey, authorize, callback, discover, usage, fetch: streamFetch };
+const handlers = { init, seedCatalog, providers: () => [...providers.keys()].map(id => modelCatalog(id)), prompt: nextPrompt, validate: nextPrompt, apiKey, authorize, callback, discover, usage, refreshCredentials, fetch: streamFetch };
 for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   let id = null;
   try {
