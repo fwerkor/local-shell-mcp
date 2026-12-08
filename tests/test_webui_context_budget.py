@@ -998,3 +998,116 @@ async def test_summary_fragment_room_respects_confirmed_tokenizer_ratio(ctx):
         update_prompt=DEFAULT_UPDATE_SUMMARIZATION_PROMPT,
     ) == 'Checkpoint.'
     assert 'FINAL_MARKER' in ''.join(requests)
+
+
+def test_native_image_budget_does_not_count_base64_as_text():
+    from local_shell_mcp.webui.context_budget import summary_generation_budget
+
+    def history(payload):
+        return [{'role': 'user', 'content': [
+            {'type': 'text', 'text': 'Relevant screenshot'},
+            {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + payload}},
+        ]}]
+
+    short = history('AAAA')
+    large = history('AbCdEfGh1234' * 100000)
+    assert message_token_count(short[0]) == message_token_count(large[0])
+    assert summary_generation_budget(large, 1000000) > 940000
+    assert message_token_count({'role': 'user', 'content': 'data:image/png;base64,' + 'AbCdEfGh1234' * 1000}) > 4096
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('manual', [True, False])
+async def test_multimodal_compaction_splits_overflow_and_keeps_native_media(ctx, manual, monkeypatch):
+    from local_shell_mcp.webui.providers import ModelFinish
+
+    db, store, repo, profile = ctx
+    repo.save_setting('a', 'endpoints', {'agents': {'maxContextTokens': 16000}})
+    run, _ = store.begin('a', {'text': 'Summarize'})
+    image = {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,AAAA'}}
+    history = [
+        {'role': 'user', 'content': 'BEGIN_MARKER ' + 'old ' * 18000},
+        {'role': 'user', 'source': 'attachment', 'attachmentImageIndices': [1], 'content': [
+            {'type': 'text', 'text': 'IMAGE_CAPTION'}, image,
+            {'type': 'text', 'text': 'AFTER_IMAGE'}, image,
+        ]},
+        {'role': 'assistant', 'content': 'END_MARKER ' + 'record ' * 1500},
+    ]
+    original = json.dumps(history)
+    accepted = []
+
+    async def stamp(_db, _owner, messages, _root):
+        return messages  # This fixture represents already-stamped, owner-validated media.
+
+    monkeypatch.setattr('local_shell_mcp.webui.steer_media.stamp_model_messages', stamp)
+
+    async def summarize(_profile, messages, **kwargs):
+        assert kwargs['max_tokens'] > 0
+        assert sum(map(message_token_count, messages)) + kwargs['max_tokens'] <= 15200
+        assert not called_summary(store, run.run_id)
+        accepted.append(messages)
+        yield 'Checkpoint.'
+        yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop, profile=profile)
+    if manual:
+        await runner._manual_compact(history)
+    else:
+        await runner._summarize_history(history, context_limit=16000, retained_tail=[])
+    assert len(accepted) > 1
+    fragments = [request[0] for request in accepted]
+    text = ''.join(m['content'] if isinstance(m['content'], str) else m['content'][0]['text'] for m in fragments)
+    assert all(marker in text for marker in ['BEGIN_MARKER', 'IMAGE_CAPTION', 'AFTER_IMAGE', 'END_MARKER'])
+    assert 'base64,' not in text
+    native = [block for m in fragments if isinstance(m['content'], list) for block in m['content'][1:]]
+    assert native == [image, image]
+    assert sum(len(m.get('attachmentImageIndices', [])) for m in fragments) == 1
+    for m in fragments:
+        if isinstance(m['content'], list):
+            assert m['content'][0]['text'].count('[Native media ') == len(m['content']) - 1
+    assert json.dumps(history) == original
+    assert called_summary(store, run.run_id)
+
+
+@pytest.mark.asyncio
+async def test_manual_compaction_with_large_persisted_image_attachment(ctx):
+    import random
+
+    from PIL import Image
+
+    from local_shell_mcp.webui.providers import ModelFinish
+
+    db, store, repo, profile = ctx
+    repo.save_setting('a', 'endpoints', {'agents': {'maxContextTokens': 32000}})
+    run, _ = store.begin('a', {'text': 'Summarize'})
+    folder = db.root / 'attachments' / '2026' / '12'
+    folder.mkdir(parents=True)
+    path = folder / 'screenshot.png'
+    Image.frombytes('RGB', (512, 512), random.Random(42).randbytes(512 * 512 * 3)).save(path)
+    with db.connect() as connection:
+        connection.execute('INSERT INTO attachments(id,owner,name,path,content_type,metadata) VALUES(?,?,?,?,?,?)',
+                           ('screenshot', 'a', path.name, str(path), 'image/png', '{}'))
+    history = [
+        {'role': 'user', 'content': 'old ' * 20000},
+        {'role': 'user', 'content': 'Remember screenshot', 'source': 'attachment',
+         'files': [{'file_id': 'screenshot'}]},
+    ]
+    requests = []
+
+    async def summarize(_profile, messages, **kwargs):
+        assert kwargs['max_tokens'] > 0
+        assert sum(map(message_token_count, messages)) + kwargs['max_tokens'] <= 30400
+        requests.append(messages)
+        yield 'Checkpoint.'
+        yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop, profile=profile)
+    await runner._manual_compact(history)
+    assert len(requests) == 1
+    image_message = requests[0][1]
+    assert image_message['attachmentImageIndices'] == [1]
+    assert len(image_message['content'][1]['image_url']['url']) > 100000
+    assert history[1]['content'] == 'Remember screenshot'
+    assert called_summary(store, run.run_id)
