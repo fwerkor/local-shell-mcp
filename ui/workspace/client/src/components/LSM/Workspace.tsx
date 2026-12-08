@@ -1,9 +1,9 @@
-import { useContext, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useContext, useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ThemeContext } from '@librechat/client';
 import { QueryKeys } from 'librechat-data-provider';
 import Editor, { loader } from '@monaco-editor/react';
-import { ArrowUp, ChevronDown, ChevronRight, Download, File, FilePlus2, Folder, FolderPlus, Monitor, PanelBottom, PanelLeft, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, ChevronRight, Download, File, FilePlus2, Folder, FolderPlus, Monitor, PanelBottom, PanelLeft, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react';
 import useLocalize from '~/hooks/useLocalize';
 import { useAuthContext } from '~/hooks';
 import { asText, binaryRequest, qs, read, write, type Entry, type MachineRow, type RecordValue } from './api';
@@ -12,8 +12,10 @@ import Desktop from './Desktop';
 import WorkspaceTerminal from './WorkspaceTerminal';
 import WorkspaceJobs from './WorkspaceJobs';
 import Operations from './Operations';
+import { previewPixels } from './imagePreview';
 import type { WorkspaceConnection } from './workspaceTransport';
 import { resolveWorkspaceMachine, workspaceMachineNames } from './workspaceMachines';
+import { workspaceEntryName } from './workspaceEntryName';
 
 loader.config({ paths: { vs: '/monaco/vs' } });
 const tool = 'rounded p-1.5 hover:bg-surface-hover disabled:opacity-40';
@@ -70,14 +72,18 @@ function DirectoryTree({ machine, path, depth = 0, selected, onSelect, onFile, o
   </div>;
 }
 function ImagePreview({ preview }: { preview: Preview }) {
+  const localize = useLocalize();
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (!ref.current || !preview.rgba || !preview.width || !preview.height) return;
-    const raw = Uint8ClampedArray.from(atob(preview.rgba), c => c.charCodeAt(0));
-    if (raw.length !== preview.width * preview.height * 4) return;
-    ref.current.getContext('2d')?.putImageData(new ImageData(raw, preview.width, preview.height), 0, 0);
+    const canvas = ref.current;
+    if (!canvas) return;
+    const raw = previewPixels(preview.rgba, preview.width, preview.height);
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    if (!raw || !preview.width || !preview.height) { context.clearRect(0, 0, canvas.width, canvas.height); return; }
+    context.putImageData(new ImageData(raw, preview.width, preview.height), 0, 0);
   }, [preview]);
-  return <div className="flex h-full items-center justify-center overflow-auto p-4"><canvas ref={ref} width={preview.width} height={preview.height} className="max-h-full max-w-full object-contain" /></div>;
+  return <div className="flex h-full items-center justify-center overflow-auto p-4"><canvas ref={ref} role="img" aria-label={localize('com_lsm_preview')} width={preview.width} height={preview.height} className="max-h-full max-w-full object-contain" /></div>;
 }
 function FileEditor({ tab, onChange, onSave, onDownload }: { tab: FileTab; onChange: (value: string) => void; onSave: () => void; onDownload: () => void }) {
   const localize = useLocalize();
@@ -125,6 +131,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   const [desktopPicker, setDesktopPicker] = useState(initialSection === 'desktop');
   const [error, setError] = useState('');
   const [menu, setMenu] = useState<{ path: string; directory: boolean; x: number; y: number } | null>(null);
+  const [composer, setComposer] = useState<{ dir: string; folder: boolean; name: string } | null>(null);
   const sequence = useRef(0);
   const upload = useRef<HTMLInputElement>(null);
   const uploadDir = useRef('.');
@@ -132,7 +139,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   const tab = tabs.find(t => t.id === active);
   const windows = useControllerQuery<{ windows?: RecordValue[]; available?: boolean; reason?: string }>('gui/windows', { machine }, { enabled: desktopPicker && !!machine });
   const listing = useControllerQuery<Listing>('files', { machine, path: root, include_parent: 'false' }, { enabled: treeOpen && !!machine });
-  useEffect(() => { setRootInput(root); setSelectedPath(''); setMenu(null); }, [machine, root]);
+  useEffect(() => { setRootInput(root); setSelectedPath(''); setMenu(null); setComposer(null); }, [machine, root]);
   useEffect(() => { setPanel(panelFor(initialSection)); if (initialSection === 'desktop') setDesktopPicker(true); }, [initialSection]);
   useEffect(() => {
     if (bootstrap.data && selectedMachine !== machine) setMachine(machine);
@@ -210,9 +217,13 @@ export default function Workspace({ initialSection }: { initialSection?: string 
     try { await write('files/' + action, { machine, ...args }); await refreshTree(); }
     catch (e) { setError(String(e)); }
   };
-  const create = (dir: string, folder: boolean) => {
-    const name = window.prompt(localize(folder ? 'com_lsm_folder_name' : 'com_lsm_file_name'));
-    if (machine && name && name !== '.' && name !== '..' && !/[\\/]/.test(name)) void mutate(folder ? 'mkdir' : 'touch', { path: join(dir, name) });
+  const create = (dir: string, folder: boolean) => setComposer({ dir, folder, name: '' });
+  const submitComposer = (event: FormEvent) => {
+    event.preventDefault();
+    const name = composer ? workspaceEntryName(composer.name) : null;
+    if (!machine || !composer || !name) return;
+    void mutate(composer.folder ? 'mkdir' : 'touch', { path: join(composer.dir, name) });
+    setComposer(null);
   };
   const uploadFiles = async (files: FileList | null) => {
     if (!files || !machine) return;
@@ -230,7 +241,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   const setRoot = (path: string) => setRoots(old => ({ ...old, [machine]: path || '.' }));
   const showMenu = (e: React.MouseEvent, path: string, directory: boolean) => {
     e.preventDefault(); setSelectedPath(path);
-    setMenu({ path, directory, x: Math.min(e.clientX, window.innerWidth - 185), y: Math.min(e.clientY, window.innerHeight - 190) });
+    setMenu({ path, directory, x: Math.min(e.clientX, window.innerWidth - 200), y: Math.min(e.clientY, window.innerHeight - 190) });
   };
   const resizeTree = (e: PointerEvent<HTMLDivElement>) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { const left = workbench.current?.getBoundingClientRect().left ?? 0; setTreeWidth(Math.max(145, Math.min(550, e.clientX - left))); } };
   const resizePanel = (e: PointerEvent<HTMLDivElement>) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { const rect = workbench.current?.getBoundingClientRect(); if (rect) setPanelHeight(Math.max(110, Math.min(rect.height * .8, rect.bottom - e.clientY))); } };
@@ -246,7 +257,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
       <div className="relative">
         <button className={tool} title={localize('com_lsm_workspace_open_desktop')} aria-label={localize('com_lsm_workspace_open_desktop')} aria-expanded={desktopPicker && !!machine} disabled={!machine} onClick={() => setDesktopPicker(v => !v)}><Monitor size={18}/></button>
         {desktopPicker && machine && <div className="absolute left-0 top-full z-30 mt-1 max-h-72 w-64 overflow-auto rounded border border-border-medium bg-surface-primary p-1 shadow-lg">
-          <div className="flex items-center justify-between px-2 py-1 text-xs font-medium"><span>{localize('com_lsm_workspace_select_window')}</span><button className={tool} onClick={() => void windows.refetch()} title={localize('com_lsm_refresh')}><RefreshCw size={14}/></button></div>
+          <div className="flex items-center justify-between px-2 py-1 text-xs font-medium"><span>{localize('com_lsm_workspace_select_window')}</span><button className={tool} onClick={() => void windows.refetch()} title={localize('com_lsm_refresh')} aria-label={localize('com_lsm_refresh')}><RefreshCw size={14} aria-hidden="true"/></button></div>
           {windows.isLoading && <p className="p-2 text-xs">{localize('com_lsm_loading')}</p>}
           {!!windows.error && <p role="alert" className="p-2 text-xs text-status-error">{String(windows.error)}</p>}
           {windows.data?.available === false && <p className="p-2 text-xs text-text-secondary">{windows.data.reason || localize('com_lsm_desktop_unavailable')}</p>}
@@ -256,7 +267,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
       </div>
       <span className="flex-1"/><button className={tool} title={localize('com_lsm_workspace_toggle_panel')} aria-label={localize('com_lsm_workspace_toggle_panel')} aria-pressed={panelOpen} onClick={() => setPanelOpen(v => !v)}><PanelBottom size={18}/></button>
     </header>
-    {!!(error || bootstrap.error) && <div role="alert" className="flex shrink-0 items-center gap-2 px-2 py-1 text-xs text-status-error"><span className="min-w-0 flex-1 break-all">{error || String(bootstrap.error)}</span><button className={tool} onClick={() => setError('')}><X size={14}/></button></div>}
+    {!!(error || bootstrap.error) && <div role="alert" className="flex shrink-0 items-center gap-2 px-2 py-1 text-xs text-status-error"><span className="min-w-0 flex-1 break-all">{error || String(bootstrap.error)}</span><button className={tool} onClick={() => setError('')} aria-label={localize('com_ui_dismiss')}><X size={14} aria-hidden="true"/></button></div>}
     <div className="flex min-h-0 flex-1 overflow-hidden">
       {treeOpen && <>
         <aside className="flex min-h-0 shrink-0 flex-col border-r border-border-light bg-surface-primary-alt" style={{ width: treeWidth, maxWidth: '45%' }}>
@@ -267,8 +278,18 @@ export default function Workspace({ initialSection }: { initialSection?: string 
             <button className={tool} title={localize('com_lsm_refresh')} aria-label={localize('com_lsm_refresh')} disabled={!machine} onClick={() => void refreshTree()}><RefreshCw size={15}/></button>
             <input type="file" multiple hidden ref={upload} onChange={e => { void uploadFiles(e.target.files); e.target.value = ''; }}/>
           </div>
+          {composer && <form className="flex shrink-0 items-center gap-1 px-2 pb-1" onSubmit={submitComposer}>
+            <span className="max-w-16 shrink-0 truncate font-mono text-[11px] text-text-secondary" title={composer.dir}>{composer.dir}</span>
+            <input autoFocus value={composer.name} onChange={e => setComposer({ ...composer, name: e.target.value })}
+              onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setComposer(null); } }}
+              aria-label={localize(composer.folder ? 'com_lsm_folder_name' : 'com_lsm_file_name')}
+              placeholder={localize(composer.folder ? 'com_lsm_folder_name' : 'com_lsm_file_name')}
+              className={input + ' w-full font-mono'} />
+            <button type="submit" className={tool} disabled={!workspaceEntryName(composer.name)} title={localize(composer.folder ? 'com_lsm_new_folder' : 'com_lsm_new_file')} aria-label={localize(composer.folder ? 'com_lsm_new_folder' : 'com_lsm_new_file')}><Check size={15} aria-hidden /></button>
+            <button type="button" className={tool} title={localize('com_ui_cancel')} aria-label={localize('com_ui_cancel')} onClick={() => setComposer(null)}><X size={15} aria-hidden /></button>
+          </form>}
           <form className="flex shrink-0 items-center gap-1 px-2 pb-2" onSubmit={e => { e.preventDefault(); setRoot(rootInput); }}>
-            <button type="button" className={tool} disabled={!listing.data || listing.data.parent === root} title={localize('com_lsm_parent_directory')} onClick={() => setRoot(listing.data?.parent || '.')}><ArrowUp size={15}/></button>
+            <button type="button" className={tool} disabled={!listing.data || listing.data.parent === root} title={localize('com_lsm_parent_directory')} aria-label={localize('com_lsm_parent_directory')} onClick={() => setRoot(listing.data?.parent || '.')}><ArrowUp size={15} aria-hidden="true"/></button>
             <input aria-label={localize('com_lsm_directory_path')} className={input + ' w-full font-mono'} disabled={!machine} value={rootInput} onChange={e => setRootInput(e.target.value)}/>
           </form>
           <div className="min-h-0 flex-1 overflow-auto">{machine ? <DirectoryTree key={machine + ':' + root} machine={machine} path={root} selected={selectedPath} onSelect={setSelectedPath} onFile={p => void openFile(p)} onMenu={showMenu}/> : <p className="px-3 py-1 text-xs text-text-secondary">{localize(bootstrap.isLoading ? 'com_lsm_loading' : 'com_lsm_agent_machine_empty')}</p>}</div>
@@ -278,7 +299,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!!tabs.length && <div role="tablist" className="flex shrink-0 overflow-x-auto border-b border-border-light bg-surface-primary-alt">
           {tabs.map(item => <div key={item.id} data-context-scope className={'flex shrink-0 items-center border-r border-border-light ' + (active === item.id ? 'bg-surface-primary' : '')}>
-            <button role="tab" aria-selected={active === item.id} title={item.machine + ':' + (item.kind === 'file' ? item.path : item.title)} className="flex max-w-60 items-center gap-1.5 px-3 py-2 text-xs" onClick={() => selectTab(item)}>{item.kind === 'desktop' ? <Monitor size={14}/> : <File size={14}/>}<span className="truncate">{item.title}</span>{isDirty(item) && <span aria-label="Unsaved">●</span>}</button>
+            <button role="tab" aria-selected={active === item.id} title={item.machine + ':' + (item.kind === 'file' ? item.path : item.title)} className="flex max-w-60 items-center gap-1.5 px-3 py-2 text-xs" onClick={() => selectTab(item)}>{item.kind === 'desktop' ? <Monitor size={14}/> : <File size={14}/>}<span className="truncate">{item.title}</span>{isDirty(item) && <span aria-label={localize('com_ui_unsaved_changes')}>●</span>}</button>
             <button data-context-action className={tool + ' mr-1'} aria-label={localize('com_ui_close') + ' ' + item.title} onClick={() => closeTab(item)}><X size={13}/></button>
           </div>)}
         </div>}
@@ -299,9 +320,14 @@ export default function Workspace({ initialSection }: { initialSection?: string 
         {panel === 'terminals' ? (connection && machine && <WorkspaceTerminal key={machine} machine={machine} cwd={root} connection={connection}/>) : panel === 'jobs' ? (machine && <WorkspaceJobs key={machine} machine={machine}/>) : <div className="p-2"><Operations key={panel} section={panel}/></div>}
       </div>}
     </section>
-    {menu && <div className="fixed z-50 w-44 rounded border border-border-medium bg-surface-primary p-1 text-xs shadow-lg" style={{ left: menu.x, top: menu.y }} onClick={() => setMenu(null)}>
-      {menu.directory ? <><button className="block w-full px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => setRoot(menu.path)}>{localize('com_lsm_go')}</button><button className="block w-full px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => create(menu.path, false)}>{localize('com_lsm_new_file')}</button><button className="block w-full px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => create(menu.path, true)}>{localize('com_lsm_new_folder')}</button><button className="block w-full px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => chooseUpload(menu.path)}>{localize('com_lsm_upload')}</button></> : <button className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => void downloadFile(machine, menu.path)}><Download size={14}/>{localize('com_lsm_download')}</button>}
-      <button className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-status-error hover:bg-surface-hover" onClick={() => { if (window.confirm(localize('com_lsm_delete') + menu.path + '?')) void mutate('delete', { path: menu.path, recursive: menu.directory }); }}><Trash2 size={14}/>{localize('com_lsm_delete_file')}</button>
+    {menu && <div className="fixed z-50 w-48 rounded border border-border-medium bg-surface-primary p-1 text-xs shadow-lg" style={{ left: menu.x, top: menu.y }} onClick={() => setMenu(null)}>
+      {menu.directory ? <>
+        <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => setRoot(menu.path)}><ChevronRight size={14} aria-hidden />{localize('com_lsm_go')}</button>
+        <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => create(menu.path, false)}><FilePlus2 size={14} aria-hidden />{localize('com_lsm_new_file')}</button>
+        <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => create(menu.path, true)}><FolderPlus size={14} aria-hidden />{localize('com_lsm_new_folder')}</button>
+        <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => chooseUpload(menu.path)}><Upload size={14} aria-hidden />{localize('com_lsm_upload')}</button>
+      </> : <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-hover" onClick={() => void downloadFile(machine, menu.path)}><Download size={14} aria-hidden />{localize('com_lsm_download')}</button>}
+      <button type="button" className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-status-error hover:bg-surface-hover" onClick={() => { if (window.confirm(localize('com_lsm_delete') + menu.path + '?')) void mutate('delete', { path: menu.path, recursive: menu.directory }); }}><Trash2 size={14} aria-hidden />{localize('com_lsm_delete_file')}</button>
     </div>}
   </main>;
 }

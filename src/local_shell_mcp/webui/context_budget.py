@@ -29,12 +29,21 @@ class ContextBudget:
     remaining_context_tokens: int
 
 
+def content_block_token_count(block: object) -> int:
+    # Image bytes travel as native media, not as text. Model-specific vision
+    # tokenizers differ; use a conservative provisional allowance per image
+    # and let provider usage calibrate subsequent requests.
+    if isinstance(block, dict) and block.get('type') in {'image_url', 'image'}:
+        return 4096
+    return count_tokens(json.dumps(block, ensure_ascii=False, separators=(',', ':')), exact=False)
+
+
 def message_token_count(message: dict) -> int:
     """Model-facing content includes tool arguments, outputs and reasoning."""
     content = message.get('content')
     if isinstance(content, str):
         text = content
-    elif content is None:
+    elif content is None or isinstance(content, list):
         text = ''
     else:
         text = json.dumps(content, ensure_ascii=False, separators=(',', ':'))
@@ -44,7 +53,8 @@ def message_token_count(message: dict) -> int:
         text += json.dumps(other, ensure_ascii=False, separators=(',', ':'))
     # Messages pay role/formatting overhead; conservatively include a 4-token
     # envelope (provider-specific calibration remains the transport's job).
-    return count_tokens(text, exact=False) + 4
+    media = sum(map(content_block_token_count, content)) if isinstance(content, list) else 0
+    return count_tokens(text, exact=False) + media + 4
 
 
 def summary_generation_budget(messages: list[dict], context_limit: int | None, *,

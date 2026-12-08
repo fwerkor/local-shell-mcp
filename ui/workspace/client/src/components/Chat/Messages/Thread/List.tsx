@@ -8,6 +8,7 @@ import type { TMessageProps } from '~/common';
 import { toHistoryStub } from '~/utils/tokens';
 import { registerVirtualThreadCapture } from '~/hooks/Messages/virtualThreadCapture';
 import Row from './Row';
+import { isHeavyHistory } from './historyWindow';
 
 const RECENT_ROWS = 30;
 const INITIAL_ROWS = 16;
@@ -126,7 +127,11 @@ function List({
     setFailed(false);
     setAttempt((n) => n + 1);
   }, []);
-  const virtual = rows.length > VIRTUAL_THRESHOLD && typeof IntersectionObserver !== 'undefined';
+  const heavy = useMemo(() => isHeavyHistory(rows), [rows]);
+  const initialRows = heavy ? 2 : INITIAL_ROWS;
+  const recentRows = heavy ? 2 : RECENT_ROWS;
+  const virtual =
+    (heavy || rows.length > VIRTUAL_THRESHOLD) && typeof IntersectionObserver !== 'undefined';
   const idsKey = JSON.stringify(rows.map((row) => row.message.messageId));
   const rowIds: string[] = useMemo(() => JSON.parse(idsKey), [idsKey]);
   const queryKey = useMemo(() => [QueryKeys.messages, conversationId ?? ''], [conversationId]);
@@ -165,20 +170,24 @@ function List({
     if (!virtual || captureAll) for (const id of rowIds) ids.add(id);
     else {
       // Keep the streaming tail alive even while the reader browses history.
-      for (const id of rowIds.slice(-INITIAL_ROWS)) ids.add(id);
+      for (const id of rowIds.slice(-initialRows)) ids.add(id);
       if (!anchorBottom && visible.size === 0) {
-        for (const id of rowIds.slice(0, INITIAL_ROWS)) ids.add(id);
+        for (const id of rowIds.slice(0, initialRows)) ids.add(id);
       }
     }
     if (target) ids.add(target);
     if (typeof currentEditId === 'string') ids.add(currentEditId);
     return ids;
-  }, [visible, rowIds, virtual, captureAll, anchorBottom, target, currentEditId]);
+  }, [visible, rowIds, virtual, captureAll, anchorBottom, target, currentEditId, initialRows]);
   const needed = useMemo(() => {
     const ids = new Set(mounted);
     // A response's rerun action reads its original user turn synchronously.
     for (const row of rows) {
-      if (mounted.has(row.message.messageId) && row.message.parentMessageId) {
+      if (
+        mounted.has(row.message.messageId) &&
+        !row.message.isCreatedByUser &&
+        row.message.parentMessageId
+      ) {
         ids.add(row.message.parentMessageId);
       }
     }
@@ -243,7 +252,7 @@ function List({
       const keep = new Set<string>(JSON.parse(mountedKey));
       queryClient.setQueryData<TMessage[]>(queryKey, (previous) => {
         if (!previous) return previous;
-        for (const message of previous.slice(-RECENT_ROWS)) keep.add(message.messageId);
+        for (const message of previous.slice(-recentRows)) keep.add(message.messageId);
         let changed = false;
         const next = previous.map((message) => {
           if (
@@ -263,6 +272,7 @@ function List({
     return () => window.clearTimeout(timer);
   }, [
     mountedKey,
+    recentRows,
     virtual,
     captureAll,
     isSubmitting,
@@ -318,7 +328,11 @@ function List({
           key={row.depth}
           row={row}
           mounted={mounted.has(row.message.messageId)}
-          parentReady={!row.message.parentMessageId || !stubs.has(row.message.parentMessageId)}
+          parentReady={
+            row.message.isCreatedByUser ||
+            !row.message.parentMessageId ||
+            !stubs.has(row.message.parentMessageId)
+          }
           failed={failed}
           retry={retry}
           currentEditId={currentEditId}

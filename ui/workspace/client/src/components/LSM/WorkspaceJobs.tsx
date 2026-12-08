@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { RefreshCw, Square, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RefreshCw, Square, RotateCcw } from 'lucide-react';
 import useLocalize from '~/hooks/useLocalize';
 import { asText, write, type RecordValue } from './api';
 import { useControllerQuery } from './hooks';
+import { jobPageLabel, jobStatusClass } from './jobPage';
 
 type Job = RecordValue & { job_id?: string; name?: string; status?: string; command?: string };
 const activeStatuses = new Set(['starting', 'running', 'stopping', 'retrying']);
@@ -34,15 +35,15 @@ export default function WorkspaceJobs({ machine }: { machine: string }) {
     <div className="flex min-h-0 flex-1">
       <aside className="flex w-44 shrink-0 flex-col border-r border-border-light sm:w-64">
         <div className="flex shrink-0 items-center gap-1 border-b border-border-light px-2 py-1">
-          <button className={button} onClick={() => setOffset(n => Math.max(0, n - 50))} disabled={!offset}>‹</button>
-          <span>{offset + 1}</span>
-          <button className={button} onClick={() => setOffset(query.data?.next_offset ?? offset)} disabled={query.data?.next_offset == null}>›</button>
-          <span className="flex-1"/><button className={button} title={localize('com_lsm_refresh')} onClick={() => void query.refetch()}><RefreshCw size={14}/></button>
+          <button className={button} title={localize('com_ui_prev')} aria-label={localize('com_ui_prev')} onClick={() => setOffset(n => Math.max(0, n - 50))} disabled={!offset}><ChevronLeft size={14}/></button>
+          <span className="tabular-nums text-text-secondary">{jobPageLabel(offset, jobs.length)}</span>
+          <button className={button} title={localize('com_ui_next')} aria-label={localize('com_ui_next')} onClick={() => setOffset(query.data?.next_offset ?? offset)} disabled={query.data?.next_offset == null}><ChevronRight size={14}/></button>
+          <span className="flex-1"/><button className={button} title={localize('com_lsm_refresh')} aria-label={localize('com_lsm_refresh')} onClick={() => void query.refetch()}><RefreshCw size={14}/></button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto">
           {!jobs.length && <p className="p-2 text-text-secondary">{localize(query.isLoading ? 'com_lsm_loading' : 'com_lsm_nothing_to_display')}</p>}
           {jobs.map((row, index) => <button key={row.job_id || index} disabled={!row.job_id} className={'block w-full px-2 py-2 text-left hover:bg-surface-hover ' + (row.job_id === id ? 'bg-surface-active-alt' : '')} onClick={() => setSelected(row.job_id || '')}>
-            <div className="truncate font-medium">{asText(row.name || row.command || row.job_id)}</div><div className="truncate text-text-secondary">{asText(row.status || '')}</div>
+            <div className="truncate font-medium">{asText(row.name || row.command || row.job_id)}</div><div className={'truncate ' + jobStatusClass(String(row.status || ''))}>{asText(row.status || '')}</div>
           </button>)}
         </div>
       </aside>

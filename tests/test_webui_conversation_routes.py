@@ -176,3 +176,34 @@ async def test_compact_history_hydrates_original_bodies_and_checks_owner(tmp_pat
         assert (await client.get(f"/api/messages/{cid}?compact=1", headers=bob)).status_code == 404
         assert (await client.post(f"/api/messages/{cid}/history-bodies", json={"messageIds": ids}, headers=bob)).status_code == 404
         assert (await client.post(f"/api/messages/{cid}/history-bodies", json={"messageIds": []}, headers=alice)).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_compact_history_limits_bytes_even_with_few_messages(tmp_path, monkeypatch):
+    monkeypatch.setattr(routes, "get_settings", lambda: SimpleNamespace(auth_mode="none", state_dir=tmp_path))
+    app = Starlette(routes=[*conversation_routes.conversation_routes(), *routes.webui_routes()])
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as client:
+        cid = (await client.post("/api/convos", json={"title": "Tool-heavy"})).json()["conversationId"]
+        parent = None
+        for i in range(6):
+            role = "user" if i % 2 == 0 else "assistant"
+            payload = {"role": role, "text": role, "parentMessageId": parent}
+            if role == "assistant":
+                payload["content"] = [{"type": "tool_call", "tool_call": {
+                    "name": "test", "args": "{}", "output": "x" * 200_000,
+                }}]
+            parent = (await client.post(f"/api/messages/{cid}", json=payload)).json()["messageId"]
+        full = (await client.get(f"/api/messages/{cid}")).json()
+        response = await client.get(f"/api/messages/{cid}?compact=1")
+        compact = response.json()
+        assert len(compact) == len(full) == 6
+        assert [m["messageId"] for m in compact] == [m["messageId"] for m in full]
+        assert [m["parentMessageId"] for m in compact] == [m["parentMessageId"] for m in full]
+        assert compact[-2:] == full[-2:]
+        assert all(m.get("historyStub") for m in compact[:4])
+        assert compact[1]["historyMetrics"]["resultChars"] == 200_000
+        assert len(response.content) < 250_000
+        hydrated = await client.post(f"/api/messages/{cid}/history-bodies", json={
+            "messageIds": [compact[1]["messageId"]],
+        })
+        assert hydrated.json() == [full[1]]
