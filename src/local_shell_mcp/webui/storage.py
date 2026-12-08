@@ -54,6 +54,7 @@ def _cursor_decode(cursor: str | None) -> tuple[int, str] | None:
 # Revision-keyed and bounded: warm history opens do not parse old tool results
 # again, and no message text/content is held by the server cache.
 _HISTORY_METRICS_LIMIT = 8192
+_HISTORY_RECENT_BYTES = 256 * 1024
 _history_metrics_cache: OrderedDict[tuple[str, str, int], dict] = OrderedDict()
 _history_metrics_lock = threading.Lock()
 
@@ -404,7 +405,8 @@ class WorkspaceRepository:
     def compact_message_history(self, owner: str, conversation_id: str, recent: int = 30) -> list[dict]:
         """Keep branch topology and usage metadata, defer historical assistant bodies.
 
-        The latest rows remain complete for the ordinary append/resume paths.
+        The latest two rows remain complete for ordinary append/resume paths;
+        additional recent rows fit within a byte budget.
         The client hydrates visible turns and their parents before offering
         editing or regeneration. No history is modified on disk.
         """
@@ -418,9 +420,21 @@ class WorkspaceRepository:
                               (conversation_id, owner)).fetchone():
                 raise KeyError("Conversation not found")
             rows = db.execute("""
-                WITH recent AS (
-                    SELECT id FROM messages WHERE conversation_id=?
+                WITH candidates AS (
+                    SELECT id,created_at,
+                           length(CAST(text AS BLOB)) + length(CAST(content AS BLOB))
+                           + length(CAST(metadata AS BLOB)) AS body_bytes
+                    FROM messages WHERE conversation_id=?
                     ORDER BY created_at DESC,id DESC LIMIT ?
+                ), ranked AS (
+                    SELECT id,
+                           row_number() OVER tail AS position,
+                           sum(body_bytes) OVER tail AS total_bytes
+                    FROM candidates
+                    WINDOW tail AS (ORDER BY created_at DESC,id DESC
+                                    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+                ), recent AS (
+                    SELECT id FROM ranked WHERE position <= 2 OR total_bytes <= ?
                 )
                 SELECT m.id,m.conversation_id,m.parent_id,m.role,m.metadata,
                        m.created_at,m.updated_at,
@@ -431,7 +445,7 @@ class WorkspaceRepository:
                        (r.id IS NULL) AS history_stub
                 FROM messages m LEFT JOIN recent r ON r.id=m.id
                 WHERE m.conversation_id=? ORDER BY m.created_at,m.id
-            """, (conversation_id, recent, conversation_id)).fetchall()
+            """, (conversation_id, recent, _HISTORY_RECENT_BYTES, conversation_id)).fetchall()
             full_rows = [row for row in rows if not row["history_stub"]]
             full = {message["messageId"]: message
                     for message in self._serialize_message_rows(db, owner, full_rows)}
