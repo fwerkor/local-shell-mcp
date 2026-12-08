@@ -30,7 +30,7 @@ def member_key(member):
     return member["channel"], member["model"]
 
 
-def direct_members(value, model, *, lookup=None):
+def direct_members(value, model, *, lookup=None, active_only=False):
     from .provider_profiles import profile
 
     if lookup is None:
@@ -39,13 +39,13 @@ def direct_members(value, model, *, lookup=None):
     for member in (value.get("routes") or {}).get(model, []):
         try:
             stored = lookup(member["channel"])
-            if member["model"] in stored["models"]:
+            if member["model"] in stored["models"] and (not active_only or stored.get("enabled", True)):
                 yield member, stored
         except ValueError:
             continue
 
 
-def physical_members(value, model, *, lookup=None):
+def physical_members(value, model, *, lookup=None, active_only=False):
     """Visit each reachable physical model once; never follow a cyclic branch."""
     if lookup is None:
         from .provider_profiles import profile
@@ -59,10 +59,10 @@ def physical_members(value, model, *, lookup=None):
     def walk(node, target, path):
         name = node["name"]
         key = (name, target)
-        if name in path or key in visited:
+        if name in path or key in visited or (active_only and not node.get("enabled", True)):
             return
         visited.add(key)
-        for member, stored in direct_members(node, target, lookup=lookup):
+        for member, stored in direct_members(node, target, lookup=lookup, active_only=active_only):
             if stored["provider"] == "virtual":
                 yield from walk(stored, member["model"], path | {name})
             elif member_key(member) not in leaves:
@@ -199,6 +199,8 @@ async def stream_virtual(config, messages, *, tools=None, **kwargs):
     from .provider_profiles import profile
 
     value = profile(config.virtual_channel, effective=False)
+    if not value.get("enabled", True):
+        raise ValueError("Model channel is disabled: " + config.virtual_channel)
     # Agent overrides and previously saved settings can bypass conversation admission.
     if kwargs.get("temperature") is not None and kwargs["temperature"] > 1:
         from .sampling import validate_channel_sampling
@@ -221,7 +223,7 @@ async def stream_virtual(config, messages, *, tools=None, **kwargs):
             return False
         if key not in memo:
             memo[key] = any(eligible(member, stored, path | {node["name"]}, memo, now)
-                            for member, stored in direct_members(node, target, lookup=lookup))
+                            for member, stored in direct_members(node, target, lookup=lookup, active_only=True))
         return memo[key]
 
     def eligible(member, stored, path, memo, now):
@@ -254,7 +256,7 @@ async def stream_virtual(config, messages, *, tools=None, **kwargs):
             now = time.monotonic()
             candidates = []
             children = {}
-            for member, stored in direct_members(node, target, lookup=lookup):
+            for member, stored in direct_members(node, target, lookup=lookup, active_only=True):
                 key = member_key(member)
                 if key not in exhausted and eligible(member, stored, path, memo, now):
                     candidates.append(member)
@@ -265,7 +267,7 @@ async def stream_virtual(config, messages, *, tools=None, **kwargs):
                     # Health is shared, but provider messages belong to the run
                     # that received them. Only reuse its own unexpired failures.
                     remembered = []
-                    for member, _ in physical_members(node, target, lookup=lookup):
+                    for member, _ in physical_members(node, target, lookup=lookup, active_only=True):
                         key = member_key(member)
                         failure = config.virtual_failures.get(key)
                         health = _health.get(key)

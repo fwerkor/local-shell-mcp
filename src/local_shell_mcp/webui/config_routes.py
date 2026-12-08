@@ -23,12 +23,14 @@ def _endpoint_models() -> dict[str, list[str]]:
 
     available: dict[str, list[str]] = {}
     for value in all_profiles():
+        if value.get("enabled", True) is False:
+            continue
         label = value.get("name") or ("openAI" if value["provider"] == "openai" else value["provider"])
         if value["provider"] == "virtual":
             from .virtual_channels import physical_members
 
             models = [model for model in value["models"] if any(
-                configured(stored) for _, stored in physical_members(value, model))]
+                configured(stored) for _, stored in physical_members(value, model, active_only=True))]
             if models:
                 available[label] = models
             continue
@@ -252,7 +254,7 @@ def config_routes() -> list[Route]:
     from .provider_profiles import provider_profiles
 
     return [
-        Route("/api/lsm/providers", provider_profiles, methods=["GET", "PUT", "DELETE"]),
+        Route("/api/lsm/providers", provider_profiles, methods=["GET", "PUT", "PATCH", "DELETE"]),
         Route("/api/lsm/providers/plugins", plugin_routes, methods=["GET", "POST"]),
         Route("/api/lsm/providers/discover", discover_models, methods=["POST"]),
         Route("/api/lsm/providers/refresh", refresh_model_channel, methods=["POST"]),

@@ -22,6 +22,7 @@ from .sampling import validate_sampling
 _OWNER = "__lsm_controller__"
 _PREFIX = "model.provider."
 _CHANNEL_PREFIX = "model.channel."
+_LEGACY_ENABLED_PREFIX = "model.channel-enabled.legacy."
 _DEFAULTS = {
     "openai": ("https://api.openai.com/v1", "gpt-4.1-mini"),
     "anthropic": ("https://api.anthropic.com/v1", "claude-sonnet-4-6"),
@@ -74,7 +75,8 @@ def profile(channel: str, *, effective: bool = True) -> dict:
             break
     if normalized in _DEFAULTS:
         saved = _repo().setting(_OWNER, _PREFIX + normalized)
-        return saved if isinstance(saved, dict) else _default_profile(normalized)
+        value = saved if isinstance(saved, dict) else _default_profile(normalized)
+        return {**value, "enabled": _repo().setting(_OWNER, _LEGACY_ENABLED_PREFIX + normalized, True)}
     saved = _repo().setting(_OWNER, _CHANNEL_PREFIX + channel)
     if isinstance(saved, dict) and saved.get("name") == channel:
         return _effective_profile(saved) if effective else saved
@@ -89,10 +91,12 @@ def _effective_profile(value: dict) -> dict:
 
 
 def configured(value: dict) -> bool:
+    if value.get("enabled", True) is False:
+        return False
     if value["provider"] == "virtual":
         from .virtual_channels import physical_members
         return any(configured(stored) for model in value["models"]
-                   for _, stored in physical_members(value, model))
+                   for _, stored in physical_members(value, model, active_only=True))
     if value.get("oauth_id") and not value.get("provider_plugin"):
         return False
     return bool(value["models"] and (value.get("provider_plugin") or value.get("api_key") or (
@@ -113,6 +117,7 @@ def _redact(value: dict) -> dict:
             "model_sync_at": value.get("model_sync_at"),
             "model_sync_error": value.get("model_sync_error"),
             "configured": configured(value),
+            "enabled": value.get("enabled", True),
             **({"provider_plugin": value["provider_plugin"]["plugin"]} if value.get("provider_plugin") else {}),
             **({k: value[k] for k in ("routes", "strategy", "session_affinity")} if value["provider"] == "virtual" else {}),
             **({"auth_method": value["auth_method"], "oauth_error": "Reconnect using a provider plugin"}
@@ -341,7 +346,32 @@ def _is_referenced(db, name: str, *, legacy: bool = False) -> bool:
 
 async def provider_profiles(request):
     _access(request)
-    if request.method == "DELETE":
+    if request.method == "PATCH":
+        body = await _body(request)
+        name, legacy, enabled = body.get("name"), body.get("legacy_provider"), body.get("enabled")
+        if type(enabled) is not bool or (name is None) == (legacy is None):
+            raise HTTPException(400, detail="Specify a channel and boolean enabled state")
+        if legacy is not None:
+            if not isinstance(legacy, str) or legacy not in _DEFAULTS:
+                raise HTTPException(400, detail="Invalid legacy channel")
+            key = _LEGACY_ENABLED_PREFIX + legacy
+            with _repo().database.connect() as db:
+                db.execute("INSERT INTO settings(owner,key,value) VALUES(?,?,?) ON CONFLICT(owner,key) "
+                           "DO UPDATE SET value=excluded.value", (_OWNER, key, json.dumps(enabled)))
+        else:
+            if not isinstance(name, str) or not _NAME.fullmatch(name):
+                raise HTTPException(400, detail="Invalid named channel")
+            key = _CHANNEL_PREFIX + name
+            with _repo().database.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute("SELECT value FROM settings WHERE owner=? AND key=?", (_OWNER, key)).fetchone()
+                if not row:
+                    raise HTTPException(404, detail="Channel no longer exists")
+                value = json.loads(row[0])
+                value["enabled"] = enabled
+                db.execute("UPDATE settings SET value=? WHERE owner=? AND key=?",
+                           (json.dumps(value), _OWNER, key))
+    elif request.method == "DELETE":
         name = request.query_params.get("name")
         legacy = request.query_params.get("legacy_provider")
         if (name is None) == (legacy is None):
@@ -373,6 +403,8 @@ async def provider_profiles(request):
                     "can_force": legacy is None,
                 }, status_code=409, headers={"Cache-Control": "no-store"})
             db.execute("DELETE FROM settings WHERE owner=? AND key=?", (_OWNER, key))
+            if legacy is not None:
+                db.execute("DELETE FROM settings WHERE owner=? AND key=?", (_OWNER, _LEGACY_ENABLED_PREFIX + legacy))
     elif request.method == "PUT":
         body = await _body(request)
         try:
@@ -432,6 +464,8 @@ async def provider_profiles(request):
                 row = db.execute("SELECT value FROM settings WHERE owner=? AND key=?", (_OWNER, key)).fetchone()
                 previous = json.loads(row[0]) if row else (
                     _default_profile(value["provider"]) if name is None else {})
+            if name is not None:
+                value["enabled"] = previous.get("enabled", True)
             if previous and previous.get("provider") != value["provider"]:
                 raise HTTPException(409, detail="Existing channel provider type cannot be changed")
             if previous.get("oauth_id"):

@@ -51,6 +51,7 @@ def _channel(catalog, name, plugin, auth):
 
 
 def _preserve_options(updated, previous):
+    updated["enabled"] = previous.get("enabled", True)
     updated["model_sampling"] = {m: v for m, v in (previous.get("model_sampling") or {}).items()
                                  if m in updated["models"]}
     updated["model_contexts"].update({m: v for m, v in previous.get("model_contexts", {}).items()
