@@ -8,7 +8,7 @@ import useLocalize from '~/hooks/useLocalize';
 import { useAuthContext } from '~/hooks';
 import { write } from './api';
 import { useControllerQuery } from './hooks';
-import { terminalTheme } from './terminalTheme';
+import { terminalMinimumContrast, terminalTheme } from './terminalTheme';
 import { workspaceSocket, type WorkspaceConnection } from './workspaceTransport';
 
 type Shell = { session_id: string; name?: string; cwd?: string };
@@ -25,11 +25,14 @@ function ShellView({ machine, id, connection }: { machine: string; id: string; c
   const termRef = useRef<Terminal | null>(null);
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   useEffect(() => {
-    if (termRef.current) termRef.current.options.theme = terminalTheme(dark);
+    if (termRef.current) {
+      termRef.current.options.theme = terminalTheme(dark);
+      termRef.current.options.minimumContrastRatio = terminalMinimumContrast(dark);
+    }
   }, [dark]);
   useEffect(() => {
     if (!host.current) return;
-    const term = new Terminal({ cursorBlink: true, scrollback: 12000, fontSize: 13, theme: terminalTheme(darkRef.current) });
+    const term = new Terminal({ cursorBlink: true, scrollback: 12000, fontSize: 13, theme: terminalTheme(darkRef.current), minimumContrastRatio: terminalMinimumContrast(darkRef.current) });
     termRef.current = term;
     const fit = new FitAddon();
     term.loadAddon(fit);
