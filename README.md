@@ -20,38 +20,35 @@
 
 ---
 
-`local-shell-mcp` combines a self-hosted AI chat workspace with controlled access to a real execution environment. The unified browser UI is the recommended daily entry point; ChatGPT, Gemini and other external MCP clients remain supported. It exposes a dedicated workspace with shell, persistent shell, filesystem, search, patch, Playwright, audit, durable logical sessions with optional Goal plans, public file links, and outbound remote-worker access. Git is handled through ordinary shell commands instead of a parallel wrapper API.
+Local-Shell-MCP (LSM) is a self-hosted AI agent workspace and MCP server. Connect your own model API or supported provider account, then work with files, terminals, browsers, desktops and remote machines from one browser application. The same Controller also exposes its tools to external MCP clients such as ChatGPT and Gemini.
 
 ```text
-Runtime: Docker / VS Code extension / binary / Python / stdio
-  -> exposure: localhost, HTTPS proxy/tunnel, or stdio pipe
-  -> client: unified LSM WebUI (optional), ChatGPT, Gemini, or another MCP client
-  -> controlled workspace at /workspace or configured root
-  -> optional remote workers connected over outbound HTTP(S)
+WebUI (chat, projects, Agents) ──┐
+                                ├── Controller ── local workspace
+External MCP clients ── /mcp ───┘       │
+                                        ├── outbound-connected Workers
+                                        └── external MCP servers
+
+Controller ── model channels ── model providers (WebUI chat)
 ```
 
-The intended safety boundary is the container or VM, not the host.
+The Controller owns execution, authentication and persistent state. Workers execute tasks on enrolled machines; they do not run the chat service. The intended safety boundary is the container or VM, not the host.
 
-## Why use it
+## Features
 
-| Capability | What it enables |
+| Area | Capabilities |
 |---|---|
-| Real terminal access | Run tests, build projects, inspect logs, and debug with persistent shell sessions. |
-| Workspace-aware file tools | Read, write, patch, search, and review files under a controlled root. |
-| Git workflow support | Run the standard Git CLI through shell tools without a second, incomplete Git abstraction. |
-| Browser automation | Extract page text, capture PNG/PDF evidence, or run a full Playwright script. |
-| Native desktop GUI | Observe accessibility trees plus screenshots and control Linux, Windows, or macOS applications with guarded semantic/coordinate actions. |
-| Remote workers | Control NAT, firewall, HPC, NPU, or lab machines that can only connect outward. |
-| Agent Skills | Discover, load, and read reusable `SKILL.md` workflows through three fixed tools without changing the MCP tool list. |
-| Unified web workspace | Chat, projects, history, files, terminals, desktop, sessions, remotes, audit and nested MCP management in one browser UI. |
-| External MCP clients | OAuth 2.1 and `/mcp` for ChatGPT, Gemini and other compatible clients. |
-| DeepSeek Harness plugin | Install this repository as a DSH bundle and expose the complete LSM tool surface, including remote workers. |
-| ChatGPT Live Workspace | Render a native MCP App for real-time activity, terminal, files, diffs, jobs, remotes, audit, and direct human/agent collaboration inside ChatGPT. |
-| Safer operations | Workspace scoping, shell timeouts, output limits, environment filtering, audit logs, and secret scanning. |
+| AI workspace | Streaming chat, conversation history, projects, tags, message bookmarks, attachments and artifact previews. |
+| Model channels | OpenAI Chat Completions and Responses, Anthropic Messages, Gemini, compatible gateways, provider plugins and virtual channels. |
+| Agent workflows | Reusable Agents, Skills, memory and conversation recall, automatic/manual context compaction, subagents, Goals and scheduled chats. |
+| Execution | Shell commands, persistent terminals, tracked jobs, workspace-aware file operations, Git CLI, browser automation and native desktop control. |
+| Machine management | Outbound Workers for remote Linux, Windows and macOS environments, machine permissions, file transfer and resource monitoring. |
+| MCP interoperability | External MCP clients, nested MCP server management, dynamic tool discovery and the Live Workspace MCP App. |
+| Operational controls | Tool approvals, execution limits, workspace scoping, audit logs, secret filtering and revocable file links. |
 
 ## Quick start
 
-**Recommended deployment: the standalone single-file Controller executable** from [GitHub Releases](https://github.com/fwerkor/local-shell-mcp/releases/latest). It bundles the Controller and native WebUI, runs without a system Python installation or Docker, and needs no repository checkout. Choose the matching binary for your OS/architecture; the following example is for **Linux x86_64**:
+**Recommended deployment: the standalone single-file Controller executable** from [GitHub Releases](https://github.com/fwerkor/local-shell-mcp/releases/latest). It bundles the Controller and WebUI, runs without a system Python installation or Docker, and needs no repository checkout. Choose the matching binary for your OS/architecture; the following example is for **Linux x86_64**:
 
 ```bash
 mkdir -p ~/lsm && cd ~/lsm
@@ -61,7 +58,17 @@ chmod +x local-shell-mcp
 openssl rand -hex 32
 ```
 
-Create a private `.env` file with the necessary `LOCAL_SHELL_MCP_` variables (see the [quickstart](https://fwerkor.github.io/local-shell-mcp/getting-started/quickstart/)). Use a strong OAuth PIN and the generated JWT secret, then start the executable with those variables explicitly exported:
+Create a private `.env` file (see the [quickstart](https://fwerkor.github.io/local-shell-mcp/getting-started/quickstart/)). For a local installation, set:
+
+```dotenv
+LOCAL_SHELL_MCP_PUBLIC_BASE_URL=http://127.0.0.1:8765
+LOCAL_SHELL_MCP_AUTH_MODE=oauth
+LOCAL_SHELL_MCP_OAUTH_ADMIN_PIN=replace-with-a-strong-random-pin
+LOCAL_SHELL_MCP_OAUTH_JWT_SECRET=replace-with-the-generated-hex-secret
+LOCAL_SHELL_MCP_STATE_BACKEND=sqlite
+```
+
+For a public deployment, use your HTTPS origin as the public base URL. Export the variables before starting the executable:
 
 ```bash
 chmod 600 .env
@@ -73,75 +80,86 @@ export LOCAL_SHELL_MCP_WORKSPACE_ROOT="$PWD/workspace"
 ./local-shell-mcp --mode mcp
 ```
 
-Check `http://127.0.0.1:8765/healthz` and open the native UI at `http://127.0.0.1:8765/ui`. For remote access, prefer a public HTTPS server or reverse proxy; Cloudflare Tunnel is not recommended for file-heavy transfers. Keep OAuth enabled on publicly accessible endpoints.
+Check `http://127.0.0.1:8765/healthz` and open the WebUI at `http://127.0.0.1:8765/`. For remote access, prefer a public HTTPS server or reverse proxy; Cloudflare Tunnel is not recommended for file-heavy transfers. Keep OAuth enabled on publicly accessible endpoints.
 
 The one-file executable is the **Controller distribution**, not an all-inclusive operating-system image. It uses host-installed task tools and optional external Playwright/browser dependencies. Integrated **chat and projects** are served by the Controller through the [unified web workspace](https://fwerkor.github.io/local-shell-mcp/getting-started/web-workspace/) with a Python backend and SQLite storage; the remote **Worker** is distributed separately. The Worker bundle supports Python 3.8+; the Controller Python package still requires Python 3.11+. Older Python versions may be outside upstream security support, and optional GUI/browser features depend on compatible platform packages. Terminal streaming through an HTTPS proxy requires Python 3.11+; direct TLS and ordinary HTTP CONNECT proxies are supported by the legacy Worker. Prefer a maintained Python release for new deployments.
 
 Other deployment methods remain supported: [Docker Compose](https://fwerkor.github.io/local-shell-mcp/installation/docker/), [Python/pipx/source](https://fwerkor.github.io/local-shell-mcp/installation/python/), and the [VS Code extension](https://fwerkor.github.io/local-shell-mcp/installation/vscode-extension/). See [platform-specific binary installation](https://fwerkor.github.io/local-shell-mcp/installation/binary/) for Windows, macOS, ARM64 and updates.
 
-## Human interface
+## WebUI
 
-The **recommended interface** is the [unified web workspace](https://fwerkor.github.io/local-shell-mcp/getting-started/web-workspace/), which integrates chat and LSM Controller pages directly into a modified LibreChat React application. It uses the LSM login, stores chat projects and history on the server, and manages external tools through LSM's nested MCP registry. It is included with the Controller; Node.js, MongoDB, Meilisearch and a separate LibreChat backend are not required at runtime. Read the [complete WebUI Chat guide](https://fwerkor.github.io/local-shell-mcp/chat/) for model channels, Agents, permissions, memory and automation.
+Open the Controller's service origin (for example, `http://127.0.0.1:8765/`), sign in, and start a conversation. The chat entry is `/c/new`; the legacy `/ui` entry redirects to chat. The React frontend and Python backend are part of LSM. Chat requires the SQLite state backend and an enabled WebUI. The bundled frontend needs neither a JavaScript build toolchain at runtime nor the original LibreChat backend, MongoDB or Meilisearch.
 
-The Controller also retains two lightweight fallback interfaces backed by the same authenticated API and state:
+### Connect a model
 
-- **Web UI** is a native browser dashboard for system health, machines, workloads, recent MCP activity, and alerts.
-- **OpenTUI** is an optional terminal-oriented interface with Dashboard, Files, Terminals, Remotes, and Audit screens. Build the native sidecar separately (`cd ui && bun run build:tui`) or install a Python wheel that embeds it. The browser console and native `local-shell-mcp tui` command appear when the runtime is installed.
+1. Open the model selector and channel management.
+2. Add an API channel with the appropriate protocol, base URL and credentials, or choose **Plugin integration** to connect a supported provider.
+3. Discover models automatically or enter model IDs manually where supported. Select a configured model and start a chat.
 
-Open the browser interface on the service origin:
+The endpoint must be reachable from the Controller, not just the browser. Channel configuration is shared on the Controller and requires configuration privileges in authenticated deployments.
 
-```text
-http://127.0.0.1:8765/ui
-```
+| Channel type | Description |
+|---|---|
+| OpenAI Chat Completions / Responses | OpenAI APIs, compatible gateways and local inference services. Choose the protocol the endpoint actually supports. |
+| Anthropic / Gemini | Native Messages and generateContent APIs. |
+| Plugin integration | Compatible OpenCode/Magpie provider plugins, installed from a trusted npm package, HTTPS Git repository or local module. Follow the plugin's authentication flow. |
+| Virtual channels | Combine existing channels/models into a virtual model with configurable routing, weights and session affinity; nested virtual channels are supported. |
 
-When OpenTUI is installed, the OAuth screen lets you choose Web UI or OpenTUI before authorization, and the interface selector can switch modes after login. Native Web UI routes use URL hashes such as `#/overview` and `#/console`, so a selected mode or page can be bookmarked. The OpenTUI console retains the existing authenticated xterm.js/PTY transport, mouse interaction, automatic resizing, reconnects, fullscreen mode, and mobile shortcut row.
+Model context limits can be discovered from provider metadata or configured explicitly per model. Plugin compatibility and model discovery depend on the provider. Provider plugins use a Bun runtime on the Controller (installed or provisioned during plugin setup); install only trusted plugins, as they execute code on the Controller. See [Channels and models](https://fwerkor.github.io/local-shell-mcp/chat/channels/).
 
-The integrated React workspace can also be installed as a Progressive Web App (PWA). Open the Controller's HTTPS origin (or localhost), sign in, and use your browser's **Install app** command (Chrome/Edge) or **Add to Home Screen** (Safari on iOS). LSM then launches in a standalone window; the Controller and its normal authentication are still required.
+### Chat and agent workflows
 
-Standalone release executables and Docker images include the WebUI and native terminal but **do not bundle OpenTUI**. Their TUI controls are hidden unless a separately installed runtime is available. The Python wheel and source-development build retain optional OpenTUI support. To enable it, install an appropriate sidecar, set `LOCAL_SHELL_MCP_UI_TUI_COMMAND=/path/to/local-shell-mcp-tui`, and launch:
+- **Conversations and projects:** organize work with saved conversations, project defaults, tags, bookmarks, search and archive. Upload attachments, preview artifacts and inspect tool call arguments/results.
+- **Agents and Skills:** configure reusable model, instructions, tools and machine permissions; delegate work to subagents or use background tools for longer operations.
+- **Context and memory:** inspect token usage and cache statistics when the provider reports them, retrieve relevant memories and conversation history, and compact the model-visible context automatically or manually without deleting the original chat history.
+- **Tools:** configure available capabilities and approval policies, including shell/files, browsers, web search, external MCP and remote machines. Review tool calls and their results directly in chat.
+- **Automation:** use Goals for multi-turn task continuation and scheduled chats for recurring or continuous work. Schedules can start a new conversation or reuse a conversation. The Controller runs generations and schedules independently of the browser tab; use the stop control to cancel a generation and inspect any separately running jobs.
 
-```bash
-local-shell-mcp tui
-```
+Start with a read-only task such as listing files in the Controller workspace. Verify the tool output and target machine before allowing writes.
 
-The lean Docker image includes Python runtime dependencies, common shell utilities, and tmux. It does not include toolchains, Node.js, office suites, scientific Python packages, **Playwright, or browser binaries**. These can be installed in a derived image or the agent workspace when required.
+See the [WebUI Chat guide](https://fwerkor.github.io/local-shell-mcp/chat/) for setup and detailed workflows, including [context management](https://fwerkor.github.io/local-shell-mcp/chat/context/), [permissions](https://fwerkor.github.io/local-shell-mcp/chat/permissions/) and [automation](https://fwerkor.github.io/local-shell-mcp/chat/automation/).
 
-Playwright is an **optional external dependency** for standalone binaries. The built-in `browser_session`, `browser_snapshot`, and `browser_act` interfaces use an external Python child process, while `browser_get_text`, `browser_capture`, and `browser_run_script` already execute scripts using the configured Python. Install Playwright and a browser into that Python environment:
+### Workspace and operations
+
+The WebUI includes files, terminals, desktops, logical Sessions, jobs, machine management, audit/activity and external MCP management. These share the Controller's execution environment and permissions with chat. The workspace can also be installed as a PWA from an HTTPS origin (or localhost) using the browser's Install app or Add to Home Screen action.
+
+OpenTUI is an optional terminal interface over the same operational APIs, not a prerequisite for the WebUI. Standalone Controller executables and Docker images do not bundle the optional OpenTUI sidecar. For Python/source installations, see the [human interface guide](https://fwerkor.github.io/local-shell-mcp/guides/human-interface/) for native TUI setup.
+
+## Runtime tools and dependencies
+
+The Controller does not bundle every command or programming toolchain. Install the tools required by your tasks on the execution machine. The lean Docker image includes common shell utilities and tmux, but not full language toolchains, office suites, scientific Python packages or browser binaries.
+
+Browser automation requires Playwright and a browser installed in the execution environment:
 
 ```bash
 python3 -m pip install playwright
 python3 -m playwright install chromium
-# If using a dedicated virtual environment, point LSM to its interpreter:
-# LOCAL_SHELL_MCP_PYTHON_BIN=/path/to/venv/bin/python
 ```
 
-Python-wheel installations can enable browser support with `pip install 'local-shell-mcp[browser]'`, then install the desired browser. Without Playwright, ordinary LSM features work as usual; browser calls report the missing dependency. In containers, browser system dependencies can be installed on demand using `python -m playwright install --with-deps chromium`.
+For standalone Controllers using a separate Python environment, set `LOCAL_SHELL_MCP_PYTHON_BIN` to its interpreter. Python-wheel installations can use `pip install 'local-shell-mcp[browser]'`; containers may also need system libraries installed with `python -m playwright install --with-deps chromium`. See [Browser automation](https://fwerkor.github.io/local-shell-mcp/guides/browser-automation/).
 
-The native TUI authenticates the loopback Human UI API with the same host-only dedicated CLI credential used by `lsm call`; split-runtime layouts can pass `--token-file`. Browser-spawned OpenTUI uses a controller-process credential created lazily in memory and never writes that privileged credential to the state directory or state backend. A dedicated local CLI credential can also invoke the registered MCP tool surface directly from shell scripts; the Human UI token is intentionally never accepted by `/mcp`. By default, `call` connects to the running loopback controller, so remote-worker calls use the live controller process instead of a separate process-local worker registry:
+### Local CLI
+
+With a dedicated local CLI credential, scripts can call the running Controller directly, including its live Worker registry:
 
 ```bash
 lsm call run_shell --json '{"command":"uname -a"}'
 lsm call run_shell --json '{"command":"nvidia-smi","machine":"gpu-node"}'
-printf '%s\n' '{"path":"README.md"}' | lsm call file_read
 ```
 
-Use `--session s_...` to attach an ordinary tool call to a durable logical Session. In the documented Docker Compose setup, the raw `LOCAL_SHELL_MCP_CLI_LOCAL_TOKEN` stays only in the host-owned, permission-restricted `.env`; Compose passes only its SHA-256 verifier into the controller, and the CLI reads the raw value without initializing server state. Other split-runtime layouts can use `--token-file <path>` or the same environment variable, with the matching `LOCAL_SHELL_MCP_CLI_LOCAL_TOKEN_SHA256` configured on the controller. A failed underlying command makes `lsm call` exit non-zero. `--direct` is available for standalone local calls when no controller is running; remote workers are intentionally unavailable in direct mode.
+Use `--session s_...` to associate a call with a logical Session. Use the host-only `LOCAL_SHELL_MCP_CLI_LOCAL_TOKEN` or `--token-file` with the matching Controller-side SHA-256 verifier; do not expose this credential to the agent. `--direct` supports local execution without a running Controller, but not remote Workers. See the [human interface guide](https://fwerkor.github.io/local-shell-mcp/guides/human-interface/) for credential setup.
 
-The worker-installed `local-shell-mcp` launcher is management-only (`worker start`, `worker status`, etc.); it exposes neither `call` nor `tui`. The worker download contains only explicitly selected execution modules, not the Controller CLI, TUI, or WebUI. Workers receive and report tasks but cannot initiate controller tool calls using worker credentials.
-
-Files remains an LSM-native three-pane file manager inside OpenTUI for local and remote machines. It renders bounded PNG/JPEG/GIF/WebP thumbnails and provides consistent file operations through the shared service API. Manual actions entered through either human interface are excluded from the MCP audit log; Activity, Audit, and the terminal audit rail show model-originated MCP activity.
-
-See the [human interface guide](https://fwerkor.github.io/local-shell-mcp/guides/human-interface/).
+The Worker launcher is management-only; it does not expose the Controller's `call`, TUI or WebUI. Worker credentials cannot initiate Controller tool calls.
 
 ## External MCP clients
 
-The built-in web workspace is the primary browser experience. External clients connect separately using LSM's `/mcp` endpoint; consult [Gemini Task / Custom Apps](https://fwerkor.github.io/local-shell-mcp/getting-started/gemini-spark/) or the [ChatGPT connector](https://fwerkor.github.io/local-shell-mcp/getting-started/chatgpt-connector/).
+The built-in WebUI does not require an external MCP client. External clients connect separately using LSM's `/mcp` endpoint; consult [Gemini Task / Custom Apps](https://fwerkor.github.io/local-shell-mcp/getting-started/gemini-spark/) or the [ChatGPT connector](https://fwerkor.github.io/local-shell-mcp/getting-started/chatgpt-connector/).
 
 For full shell, filesystem, remote-worker, and Playwright tools, use ChatGPT Developer Mode or another full MCP client. ChatGPT is a client connection; choose and start a runtime first.
 
 `session_manage` provides one durable logical task context for agent work. A Session is deliberately independent of machine and working directory: it stores the task objective, semantic progress reports, recent execution Activity, and an optional Plan. `session_id` is the only durable task identity. To continue work in another ChatGPT conversation, the user explicitly passes the existing `session_id`, and the new agent calls `session_manage(action="resume", session_id=...)`. Agents do not list or auto-select Sessions from other conversations. They should report the active `session_id` after start/resume, at meaningful progress checkpoints, and before ending a turn, while using `session_manage(action="report", session_id=...)` for semantic progress rather than copying every tool result into the summary. Ordinary tools receive the same task identity as `logical_session_id`.
 
-When the client supports MCP Apps, `workspace_open(session_id=...)` opens the execution view for the explicitly selected Session as a floating MCP App and can expand to fullscreen. The v3 name `open_live_workspace` remains a hidden, non-enumerated compatibility alias for ChatGPT clients with a cached recipient; new integrations see and use only `workspace_open`. The Live Workspace is a reconnectable viewer and collaboration surface, not the owner of task state: closing it or reconnecting MCP does not discard Session progress, Activity, or its Plan. Ordinary MCP tools remain the execution API, while the app adds live operational activity, persistent terminals, file/diff inspection, jobs, remotes, audit data, and the active Session id. Clients that do not render MCP Apps continue to use the normal tool surface unchanged.
+When the client supports MCP Apps, `workspace_open(session_id=...)` opens the execution view for the explicitly selected Session as a floating MCP App and can expand to fullscreen. The Live Workspace is a reconnectable viewer and collaboration surface, not the owner of task state: closing it or reconnecting MCP does not discard Session progress, Activity, or its Plan. Ordinary MCP tools remain the execution API, while the app adds live operational activity, persistent terminals, file/diff inspection, jobs, remotes, audit data, and the active Session id. Clients that do not render MCP Apps continue to use the normal tool surface unchanged.
 
 `plan_manage(session_id=...)` optionally enables **Goal mode** on that explicit Session for substantial multi-step work. An active Plan is the goal: its steps can be revised as execution changes and, while a Live Workspace is attached, the app can request continuation after 15 minutes without agent tool activity. Automatic continuation is capped at 10 continuation attempts (accepted or rejected) and resumes the same Session before continuing. Blocked, completed, and cancelled Plan statuses are never nudged; an active Plan whose steps are all completed or skipped remains eligible for cleanup continuation so a resumed agent can call `plan_manage(action="finish")`. A Session does not require a Plan.
 
@@ -195,17 +213,9 @@ See the [remote workers guide](https://fwerkor.github.io/local-shell-mcp/guides/
 To move enrolled workers to another HTTPS ingress of the **same controller**, keep both origins reachable, update the controller and worker runtime, then set `LOCAL_SHELL_MCP_REMOTE_WORKER_MIGRATION_URL=https://new.example.com` on the controller. The target must be an HTTPS origin without a path. Workers validate the controller's enrolled identity, finish active tool requests and preserve their credentials and result outbox before switching. Offline workers receive the offer when they return; old runtimes must upgrade first. A failed verification leaves the old origin selected; after migration the worker can fall back to the previous origin if it is still reachable. The machine list's `info.controller_endpoint` and `info.endpoint_migration_target` report the last poll and desired origin. Keep the original ingress until all required workers have migrated. This option does not change OAuth or the public URL used for new enrollment; configure `LOCAL_SHELL_MCP_PUBLIC_BASE_URL` separately if needed. Existing long-lived connections may still depend on the original ingress until they reconnect. Remove the migration setting to stop offering new moves; this does not undo existing migrations.
 
 
-## Agent waiting
-
-WebUI Agents have a controller-local `sleep` tool for retry backoff and polling. Call
-`sleep(seconds=10)` to wait without a Worker or a model request; the default is
-10 seconds and the maximum is 300 seconds per call. Stopping a generation cancels
-the wait. Explicit tool approval policies still apply. For long-running periodic
-work, prefer scheduled conversations.
-
 ## Agent Skills
 
-Skills are discovered from three ordered sources: project-level `/workspace/.agents/skills`, the LSM-managed `/workspace/.local-shell-mcp/agent_config/skills`, and global `~/.config/agents/skills`. Higher-priority sources override lower-priority Skills with the same name, and symlinked Skill directories and files are supported.
+Skills are discovered from project-level `.agents/skills`, LSM-managed Skills, global `~/.config/agents/skills` and bundled Skills. The Controller ships a `local-shell-mcp_dev-manual` Skill for working on LSM itself. Higher-priority sources override lower-priority Skills with the same name.
 
 This makes the universal Skills CLI layout work directly, for example `npx skills add owner/repo --agent universal -y`. Use `skill_list` to discover installed Skills, `skill_load` to load one instruction set, and `skill_read` to read a related file by the returned Skill-relative path. Changes are detected on the next call; no per-Skill MCP tools are registered and no client reconnect is required.
 
@@ -291,7 +301,7 @@ For vulnerability reporting, read [SECURITY.md](SECURITY.md).
 
 ## Configuration
 
-Copy [`.env.example`](.env.example) for the standard setup. The [configuration reference](https://fwerkor.github.io/local-shell-mcp/reference/configuration/) documents every environment variable and the optional YAML format for advanced deployments.
+Use [`.env.example`](.env.example) as the configuration reference for the standard setup; for a persistent WebUI deployment, select the SQLite state backend. The [configuration reference](https://fwerkor.github.io/local-shell-mcp/reference/configuration/) documents every environment variable and the optional YAML format for advanced deployments.
 
 Important options:
 
@@ -302,9 +312,9 @@ Important options:
 | `LOCAL_SHELL_MCP_ALLOW_FULL_CONTAINER` | Disable workspace restrictions only in disposable containers/VMs. |
 | `LOCAL_SHELL_MCP_REMOTE_ENABLED` | Enable or disable remote worker control tools. |
 | `LOCAL_SHELL_MCP_REMOTE_WORKER_MIGRATION_URL` | Optional HTTPS origin for enrolled worker endpoint migration (disabled by default). |
-| `LOCAL_SHELL_MCP_UI_ENABLED` | Mount or disable the shared OpenTUI/WebUI human interface. |
-| `LOCAL_SHELL_MCP_UI_PATH` | WebUI mount path on the same service; default `/ui`. |
-| `LOCAL_SHELL_MCP_UI_WALLPAPER` | Select `bing`, `aurora`, or `none` for the OpenTUI browser console background. |
+| `LOCAL_SHELL_MCP_UI_ENABLED` | Enable or disable the Controller's human interface. |
+| `LOCAL_SHELL_MCP_UI_PATH` | Legacy human-interface entry and associated transport paths; default `/ui`. Chat uses the service origin. |
+| `LOCAL_SHELL_MCP_STATE_BACKEND` | Controller state backend; SQLite is the runtime default and recommended for a persistent WebUI deployment. |
 | `LOCAL_SHELL_MCP_SHELL_ENV_BLOCKLIST` | Environment variables removed from spawned shell processes. |
 | `LOCAL_SHELL_MCP_FILE_DOWNLOAD_ENABLED` | Enable tokenized file download links. |
 
