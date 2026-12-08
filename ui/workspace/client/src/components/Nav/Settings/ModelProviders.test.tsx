@@ -352,6 +352,15 @@ it('allows nested virtual members while excluding self and channels that would c
   }));
 });
 
+it('labels provider plugin IDs consistently in the channel list and editor', async () => {
+  get.mockResolvedValue({ providers: [{ ...existing, name: 'OpenAI-Codex', provider_plugin: 'linked' }] });
+  mount();
+  expect(await screen.findByText(/Plugin: linked/)).toBeInTheDocument();
+  expect(screen.queryByText(/OpenCode: linked/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit OpenAI-Codex' }));
+  expect(within(screen.getByRole('dialog')).getByText('Plugin: linked')).toBeInTheDocument();
+});
+
 it('manages individual packages and protects plugins used by existing channels', async () => {
   const registry = { plugins: ['linked', 'spare'], installed: { linked: 'linked@1', spare: 'spare@1' } };
   get.mockImplementation(async (target) => target.endsWith('/plugins') ? registry :
