@@ -888,6 +888,11 @@ async def test_plugin_install_oauth_migration_and_cleanup(setup_profiles, monkey
                   "name": "Legacy Account", "replace": True, "answers": {}}
         flow = await call("authorize", **params)
         assert flow["method"] == "code"
+        invalid_code = await client.post(path, headers=_ADMIN, json={
+            "action": "code", "flow": flow["flow"], "code": " ",
+        })
+        assert invalid_code.status_code == 400
+        assert "Invalid authorization code" in invalid_code.text
         await call("code", flow=flow["flow"], code="fixture-code")
 
         async def wait_for_flow(identity):
@@ -980,6 +985,35 @@ async def test_plugin_authorization_rejects_reserved_name_before_opening_plugin(
             "action": "status", "flow": "missing",
         })
         assert expired.status_code == 410
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [ValueError, TimeoutError])
+async def test_plugin_authorization_start_failure_is_sanitized(setup_profiles, monkeypatch, error):
+    from contextlib import asynccontextmanager
+
+    from local_shell_mcp.webui.provider_plugins import routes as plugin_routes
+
+    @asynccontextmanager
+    async def open_fixture(plugin):
+        assert plugin == "fixture"
+        yield None, [{"id": "acme", "methods": [{"index": 1, "type": "oauth"}]}]
+
+    async def fail_start(plugin, params, save):
+        raise error("private-plugin-detail")
+
+    monkeypatch.setattr(plugin_routes, "open_plugin", open_fixture)
+    monkeypatch.setattr(plugin_routes.flows, "start", fail_start)
+    _, app = setup_profiles
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://lsm.invalid") as client:
+        response = await client.post("/api/lsm/providers/plugins", headers=_ADMIN, json={
+            "action": "authorize", "plugin": "fixture", "provider": "acme", "method": 1,
+            "name": "Fixture account",
+        })
+        assert response.status_code == 400
+        assert "Could not start authorization" in response.text
+        assert "private-plugin-detail" not in response.text
+        assert routes._repo().setting("__lsm_controller__", "model.channel.Fixture account") is None
 
 
 def test_plugin_suggested_name_avoids_reserved_and_existing_names():
