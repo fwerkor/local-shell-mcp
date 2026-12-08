@@ -348,6 +348,14 @@ def missing_path_context(path: str | Path, *, max_entries: int = 50) -> dict:
 
 
 def list_dir(path: str = ".", recursive: bool = False, max_entries: int = 500) -> list[dict]:
+    entries, _truncated = list_dir_page(path, recursive, max_entries)
+    return entries
+
+
+def list_dir_page(
+    path: str = ".", recursive: bool = False, max_entries: int = 500,
+) -> tuple[list[dict], bool]:
+    """Return one directory page and whether another entry exists past it."""
     settings = get_settings()
     base = resolve_path(path, must_exist=True)
     if not base.is_dir():
@@ -355,14 +363,16 @@ def list_dir(path: str = ".", recursive: bool = False, max_entries: int = 500) -
     out: list[dict] = []
     limit = max(1, min(max_entries, settings.max_directory_entries))
     iterator = base.rglob("*") if recursive else base.iterdir()
+    truncated = False
     for item in iterator:
-        if len(out) >= limit:
-            break
         try:
             stat = item.lstat()
             is_link = item.is_symlink()
         except OSError:
             continue
+        if len(out) >= limit:
+            truncated = True
+            break
         item_type = (
             "link"
             if is_link
@@ -382,7 +392,7 @@ def list_dir(path: str = ".", recursive: bool = False, max_entries: int = 500) -
             with contextlib.suppress(OSError):
                 row["target"] = os.readlink(item)
         out.append(row)
-    return out
+    return out, truncated
 
 
 def glob_paths(pattern: str, cwd: str = ".", max_results: int = 500) -> list[str]:

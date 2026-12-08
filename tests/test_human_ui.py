@@ -1633,6 +1633,83 @@ def test_web_file_list_marks_truncated_directories(tmp_path, monkeypatch):
     })
     assert result.status_code == 200
     assert result.json()["data"]["truncated"] is True
+    assert len(result.json()["data"]["entries"]) == 2
+
+def test_web_file_list_exact_page_is_not_truncated(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    folder = tmp_path / "page"
+    folder.mkdir()
+    for name in ("a.txt", "b.txt"):
+        (folder / name).write_text(name)
+    client = TestClient(build_http_app())
+    result = client.get("/api/ui/files", params={
+        "machine": "local", "path": "page", "include_parent": "false", "max_entries": 2,
+    })
+    assert result.status_code == 200
+    payload = result.json()["data"]
+    assert payload["truncated"] is False
+    assert len(payload["entries"]) == 2
+
+@pytest.mark.parametrize(
+    ("worker_page", "expected_count", "expected_truncated"),
+    [
+        ({"entries": ["a", "b"], "truncated": True}, 2, True),
+        ({"entries": ["a", "b"], "truncated": False}, 2, False),
+        ({"entries": ["a", "b", "c", "d"], "truncated": False}, 3, True),
+        (["a", "b", "c"], 3, True),
+        (["a", "b"], 2, False),
+    ],
+)
+def test_web_remote_file_list_uses_worker_truncation(
+    tmp_path, monkeypatch, worker_page, expected_count, expected_truncated
+):
+    from local_shell_mcp import human_ui
+
+    _configure(tmp_path, monkeypatch)
+    def rows(names):
+        return [{"path": name, "type": "file"} for name in names]
+
+    async def dispatch(machine, local, operation, args):
+        assert machine == "remote-a"
+        assert operation == "list_files"
+        assert args["include_truncated"] is True
+        assert args["max_entries"] == 4
+        if isinstance(worker_page, dict):
+            return {**worker_page, "entries": rows(worker_page["entries"])}
+        return rows(worker_page)
+
+    monkeypatch.setattr(human_ui, "_machine_dispatch", dispatch)
+    monkeypatch.setattr(human_ui, "_machine_uses_windows_paths", lambda _: False)
+    monkeypatch.setattr(human_ui, "_require_ui_scopes", lambda *a, **kw: None)
+    client = TestClient(build_http_app())
+    result = client.get("/api/ui/files", params={
+        "machine": "remote-a", "path": ".", "include_parent": "false", "max_entries": 3,
+    })
+    assert result.status_code == 200
+    payload = result.json()["data"]
+    assert payload["truncated"] is expected_truncated
+    assert len(payload["entries"]) == expected_count
+
+
+@pytest.mark.asyncio
+async def test_worker_list_page_opt_in_preserves_legacy_response(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    monkeypatch.setenv("LOCAL_SHELL_MCP_MAX_DIRECTORY_ENTRIES", "2")
+    get_settings.cache_clear()
+    folder = tmp_path / "page"
+    folder.mkdir()
+    for name in ("a", "b", "c"):
+        (folder / name).touch()
+    args = {"path": "page", "max_entries": 4, "_human": True}
+    old = await execute_worker_tool("list_files", args)
+    page = await execute_worker_tool("list_files", {**args, "include_truncated": True})
+    assert isinstance(old, list)
+    assert page == {"entries": old, "truncated": True}
+    (folder / "c").unlink()
+    page = await execute_worker_tool("list_files", {**args, "include_truncated": True})
+    assert len(page["entries"]) == 2
+    assert page["truncated"] is False
+
 
 def test_native_remote_file_download_grant_and_range(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)

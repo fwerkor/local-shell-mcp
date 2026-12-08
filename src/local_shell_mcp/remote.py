@@ -35,6 +35,7 @@ from .fs_ops import (
     edit_text,
     glob_paths,
     list_dir,
+    list_dir_page,
     perform_file_action,
     prune_temp_dir,
     read_texts,
@@ -3104,6 +3105,14 @@ async def _execute_job_worker_tool(tool: str, args: dict[str, Any]) -> Any:
 
 async def _execute_file_worker_tool(tool: str, args: dict[str, Any]) -> Any:
     if tool == "list_files":
+        if args.get("include_truncated") is True:
+            entries, truncated = await to_thread(
+                list_dir_page,
+                args.get("path", "."),
+                args.get("recursive", False),
+                args.get("max_entries", 500),
+            )
+            return {"entries": entries, "truncated": truncated}
         return await to_thread(
             list_dir,
             args.get("path", "."),
