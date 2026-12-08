@@ -579,6 +579,7 @@ export function TerminalsScreen({
             selected={machine}
             accent={colors.accent}
             selectedColor={colors.selected}
+            shortcutHint="  Alt+[ / ]"
             onSelect={(nextMachine) => {
               if (nextMachine === machine) return
               setSessions([])
