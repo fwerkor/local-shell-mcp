@@ -5,7 +5,12 @@ import pytest
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
-from local_shell_mcp.downloads import create_share_link, download_routes, revoke_share_link
+from local_shell_mcp.downloads import (
+    _content_disposition,
+    create_share_link,
+    download_routes,
+    revoke_share_link,
+)
 from local_shell_mcp.settings import get_settings
 from local_shell_mcp.tools import build_mcp
 
@@ -175,6 +180,16 @@ def test_share_link_serves_creation_snapshot_after_in_place_rewrite(tmp_path, mo
     assert response.status_code == 200
     assert response.text == "original"
     assert "new-secret" not in response.text
+
+def test_content_disposition_strips_header_injection_characters():
+    disposition = _content_disposition('evil\r\nSet-Cookie: a.bin\\quote"name')
+
+    assert "\r" not in disposition
+    assert "\n" not in disposition
+    assert "\\" not in disposition.split("filename*=", 1)[0]
+    assert 'filename="evilSet-Cookie: a.binquotename"' in disposition
+    assert "filename*=UTF-8''evil%0D%0ASet-Cookie%3A%20a.bin%5Cquote%22name" in disposition
+
 
 def test_download_filename_strips_header_control_characters(tmp_path, monkeypatch):
     _reset(tmp_path, monkeypatch)

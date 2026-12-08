@@ -3134,6 +3134,7 @@
   "com_lsm_workspace_no_file": "Open a file from the explorer.",
   "com_lsm_workspace_select_window": "Izvēlieties logu",
   "com_lsm_workspace_reconnect": "Atkārtoti izveidot savienojumu",
+  "com_lsm_workspace_fullscreen": "Pilnekrāns",
   "com_lsm_workspace_toggle_explorer": "Pārslēgt failus",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",

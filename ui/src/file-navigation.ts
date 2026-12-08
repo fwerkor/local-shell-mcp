@@ -32,6 +32,23 @@ export function selectionIndexForPath(
   return index >= 0 ? index : null
 }
 
+/** Row to highlight in the parent listing. -1 leaves every row unselected. */
+export function highlightedRowIndex(
+  entries: readonly { path: string }[],
+  targetPath: string,
+): number {
+  return selectionIndexForPath(entries, targetPath) ?? -1
+}
+
+export function fileListKey(
+  key: { name: string; shift?: boolean },
+  options: { directoryUnavailable: boolean },
+): "refresh" | "rename" | null {
+  if (key.name !== "r") return null
+  if (options.directoryUnavailable || key.shift) return "refresh"
+  return "rename"
+}
+
 export function pathBreadcrumbs(path: string): PathBreadcrumb[] {
   if (!path || path === ".") return [{ label: ".", path: "." }]
 

@@ -17,7 +17,7 @@ export function dashboardLayout(width: number, height: number): DashboardLayout 
 }
 
 export function clampPercent(value?: number | null): number {
-  if (typeof value !== "number" || Number.isNaN(value)) return 0
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0
   return Math.max(0, Math.min(100, value))
 }
 
@@ -26,11 +26,14 @@ export function sparkline(values: number[], width: number): string {
   if (width <= 0) return ""
   if (values.length === 0) return "·".repeat(width)
   const sampled = resample(values, width)
-  const min = Math.min(...sampled)
-  const max = Math.max(...sampled)
+  const finite = sampled.filter((value) => Number.isFinite(value))
+  if (finite.length === 0) return "·".repeat(width)
+  const min = Math.min(...finite)
+  const max = Math.max(...finite)
   const span = max - min
   return sampled
     .map((value) => {
+      if (!Number.isFinite(value)) return "·"
       const normalized = span > 0 ? (value - min) / span : clampPercent(value) / 100
       return glyphs[Math.max(0, Math.min(glyphs.length - 1, Math.round(normalized * (glyphs.length - 1))))]!
     })

@@ -3134,6 +3134,7 @@
   "com_lsm_workspace_no_file": "從檔案樹開啟檔案。",
   "com_lsm_workspace_select_window": "選擇視窗",
   "com_lsm_workspace_reconnect": "重新連線",
+  "com_lsm_workspace_fullscreen": "全螢幕",
   "com_lsm_workspace_toggle_explorer": "切換檔案樹",
   "com_lsm_workspace_toggle_panel": "切換底部面板",
   "com_lsm_workspace_job_output": "任務輸出",
