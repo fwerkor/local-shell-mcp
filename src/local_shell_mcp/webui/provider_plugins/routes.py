@@ -9,11 +9,11 @@ from starlette.responses import JSONResponse
 
 from ..provider_profiles import (
     _CHANNEL_PREFIX,
-    _OWNER,
     _NAME,
+    _OWNER,
     _RESERVED,
-    _stored_channels,
     _access,
+    _stored_channels,
     _validate,
 )
 from ..routes import _body, _repo
