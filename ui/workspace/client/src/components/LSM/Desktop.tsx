@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Maximize, RefreshCw } from 'lucide-react';
+import { Maximize, RefreshCw, SendHorizontal } from 'lucide-react';
 import useLocalize from '~/hooks/useLocalize';
 import { useAuthContext } from '~/hooks';
 import { workspaceSocket, type WorkspaceConnection } from './workspaceTransport';
@@ -166,7 +166,7 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
     </div>
     <form className="flex shrink-0 gap-2 border-t border-border-light p-1" onSubmit={e => { e.preventDefault(); if (keys) { send({ type: 'key', keys }); setKeys(''); } }}>
       <input aria-label={localize('com_lsm_keyboard')} value={keys} onChange={e => setKeys(e.target.value)} placeholder={localize('com_lsm_e_g_ctrl_l')} className="min-w-0 flex-1 rounded border border-border-medium bg-surface-primary px-2 py-1 text-xs" />
-      <button className="rounded px-2 text-xs hover:bg-surface-hover disabled:opacity-40" disabled={!keys || status !== 'connected'}>{localize('com_lsm_send_key')}</button>
+      <button className={toolButton} type="submit" title={localize('com_lsm_send_key')} aria-label={localize('com_lsm_send_key')} disabled={!keys || status !== 'connected'}><SendHorizontal size={15} aria-hidden /></button>
     </form>
   </div>;
 }
