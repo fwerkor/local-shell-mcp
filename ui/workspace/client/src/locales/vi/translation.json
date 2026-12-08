@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Sao chép địa chỉ hình ảnh",
   "com_lsm_context_open_image": "Mở hình ảnh trong thẻ mới",
   "com_lsm_context_copy_page": "Sao chép liên kết trang",
-  "com_lsm_context_copy_selection": "Sao chép văn bản đã chọn"
+  "com_lsm_context_copy_selection": "Sao chép văn bản đã chọn",
+  "com_lsm_channel_oauth_callback_failed": "Nhà cung cấp từ chối cấp quyền hoặc không thể trao đổi mã thông báo. Hãy bắt đầu lại với URL gọi lại mới.",
+  "com_lsm_channel_oauth_discovery_failed": "Đã cấp quyền, nhưng tiện ích không tải được danh mục mô hình.",
+  "com_lsm_channel_oauth_save_failed": "Đã cấp quyền, nhưng không thể lưu kênh. Hãy kiểm tra tên và cấu hình.",
+  "com_lsm_channel_oauth_flow_expired": "Quyền đã hết hạn. Hãy bắt đầu lại.",
+  "com_lsm_channel_oauth_poll_failed": "Không thể kiểm tra trạng thái cấp quyền. Đang thử lại…",
+  "com_lsm_channel_plugin_reserved_name": "Tên kênh này được dành riêng. Hãy chọn tên khác, ví dụ OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Tên kênh này đã tồn tại. Hãy chọn tên khác."
 }

@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kopiraj naslov slike",
   "com_lsm_context_open_image": "Odpri sliko v novem zavihku",
   "com_lsm_context_copy_page": "Kopiraj povezavo do strani",
-  "com_lsm_context_copy_selection": "Kopiraj izbrano besedilo"
+  "com_lsm_context_copy_selection": "Kopiraj izbrano besedilo",
+  "com_lsm_channel_oauth_callback_failed": "Ponudnik je zavrnil avtorizacijo ali pa izmenjava žetona ni uspela. Začnite znova z novim povratnim URL-jem.",
+  "com_lsm_channel_oauth_discovery_failed": "Avtorizacija je uspela, vendar vtičnik ni mogel naložiti kataloga modelov.",
+  "com_lsm_channel_oauth_save_failed": "Avtorizacija je uspela, vendar kanala ni bilo mogoče shraniti. Preverite ime in nastavitve.",
+  "com_lsm_channel_oauth_flow_expired": "Avtorizacija je potekla. Začnite znova.",
+  "com_lsm_channel_oauth_poll_failed": "Stanja avtorizacije ni bilo mogoče preveriti. Poskušamo znova…",
+  "com_lsm_channel_plugin_reserved_name": "To ime kanala je rezervirano. Izberite drugo, na primer OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "To ime kanala že obstaja. Izberite drugo."
 }

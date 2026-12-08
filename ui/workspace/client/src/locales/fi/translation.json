@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kopioi kuvan osoite",
   "com_lsm_context_open_image": "Avaa kuva uudessa välilehdessä",
   "com_lsm_context_copy_page": "Kopioi sivun linkki",
-  "com_lsm_context_copy_selection": "Kopioi valittu teksti"
+  "com_lsm_context_copy_selection": "Kopioi valittu teksti",
+  "com_lsm_channel_oauth_callback_failed": "Palveluntarjoaja hylkäsi valtuutuksen tai tunnusten vaihto epäonnistui. Aloita alusta uudella paluuosoitteella.",
+  "com_lsm_channel_oauth_discovery_failed": "Valtuutus onnistui, mutta lisäosa ei voinut ladata malliluetteloa.",
+  "com_lsm_channel_oauth_save_failed": "Valtuutus onnistui, mutta kanavaa ei voitu tallentaa. Tarkista nimi ja asetukset.",
+  "com_lsm_channel_oauth_flow_expired": "Valtuutus vanheni. Aloita alusta.",
+  "com_lsm_channel_oauth_poll_failed": "Valtuutuksen tilaa ei voitu tarkistaa. Yritetään uudelleen…",
+  "com_lsm_channel_plugin_reserved_name": "Tämä kanavan nimi on varattu. Valitse toinen, esimerkiksi OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Tämä kanavan nimi on jo käytössä. Valitse toinen."
 }

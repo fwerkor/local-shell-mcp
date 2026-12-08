@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kopiér billedadresse",
   "com_lsm_context_open_image": "Åbn billede i ny fane",
   "com_lsm_context_copy_page": "Kopiér sidens link",
-  "com_lsm_context_copy_selection": "Kopiér markeret tekst"
+  "com_lsm_context_copy_selection": "Kopiér markeret tekst",
+  "com_lsm_channel_oauth_callback_failed": "Udbyderen afviste godkendelsen, eller tokenudvekslingen mislykkedes. Start forfra med en ny tilbagekalds-URL.",
+  "com_lsm_channel_oauth_discovery_failed": "Godkendelsen lykkedes, men pluginet kunne ikke indlæse modelkataloget.",
+  "com_lsm_channel_oauth_save_failed": "Godkendelsen lykkedes, men kanalen kunne ikke gemmes. Tjek navn og indstillinger.",
+  "com_lsm_channel_oauth_flow_expired": "Godkendelsen er udløbet. Start forfra.",
+  "com_lsm_channel_oauth_poll_failed": "Kunne ikke tjekke godkendelsesstatus. Prøver igen…",
+  "com_lsm_channel_plugin_reserved_name": "Kanalnavnet er reserveret. Vælg et andet, f.eks. OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Kanalnavnet findes allerede. Vælg et andet."
 }

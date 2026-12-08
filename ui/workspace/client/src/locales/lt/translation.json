@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kopijuoti paveikslėlio adresą",
   "com_lsm_context_open_image": "Atidaryti paveikslėlį naujame skirtuke",
   "com_lsm_context_copy_page": "Kopijuoti puslapio nuorodą",
-  "com_lsm_context_copy_selection": "Kopijuoti pasirinktą tekstą"
+  "com_lsm_context_copy_selection": "Kopijuoti pasirinktą tekstą",
+  "com_lsm_channel_oauth_callback_failed": "Teikėjas atmetė autorizaciją arba nepavyko apsikeisti prieigos raktais. Pradėkite iš naujo naudodami naują grįžimo URL.",
+  "com_lsm_channel_oauth_discovery_failed": "Autorizacija pavyko, tačiau papildinys neįkėlė modelių katalogo.",
+  "com_lsm_channel_oauth_save_failed": "Autorizacija pavyko, tačiau kanalo išsaugoti nepavyko. Patikrinkite pavadinimą ir nuostatas.",
+  "com_lsm_channel_oauth_flow_expired": "Autorizacijos galiojimas baigėsi. Pradėkite iš naujo.",
+  "com_lsm_channel_oauth_poll_failed": "Nepavyko patikrinti autorizacijos būsenos. Bandoma dar kartą…",
+  "com_lsm_channel_plugin_reserved_name": "Šis kanalo pavadinimas rezervuotas. Pasirinkite kitą, pavyzdžiui, OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Šis kanalo pavadinimas jau naudojamas. Pasirinkite kitą."
 }

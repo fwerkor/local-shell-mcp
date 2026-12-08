@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "画像のアドレスをコピー",
   "com_lsm_context_open_image": "画像を新しいタブで開く",
   "com_lsm_context_copy_page": "ページのリンクをコピー",
-  "com_lsm_context_copy_selection": "選択したテキストをコピー"
+  "com_lsm_context_copy_selection": "選択したテキストをコピー",
+  "com_lsm_channel_oauth_callback_failed": "プロバイダーに認可が拒否されたか、トークンの交換に失敗しました。新しいコールバック URL でやり直してください。",
+  "com_lsm_channel_oauth_discovery_failed": "認可には成功しましたが、プラグインがモデル一覧を読み込めませんでした。",
+  "com_lsm_channel_oauth_save_failed": "認可には成功しましたが、チャンネルを保存できませんでした。名前と設定を確認してください。",
+  "com_lsm_channel_oauth_flow_expired": "認可の有効期限が切れました。最初からやり直してください。",
+  "com_lsm_channel_oauth_poll_failed": "認可の状態を確認できませんでした。再試行しています…",
+  "com_lsm_channel_plugin_reserved_name": "このチャンネル名は予約されています。OpenAI-Codex など、別の名前を選んでください。",
+  "com_lsm_channel_plugin_duplicate_name": "このチャンネル名は既に使用されています。別の名前を選んでください。"
 }

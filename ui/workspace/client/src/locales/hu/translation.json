@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kép címének másolása",
   "com_lsm_context_open_image": "Kép megnyitása új lapon",
   "com_lsm_context_copy_page": "Oldal hivatkozásának másolása",
-  "com_lsm_context_copy_selection": "Kijelölt szöveg másolása"
+  "com_lsm_context_copy_selection": "Kijelölt szöveg másolása",
+  "com_lsm_channel_oauth_callback_failed": "A szolgáltató elutasította az engedélyezést, vagy a token cseréje sikertelen volt. Kezdje újra új visszahívási URL-lel.",
+  "com_lsm_channel_oauth_discovery_failed": "Az engedélyezés sikerült, de a bővítmény nem tudta betölteni a modellkatalógust.",
+  "com_lsm_channel_oauth_save_failed": "Az engedélyezés sikerült, de a csatorna mentése nem. Ellenőrizze a nevet és a beállításokat.",
+  "com_lsm_channel_oauth_flow_expired": "Az engedélyezés lejárt. Kezdje újra.",
+  "com_lsm_channel_oauth_poll_failed": "Az engedélyezés állapota nem ellenőrizhető. Újrapróbálkozás…",
+  "com_lsm_channel_plugin_reserved_name": "Ez a csatornanév fenntartott. Válasszon másikat, például OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Ez a csatornanév már létezik. Válasszon másikat."
 }

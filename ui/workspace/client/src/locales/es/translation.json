@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Copiar dirección de la imagen",
   "com_lsm_context_open_image": "Abrir imagen en una pestaña nueva",
   "com_lsm_context_copy_page": "Copiar enlace de la página",
-  "com_lsm_context_copy_selection": "Copiar texto seleccionado"
+  "com_lsm_context_copy_selection": "Copiar texto seleccionado",
+  "com_lsm_channel_oauth_callback_failed": "El proveedor rechazó la autorización o falló el intercambio de tokens. Vuelve a empezar con una nueva URL de retorno.",
+  "com_lsm_channel_oauth_discovery_failed": "La autorización se completó, pero el complemento no pudo cargar el catálogo de modelos.",
+  "com_lsm_channel_oauth_save_failed": "La autorización se completó, pero no se pudo guardar el canal. Revisa el nombre y la configuración.",
+  "com_lsm_channel_oauth_flow_expired": "La autorización caducó. Vuelve a empezar.",
+  "com_lsm_channel_oauth_poll_failed": "No se pudo consultar el estado de la autorización. Reintentando…",
+  "com_lsm_channel_plugin_reserved_name": "Este nombre de canal está reservado. Elige otro, como OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Este nombre de canal ya existe. Elige otro."
 }

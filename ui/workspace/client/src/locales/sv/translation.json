@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kopiera bildadress",
   "com_lsm_context_open_image": "Öppna bild i ny flik",
   "com_lsm_context_copy_page": "Kopiera sidlänk",
-  "com_lsm_context_copy_selection": "Kopiera markerad text"
+  "com_lsm_context_copy_selection": "Kopiera markerad text",
+  "com_lsm_channel_oauth_callback_failed": "Leverantören nekade auktoriseringen eller så misslyckades tokenutbytet. Börja om med en ny callback-URL.",
+  "com_lsm_channel_oauth_discovery_failed": "Auktoriseringen lyckades men tillägget kunde inte läsa in modellkatalogen.",
+  "com_lsm_channel_oauth_save_failed": "Auktoriseringen lyckades men kanalen kunde inte sparas. Kontrollera namnet och inställningarna.",
+  "com_lsm_channel_oauth_flow_expired": "Auktoriseringen har löpt ut. Börja om.",
+  "com_lsm_channel_oauth_poll_failed": "Det gick inte att kontrollera auktoriseringsstatusen. Försöker igen…",
+  "com_lsm_channel_plugin_reserved_name": "Kanalnamnet är reserverat. Välj ett annat, till exempel OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Kanalnamnet finns redan. Välj ett annat."
 }

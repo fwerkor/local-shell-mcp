@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "نسخ عنوان الصورة",
   "com_lsm_context_open_image": "فتح الصورة في علامة تبويب جديدة",
   "com_lsm_context_copy_page": "نسخ رابط الصفحة",
-  "com_lsm_context_copy_selection": "نسخ النص المحدد"
+  "com_lsm_context_copy_selection": "نسخ النص المحدد",
+  "com_lsm_channel_oauth_callback_failed": "رفض المزوّد التفويض أو فشل تبادل الرمز. ابدأ من جديد باستخدام رابط عودة جديد.",
+  "com_lsm_channel_oauth_discovery_failed": "نجح التفويض، لكن الإضافة لم تتمكن من تحميل قائمة النماذج.",
+  "com_lsm_channel_oauth_save_failed": "نجح التفويض، لكن تعذّر حفظ القناة. تحقّق من اسمها وإعداداتها.",
+  "com_lsm_channel_oauth_flow_expired": "انتهت صلاحية التفويض. ابدأ من جديد.",
+  "com_lsm_channel_oauth_poll_failed": "تعذّر التحقق من حالة التفويض. تجري إعادة المحاولة…",
+  "com_lsm_channel_plugin_reserved_name": "اسم القناة محجوز. اختر اسمًا آخر، مثل OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "اسم القناة مستخدم بالفعل. اختر اسمًا آخر."
 }

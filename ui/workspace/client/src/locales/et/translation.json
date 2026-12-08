@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Kopeeri pildi aadress",
   "com_lsm_context_open_image": "Ava pilt uuel vahekaardil",
   "com_lsm_context_copy_page": "Kopeeri lehe link",
-  "com_lsm_context_copy_selection": "Kopeeri valitud tekst"
+  "com_lsm_context_copy_selection": "Kopeeri valitud tekst",
+  "com_lsm_channel_oauth_callback_failed": "Teenusepakkuja lükkas volituse tagasi või loa vahetamine ebaõnnestus. Alusta uuesti uue tagasisuunamise URL-iga.",
+  "com_lsm_channel_oauth_discovery_failed": "Volitamine õnnestus, kuid pistikprogramm ei saanud mudelikataloogi laadida.",
+  "com_lsm_channel_oauth_save_failed": "Volitamine õnnestus, kuid kanalit ei saanud salvestada. Kontrolli nime ja sätteid.",
+  "com_lsm_channel_oauth_flow_expired": "Volitus on aegunud. Alusta uuesti.",
+  "com_lsm_channel_oauth_poll_failed": "Volituse olekut ei saanud kontrollida. Proovime uuesti…",
+  "com_lsm_channel_plugin_reserved_name": "See kanali nimi on reserveeritud. Vali teine, näiteks OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "See kanali nimi on juba kasutusel. Vali teine."
 }

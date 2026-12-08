@@ -3143,5 +3143,12 @@
   "com_lsm_context_copy_image": "Afbeeldingsadres kopiëren",
   "com_lsm_context_open_image": "Afbeelding openen in nieuw tabblad",
   "com_lsm_context_copy_page": "Paginalink kopiëren",
-  "com_lsm_context_copy_selection": "Geselecteerde tekst kopiëren"
+  "com_lsm_context_copy_selection": "Geselecteerde tekst kopiëren",
+  "com_lsm_channel_oauth_callback_failed": "De aanbieder heeft de autorisatie geweigerd of de tokenuitwisseling is mislukt. Begin opnieuw met een nieuwe callback-URL.",
+  "com_lsm_channel_oauth_discovery_failed": "De autorisatie is gelukt, maar de plug-in kon de modelcatalogus niet laden.",
+  "com_lsm_channel_oauth_save_failed": "De autorisatie is gelukt, maar het kanaal kon niet worden opgeslagen. Controleer de naam en instellingen.",
+  "com_lsm_channel_oauth_flow_expired": "De autorisatie is verlopen. Begin opnieuw.",
+  "com_lsm_channel_oauth_poll_failed": "De autorisatiestatus kon niet worden gecontroleerd. Nieuwe poging…",
+  "com_lsm_channel_plugin_reserved_name": "Deze kanaalnaam is gereserveerd. Kies een andere, zoals OpenAI-Codex.",
+  "com_lsm_channel_plugin_duplicate_name": "Deze kanaalnaam bestaat al. Kies een andere."
 }
