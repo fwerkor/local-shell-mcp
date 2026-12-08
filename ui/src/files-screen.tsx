@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { api, formatError } from "./api"
 import { EmptyState, KeyHint, Loading, MachineSidebar, Modal, Panel, formatBytes, useVisibleRows } from "./components"
 import {
+  highlightedRowIndex,
+  fileListKey,
   isDoubleClick,
   pathBreadcrumbs,
   selectionIndexForPath,
@@ -591,7 +593,8 @@ export function FilesScreen({
     } else if (key.name === "h" || key.name === "left" || key.name === "backspace") goToParent()
     else if (key.name === "l" || key.name === "right" || key.name === "return") activateCurrent()
     else if (key.name === "." || key.name === "period") setShowHidden((value) => !value)
-    else if (key.name === "r" && !key.shift) renameCurrent()
+    else if (fileListKey(key, { directoryUnavailable: Boolean(activeError) }) === "refresh") void refresh()
+    else if (fileListKey(key, { directoryUnavailable: Boolean(activeError) }) === "rename") renameCurrent()
     else if (key.name === "n" && key.shift) createDirectory()
     else if (key.name === "n") createFile()
     else if (key.name === "d") deleteCurrent()
@@ -601,7 +604,6 @@ export function FilesScreen({
     else if (key.name === "p") void pasteClipboard()
     else if (key.name === "[") switchMachine(-1)
     else if (key.name === "]") switchMachine(1)
-    else if (key.name === "r" && key.shift) void refresh()
   })
 
   return (
@@ -690,11 +692,11 @@ export function FilesScreen({
                 }}
               >
                 {!activePayload ? (
-                  activeError ? <EmptyState title="Directory unavailable" detail="Press R to try again" /> : <Loading label="Loading parent directory" />
+                  activeError ? <EmptyState title="Directory unavailable" detail="Press r to try again" /> : <Loading label="Loading parent directory" />
                 ) : (
                   <FileRows
                     entries={parentEntries}
-                    selected={Math.max(0, parentEntries.findIndex((entry) => entry.path === path))}
+                    selected={highlightedRowIndex(parentEntries, path)}
                     height={listHeight}
                     onSelect={(entry) => {
                       if (entry.type === "dir") navigateTo(entry.path)
@@ -719,7 +721,7 @@ export function FilesScreen({
                 }}
               >
                 {!activePayload ? (
-                  activeError ? <EmptyState title="Directory unavailable" detail="Press R to try again" /> : <Loading label="Loading directory" />
+                  activeError ? <EmptyState title="Directory unavailable" detail="Press r to try again" /> : <Loading label="Loading directory" />
                 ) : entries.length ? (
                   <FileRows
                     entries={entries}
@@ -796,7 +798,8 @@ export function FilesScreen({
           { key: "l", label: "open", onPress: activateCurrent, disabled: footerLocked || !current },
           { key: "n", label: "new file", onPress: createFile, disabled: footerLocked },
           { key: "N", label: "new dir", onPress: createDirectory, disabled: footerLocked },
-          { key: "r", label: "rename", onPress: renameCurrent, disabled: footerLocked || !current },
+          { key: "r", label: "rename", onPress: renameCurrent, disabled: footerLocked || !current || Boolean(activeError) },
+          { key: "R", label: "refresh", onPress: () => void refresh(), disabled: footerLocked },
           { key: "e", label: "edit", onPress: editCurrent, disabled: footerLocked || !current || current.type === "dir" },
           { key: "y", label: "copy", onPress: copyCurrent, disabled: footerLocked || !current },
           { key: "x", label: "move", onPress: moveCurrent, disabled: footerLocked || !current },

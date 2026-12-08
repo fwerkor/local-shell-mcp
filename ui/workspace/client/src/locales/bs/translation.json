@@ -3134,6 +3134,7 @@
   "com_lsm_workspace_no_file": "Open a file from the explorer.",
   "com_lsm_workspace_select_window": "Odaberite prozor",
   "com_lsm_workspace_reconnect": "Ponovo se povežite",
+  "com_lsm_workspace_fullscreen": "Cijeli ekran",
   "com_lsm_workspace_toggle_explorer": "Uključite fajlove",
   "com_lsm_workspace_toggle_panel": "Toggle bottom panel",
   "com_lsm_workspace_job_output": "Job output",
