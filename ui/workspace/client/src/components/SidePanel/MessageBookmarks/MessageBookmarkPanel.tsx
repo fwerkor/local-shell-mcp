@@ -24,8 +24,7 @@ export default function MessageBookmarkPanel() {
   const query = useMessageBookmarks();
   const mutation = useChangeMessageBookmark();
   const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
+  const [editing, setEditing] = useState<Pick<MessageBookmark, 'messageId' | 'title'> | null>(null);
   const error = () =>
     showToast({
       message: localize('com_ui_message_bookmark_error'),
@@ -52,14 +51,13 @@ export default function MessageBookmarkPanel() {
     if (mobile) setSidebarOpen(false, open);
     else open();
   };
-  const save = (item: MessageBookmark) =>
-    mutation.mutate(
-      { messageId: item.messageId, title },
-      {
-        onSuccess: () => setEditing(null),
-        onError: error,
-      },
-    );
+  const save = () => {
+    if (!editing || mutation.isLoading) return;
+    mutation.mutate(editing, {
+      onSuccess: () => setEditing((current) => (current === editing ? null : current)),
+      onError: error,
+    });
+  };
   const items = (query.data ?? []).filter((item) =>
     [item.title, item.preview, item.conversationTitle].some((text) =>
       text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
@@ -86,20 +84,20 @@ export default function MessageBookmarkPanel() {
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         {items.map((item) => (
           <div key={item.messageId} className="rounded-lg border border-border-light p-2">
-            {editing === item.messageId ? (
+            {editing?.messageId === item.messageId ? (
               <form
                 className="flex items-center gap-1"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  save(item);
+                  save();
                 }}
               >
                 <input
                   autoFocus
                   maxLength={256}
-                  value={title}
+                  value={editing.title}
                   aria-label={localize('com_ui_rename')}
-                  onChange={(event) => setTitle(event.target.value)}
+                  onChange={(event) => setEditing({ ...editing, title: event.target.value })}
                   className="min-w-0 flex-1 rounded border border-border-medium bg-transparent p-1 text-sm"
                 />
                 <Button
@@ -156,10 +154,7 @@ export default function MessageBookmarkPanel() {
                   variant="ghost"
                   size="icon"
                   aria-label={localize('com_ui_rename')}
-                  onClick={() => {
-                    setEditing(item.messageId);
-                    setTitle(item.title);
-                  }}
+                  onClick={() => setEditing({ messageId: item.messageId, title: item.title })}
                 >
                   <Pencil className="size-4" />
                 </Button>
