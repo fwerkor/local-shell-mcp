@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -88,11 +88,10 @@ async function ensureBinary() {
   }
 
   await mkdir(dirname(destination), { recursive: true });
-  const temporary = join(tmpdir(), `local-shell-mcp-${process.pid}-${Date.now()}`);
+  const temporary = `${destination}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, binary, { mode: 0o755 });
     if (process.platform !== "win32") await chmod(temporary, 0o755);
-    await rm(destination, { force: true });
     await rename(temporary, destination);
     await writeFile(marker, `${expected}\n`, "utf8");
   } finally {
