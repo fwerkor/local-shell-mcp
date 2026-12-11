@@ -1098,6 +1098,11 @@ async def api_file_content(request: Request) -> Response:
             raise ValueError(
                 "File exceeds the configured editor read limit; use a terminal or external editor"
             )
+        text = content["content"]
+        # read_file substitutes U+FFFD for invalid bytes after its binary probe.
+        # A literal U+FFFD in a valid file still matches the original revision.
+        if "\ufffd" in text and hashlib.sha256(text.encode("utf-8")).hexdigest() != content.get("sha256"):
+            raise ValueError("File cannot be edited losslessly as UTF-8; use an external editor")
         return _json_ok({"kind": "text", **content})
     except Exception as exc:
         return _json_error(exc)

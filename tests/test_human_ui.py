@@ -397,6 +397,27 @@ def test_editor_content_reads_the_complete_bounded_file(tmp_path, monkeypatch):
     assert payload["content"] == content
     assert "line-349" in payload["content"]
 
+@pytest.mark.parametrize(("suffix", "status"), [(b"\xff", 400), ("\ufffd".encode(), 200)])
+def test_editor_distinguishes_invalid_bytes_from_literal_replacement_character(
+    tmp_path, monkeypatch, suffix, status
+):
+    from local_shell_mcp.fs_ops import BINARY_CHECK_BYTES
+
+    _configure(tmp_path, monkeypatch)
+    path = tmp_path / "mixed.txt"
+    original = b"a" * (BINARY_CHECK_BYTES + 16) + suffix
+    path.write_bytes(original)
+    client = TestClient(build_http_app())
+
+    response = client.get("/api/ui/files/content", params={"path": path.name})
+
+    assert response.status_code == status
+    if status == 200:
+        assert response.json()["data"]["content"].encode("utf-8") == original
+    else:
+        assert "UTF-8" in response.json()["message"]
+
+
 def test_editor_rejects_stale_save_and_preserves_newer_file(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)
     path = tmp_path / "shared.txt"
