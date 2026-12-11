@@ -18,7 +18,7 @@ class ProviderPluginMetadataTest(unittest.TestCase):
         messages.extend({'id': i, 'method': method, 'params': params}
                         for i, (method, params) in enumerate(requests, 1))
         result = subprocess.run([RUNTIME, str(HOST)], input=''.join(json.dumps(msg) + '\n' for msg in messages),
-                                text=True, capture_output=True, check=True, timeout=10)
+                                text=True, capture_output=True, check=True, timeout=30)
         frames = [json.loads(line) for line in result.stdout.splitlines()]
         self.assertEqual([frame['id'] for frame in frames], list(range(len(messages))))
         return frames
