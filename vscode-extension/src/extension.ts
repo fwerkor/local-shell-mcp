@@ -204,9 +204,9 @@ function requestJson(url: string, timeoutMs = 2500): Promise<{ ok: boolean; stat
   });
 }
 
-async function waitForHealth(config: ExtensionConfig): Promise<boolean> {
+async function waitForHealth(config: ExtensionConfig, child: cp.ChildProcessWithoutNullStreams): Promise<boolean> {
   const healthUrl = `${localBaseUrl(config)}/healthz`;
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 20 && serverProcess === child; i += 1) {
     const result = await requestJson(healthUrl, 1000);
     if (result.ok) {
       return true;
@@ -236,20 +236,28 @@ async function startServer(context: vscode.ExtensionContext): Promise<void> {
     detached: process.platform !== 'win32',
   });
 
+  let starting = true;
   serverProcess = child;
   child.stdout.on('data', (data: Buffer) => channel.append(data.toString()));
   child.stderr.on('data', (data: Buffer) => channel.append(data.toString()));
   child.on('error', (error: Error) => {
+    if (serverProcess !== child) return;
     serverProcess = undefined;
     channel.appendLine(`Failed to start local-shell-mcp: ${error.message}`);
     vscode.window.showErrorMessage(`Failed to start local-shell-mcp: ${error.message}`);
   });
   child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
-    serverProcess = undefined;
-    channel.appendLine(`local-shell-mcp exited with code=${code ?? 'null'} signal=${signal ?? 'null'}`);
+    const message = `local-shell-mcp exited with code=${code ?? 'null'} signal=${signal ?? 'null'}`;
+    channel.appendLine(message);
+    if (serverProcess === child) {
+      serverProcess = undefined;
+      if (starting) vscode.window.showErrorMessage(message);
+    }
   });
 
-  const healthy = await waitForHealth(config);
+  const healthy = await waitForHealth(config, child);
+  starting = false;
+  if (serverProcess !== child) return;
   if (healthy) {
     vscode.window.showInformationMessage(`local-shell-mcp is running at ${mcpUrl(config)}`);
   } else {
