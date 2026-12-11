@@ -99,8 +99,13 @@ async def remote_terminal_websocket(websocket: WebSocket) -> None:
     if worker.token != pending.worker_token or _PENDING.pop(ticket, None) is not pending:
         await websocket.close(code=4403)
         return
+    if pending.future.done() or pending.released.is_set():
+        await websocket.close(code=4408)
+        return
     try:
         await websocket.accept()
+        if pending.future.done() or pending.released.is_set():
+            return
         pending.future.set_result(websocket)
         while not pending.released.is_set():
             try:

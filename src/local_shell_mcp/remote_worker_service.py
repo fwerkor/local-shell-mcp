@@ -916,12 +916,11 @@ def install_service(*, start: bool = True) -> dict[str, Any]:
     if kind == "systemd":
         _stop_process()
         service_file = _write_systemd_unit()
+        unit = f"{_SERVICE_NAME}.service"
         _run(["systemctl", "--user", "daemon-reload"])
-        command = ["systemctl", "--user", "enable"]
+        _run(["systemctl", "--user", "enable", unit])
         if start:
-            command.append("--now")
-        command.append(f"{_SERVICE_NAME}.service")
-        _run(command)
+            _run(["systemctl", "--user", "restart", unit])
         linger_enabled, warning = _ensure_systemd_linger()
     elif kind == "launchd":
         _stop_process()

@@ -176,17 +176,27 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
                           max_output_tokens=(value.get('model_output_limits') or {}).get(name), plugin=binding)
 
 
-async def _data_frames(response) -> AsyncIterator[str]:
+_MAX_SSE_FRAME_BYTES = 16 * 1024 * 1024
+
+
+async def _data_frames(response, *, max_frame_bytes: int = _MAX_SSE_FRAME_BYTES) -> AsyncIterator[str]:
     """Parse multi-line SSE data frames, ignoring comments and heartbeat lines."""
     data: list[str] = []
+    frame_bytes = 0
     async for raw in response.aiter_lines():
         line = raw.rstrip("\r")
         if line == "":
             if data:
                 yield "\n".join(data)
                 data.clear()
+                frame_bytes = 0
         elif line.startswith("data:"):
-            data.append(line[5:].lstrip(" "))
+            chunk = line[5:].lstrip(" ")
+            frame_bytes += len(chunk.encode("utf-8", errors="replace")) + (1 if data else 0)
+            if frame_bytes > max_frame_bytes:
+                data.clear()
+                raise ValueError(f"SSE data frame exceeded {max_frame_bytes} bytes")
+            data.append(chunk)
     if data:
         yield "\n".join(data)
 

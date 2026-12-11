@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import os
 import secrets
+import shutil
 import sys
 import threading
 from collections.abc import Mapping
@@ -168,7 +169,11 @@ def _matches_default_path(value: Path, default: Path) -> bool:
 def default_shell_executable() -> str:
     if os.name == "nt":
         return "power" + "shell.exe"
-    return "/bin/bash"
+    for candidate in ("/bin/bash", "/usr/bin/bash", "/bin/sh", "bash", "sh"):
+        resolved = shutil.which(candidate)
+        if resolved:
+            return resolved
+    return "/bin/sh"
 
 
 def default_python_executable() -> str:

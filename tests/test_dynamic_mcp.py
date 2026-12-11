@@ -704,3 +704,59 @@ async def test_discovery_does_not_overwrite_newer_refresh_or_recreated_server(tm
     await manager.manage(action="register", name="demo", command=sys.executable, refresh=False)
     with pytest.raises(RuntimeError, match="configuration changed"):
         await manager._store_tools(original, [{"name": "old"}])
+
+
+@pytest.mark.asyncio
+async def test_serve_refresh_does_not_hang_on_stuck_watcher(tmp_path, monkeypatch, caplog):
+    import asyncio
+    import logging
+
+    manager = DynamicMCPManager(tmp_path / ".state")
+    monkeypatch.setattr(dynamic_mcp, "_REGISTRY_CHECK_INTERVAL_S", 0.01)
+    monkeypatch.setattr(dynamic_mcp, "_WATCHER_CANCEL_TIMEOUT_S", 0.05)
+
+    stuck_started = asyncio.Event()
+    stuck_cancelled = asyncio.Event()
+    release_stuck = asyncio.Event()
+    healthy_started = asyncio.Event()
+
+    async def fake_watch(config):
+        if config.name == "stuck":
+            stuck_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                stuck_cancelled.set()
+                await release_stuck.wait()
+                raise RuntimeError("late stuck watcher failure") from None
+        else:
+            await manager._store_tools(config, [{"name": "ping"}])
+            healthy_started.set()
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(manager, "_watch_server", fake_watch)
+    await manager.manage(
+        action="register", name="stuck", command=sys.executable, refresh=False
+    )
+
+    caplog.set_level(logging.WARNING, logger=dynamic_mcp.__name__)
+    refresh_task = asyncio.create_task(manager.serve_refresh())
+    try:
+        async with asyncio.timeout(2):
+            await stuck_started.wait()
+            await manager.manage(action="disable", name="stuck")
+            await manager.manage(
+                action="register", name="healthy", command=sys.executable, refresh=False
+            )
+            await stuck_cancelled.wait()
+            await healthy_started.wait()
+            while not (await manager.search("ping"))["tools"]:
+                await asyncio.sleep(0.01)
+        assert (await manager.search("ping"))["tools"][0]["name"] == "healthy:ping"
+        assert any("Timed out waiting" in rec.message for rec in caplog.records)
+    finally:
+        refresh_task.cancel()
+        async with asyncio.timeout(2):
+            await asyncio.gather(refresh_task, return_exceptions=True)
+        release_stuck.set()
+        await asyncio.sleep(0.02)

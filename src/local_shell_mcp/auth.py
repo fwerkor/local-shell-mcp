@@ -421,6 +421,7 @@ class McpSessionLimitMiddleware:
         self.app = app
         self.session_manager = session_manager
         self._creation_lock = asyncio.Lock()
+        self._pending_creations = 0
 
     @staticmethod
     def _is_new_session(scope: Scope) -> bool:
@@ -449,20 +450,31 @@ class McpSessionLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
+        rejected_limit: int | None = None
         async with self._creation_lock:
             limit = max(1, get_settings().mcp_max_sessions)
-            if self._active_session_count() >= limit:
-                response = JSONResponse(
-                    {
-                        "ok": False,
-                        "error": "mcp_session_limit",
-                        "message": f"MCP session limit reached: {limit}",
-                    },
-                    status_code=429,
-                )
-                await response(scope, receive, send)
-                return
+            if self._active_session_count() + self._pending_creations >= limit:
+                rejected_limit = limit
+            else:
+                self._pending_creations += 1
+
+        if rejected_limit is not None:
+            response = JSONResponse(
+                {
+                    "ok": False,
+                    "error": "mcp_session_limit",
+                    "message": f"MCP session limit reached: {rejected_limit}",
+                },
+                status_code=429,
+            )
+            await response(scope, receive, send)
+            return
+
+        try:
             await self.app(scope, receive, send)
+        finally:
+            async with self._creation_lock:
+                self._pending_creations = max(0, self._pending_creations - 1)
 
 
 class AuthMiddleware:

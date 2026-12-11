@@ -74,6 +74,8 @@ async def _serve(state_dir: Path, *, input_stream=None, output_stream=None) -> N
             task.add_done_callback(lambda done, rid=request_id: on_done(done, rid))
     finally:
         if pending:
+            for task in list(pending):
+                task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
         await manager.manage(action="cleanup")
 

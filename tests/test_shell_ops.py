@@ -872,3 +872,26 @@ async def test_shell_mutation_idempotency_keeps_uncertain_outcome_for_same_reque
         )
 
     assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_shutdown_native_shells_reaps_active_sessions_and_children(tmp_path, monkeypatch):
+    import os
+
+    if os.name == "nt":
+        pytest.skip("POSIX native shell shutdown test")
+    from local_shell_mcp import shell_ops
+    from local_shell_mcp.settings import get_settings
+
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    started = await shell_ops._native_start_shell(cwd=str(tmp_path), name="shutdown-test")
+    session_id = started["session_id"]
+    assert session_id in shell_ops._NATIVE_SHELL_SESSIONS
+    pid = shell_ops._NATIVE_SHELL_SESSIONS[session_id].process.pid
+
+    closed = await shell_ops.shutdown_native_shells()
+    assert closed >= 1
+    assert session_id not in shell_ops._NATIVE_SHELL_SESSIONS
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)

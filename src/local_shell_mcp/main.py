@@ -6,10 +6,13 @@ import logging
 import os
 import sys
 import threading
+import time
 
 # Long-lived MCP connections must not prevent process supervisors from observing exit.
 _GRACEFUL_SHUTDOWN_TIMEOUT_S = 10
 _REMOTE_STATE_FLUSH_TIMEOUT_S = 1.0
+_SHUTDOWN_STEP_TIMEOUT_S = 3.0
+_SLOW_SHUTDOWN_WARN_S = 3.0
 _LOG_LEVEL_ENV = "LOCAL_SHELL_MCP_LOG_LEVEL"
 _DEFAULT_LOG_LEVEL = "WARNING"
 _LOG_LEVELS = {
@@ -36,6 +39,29 @@ def _configure_logging() -> str:
     logging.basicConfig(level=level)
     logging.getLogger().setLevel(level)
     return name
+
+
+async def _await_shutdown_step(
+    name: str,
+    awaitable,  # noqa: ANN001
+    timeout_s: float | None = None,
+) -> None:
+    timeout = _SHUTDOWN_STEP_TIMEOUT_S if timeout_s is None else max(0.0, timeout_s)
+    task = asyncio.ensure_future(awaitable)
+    done, _ = await asyncio.wait({task}, timeout=timeout)
+    if not done:
+        task.cancel()
+        task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
+        logging.getLogger(__name__).warning(
+            "Timed out waiting for shutdown step %s after %.2fs", name, timeout
+        )
+        return
+    try:
+        task.result()
+    except asyncio.CancelledError:
+        return
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Shutdown step %s failed: %s", name, exc)
 
 
 async def _flush_remote_state_for_shutdown(manager, timeout_s: float | None = None) -> None:  # noqa: ANN001
@@ -80,9 +106,23 @@ def _run_uvicorn(app, settings) -> None:  # noqa: ANN001
 
     class ShutdownAwareServer(uvicorn.Server):
         async def shutdown(self, sockets=None) -> None:  # noqa: ANN001
+            started = time.monotonic()
             _interrupt_remote_polls_for_shutdown()
+            t_polls = time.monotonic()
             await super().shutdown(sockets=sockets)
+            t_server = time.monotonic()
             await _flush_remote_state_for_shutdown(remote_manager())
+            t_flush = time.monotonic()
+            total = t_flush - started
+            if total > _SLOW_SHUTDOWN_WARN_S:
+                logging.getLogger(__name__).warning(
+                    "Slow controller shutdown: total=%.2fs "
+                    "(interrupt_polls=%.2fs, server_shutdown=%.2fs, flush_remote=%.2fs)",
+                    total,
+                    t_polls - started,
+                    t_server - t_polls,
+                    t_flush - t_server,
+                )
 
     config = uvicorn.Config(
         app,
@@ -225,35 +265,47 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
             try:
                 yield
             finally:
-                refresh_tasks = [task for task in (model_refresh_task, plugin_refresh_task) if task is not None]
+                refresh_tasks = [
+                    t
+                    for t in (model_refresh_task, plugin_refresh_task, mcp_refresh_task)
+                    if t is not None
+                ]
                 for task in refresh_tasks:
                     task.cancel()
-                await asyncio.gather(*refresh_tasks, return_exceptions=True)
-                mcp_refresh_task.cancel()
-                await asyncio.gather(mcp_refresh_task, return_exceptions=True)
+                for task in refresh_tasks:
+                    await _await_shutdown_step(task.get_name(), task)
                 if enabled:
                     from .webui.background_tools import shutdown_background_tools
                     from .webui.event_triggers import shutdown_event_workers
                     from .webui.generation_routes import shutdown_generations
-
-                    await shutdown_background_tools()
-                    await shutdown_event_workers()
+                    from .webui.provider_plugins.flows import shutdown as shutdown_plugin_flows
                     from .webui.schedule_routes import shutdown_schedule_worker
 
-                    await shutdown_schedule_worker()
-                    await shutdown_generations()
-                    from .webui.provider_plugins.flows import shutdown as shutdown_plugin_flows
+                    for step_name, step_fn in (
+                        ("shutdown_background_tools", shutdown_background_tools),
+                        ("shutdown_event_workers", shutdown_event_workers),
+                        ("shutdown_schedule_worker", shutdown_schedule_worker),
+                        ("shutdown_generations", shutdown_generations),
+                        ("shutdown_plugin_flows", shutdown_plugin_flows),
+                    ):
+                        await _await_shutdown_step(step_name, step_fn())
+                from .remote_transfer import shutdown_transfer_tickets
+                from .shell_ops import shutdown_native_shells
 
-                    await shutdown_plugin_flows()
-                if generation_retention_task is not None:
-                    generation_retention_task.cancel()
-                    await asyncio.gather(generation_retention_task, return_exceptions=True)
-                if checkpoint_task is not None:
-                    checkpoint_task.cancel()
-                    await asyncio.gather(checkpoint_task, return_exceptions=True)
-                if recovery_task is not None:
-                    recovery_task.cancel()
-                    await asyncio.gather(recovery_task, return_exceptions=True)
+                await _await_shutdown_step("shutdown_native_shells", shutdown_native_shells())
+                await _await_shutdown_step(
+                    "shutdown_transfer_tickets",
+                    asyncio.to_thread(shutdown_transfer_tickets),
+                )
+                tail_tasks = [
+                    t
+                    for t in (generation_retention_task, checkpoint_task, recovery_task)
+                    if t is not None
+                ]
+                for task in tail_tasks:
+                    task.cancel()
+                for task in tail_tasks:
+                    await _await_shutdown_step(task.get_name(), task)
 
     routes = [
         Route("/healthz", lambda request: JSONResponse({"ok": True}), methods=["GET"]),

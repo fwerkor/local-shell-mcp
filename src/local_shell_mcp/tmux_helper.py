@@ -5,6 +5,7 @@ import os
 import platform
 import shutil
 import stat
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -51,18 +52,51 @@ def bundled_tmux_path() -> Path | None:
     return candidate if os.access(candidate, os.X_OK) else None
 
 
+_TMUX_USABLE_CACHE: dict[tuple[str, int, int], bool] = {}
+
+
+def _is_usable_tmux(path: str | Path) -> bool:
+    candidate = Path(path)
+    try:
+        st = candidate.stat()
+    except OSError:
+        return False
+    cache_key = (str(candidate), st.st_mtime_ns, st.st_size)
+    cached = _TMUX_USABLE_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    try:
+        proc = subprocess.run(
+            [str(candidate), "-V"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2.0,
+            check=False,
+        )
+        usable = proc.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        usable = False
+    _TMUX_USABLE_CACHE[cache_key] = usable
+    return usable
+
+
 def resolve_tmux() -> TmuxSelection:
     configured = str(get_settings().tmux_bin or "tmux").strip() or "tmux"
     resolved = shutil.which(configured)
-    if resolved:
+    if resolved and _is_usable_tmux(resolved):
         return TmuxSelection(resolved, "system")
 
     configured_path = Path(configured).expanduser()
-    if configured != "tmux" and configured_path.is_file() and os.access(configured_path, os.X_OK):
+    if (
+        configured != "tmux"
+        and configured_path.is_file()
+        and os.access(configured_path, os.X_OK)
+        and _is_usable_tmux(configured_path)
+    ):
         return TmuxSelection(str(configured_path.resolve()), "configured")
 
     bundled = bundled_tmux_path()
-    if bundled is not None:
+    if bundled is not None and _is_usable_tmux(bundled):
         return TmuxSelection(str(bundled), "bundled")
     return TmuxSelection(None, "native")
 

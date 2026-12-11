@@ -303,6 +303,135 @@ def test_remote_state_shutdown_flush_logs_failures(caplog):
     assert "state backend unavailable" in caplog.text
 
 
+def test_await_shutdown_step_bounds_blocking_and_logs_failures(caplog):
+    import logging
+    import time
+
+    caplog.set_level(logging.WARNING, logger=main_module.__name__)
+
+    async def exercise() -> float:
+        ran_after = False
+
+        async def ok_step() -> None:
+            await asyncio.sleep(0)
+
+        await main_module._await_shutdown_step("fast-ok", ok_step(), timeout_s=0.2)
+        assert not caplog.records
+
+        cancelled_task = asyncio.create_task(asyncio.sleep(10), name="clean-cancel")
+        await asyncio.sleep(0)
+        cancelled_task.cancel()
+        await main_module._await_shutdown_step("clean-cancel", cancelled_task, timeout_s=0.2)
+        assert not caplog.records
+
+        async def stuck_step() -> None:
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                await asyncio.sleep(10)
+
+        t0 = time.monotonic()
+        await main_module._await_shutdown_step("stuck-cleanup", stuck_step(), timeout_s=0.05)
+        elapsed = time.monotonic() - t0
+
+        async def fail_step() -> None:
+            nonlocal ran_after
+            ran_after = True
+            raise RuntimeError("boom")
+
+        await main_module._await_shutdown_step("failing-cleanup", fail_step(), timeout_s=0.2)
+        assert ran_after
+        return elapsed
+
+    elapsed = asyncio.run(exercise())
+    assert elapsed < 0.5
+    assert "Timed out waiting for shutdown step stuck-cleanup" in caplog.text
+    assert "Shutdown step failing-cleanup failed: boom" in caplog.text
+
+
+def test_shutdown_aware_server_warns_only_when_slow(monkeypatch, caplog):
+    import logging
+
+    import uvicorn
+
+    caplog.set_level(logging.WARNING, logger=main_module.__name__)
+    delay_s = 0.0
+
+    class FakeConfig:
+        def __init__(self, app, **kwargs):  # noqa: ANN001
+            self.app = app
+            self.kwargs = kwargs
+
+    class FakeServer:
+        def __init__(self, config):  # noqa: ANN001
+            self.config = config
+            self.started = True
+
+        def run(self):
+            asyncio.run(self.shutdown())
+
+        async def shutdown(self, sockets=None):  # noqa: ANN001
+            if delay_s:
+                await asyncio.sleep(delay_s)
+
+    monkeypatch.setattr(uvicorn, "Config", FakeConfig)
+    monkeypatch.setattr(uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(remote, "_prepare_remote_polls_for_server_start", lambda: None)
+    monkeypatch.setattr(remote, "_interrupt_remote_polls_for_shutdown", lambda: 0)
+    monkeypatch.setattr(remote, "remote_manager", lambda: SimpleNamespace(flush_registry=lambda: None))
+    monkeypatch.setattr(main_module, "_SLOW_SHUTDOWN_WARN_S", 0.03)
+
+    main_module._run_uvicorn("app", _settings())
+    assert not caplog.records
+
+    delay_s = 0.06
+    main_module._run_uvicorn("app", _settings())
+    assert "Slow controller shutdown:" in caplog.text
+    assert "server_shutdown=" in caplog.text
+
+
+def test_lifespan_shutdown_bounds_stuck_mcp_refresh(tmp_path, monkeypatch, caplog):
+    import logging
+    import time
+
+    from starlette.applications import Starlette
+
+    import local_shell_mcp.dynamic_mcp as dynamic_mcp
+
+    caplog.set_level(logging.WARNING, logger=main_module.__name__)
+    monkeypatch.setattr(main_module, "_SHUTDOWN_STEP_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(
+        settings_module,
+        "get_settings",
+        lambda: _settings(
+            ui_enabled=False,
+            live_workspace_enabled=False,
+            state_backend="sqlite",
+            state_dir=str(tmp_path),
+            max_timeout_s=5,
+        ),
+    )
+
+    async def stuck_refresh(self):  # noqa: ANN001
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            await asyncio.sleep(10)
+
+    monkeypatch.setattr(dynamic_mcp.DynamicMCPManager, "serve_refresh", stuck_refresh)
+
+    async def run_lifespan() -> float:
+        app = main_module._with_oauth_routes(Starlette())
+        async with app.router.lifespan_context(app):
+            await asyncio.sleep(0)
+            t0 = time.monotonic()
+        return time.monotonic() - t0
+
+    elapsed = asyncio.run(run_lifespan())
+    assert elapsed < 0.5
+    assert "Timed out waiting for shutdown step dynamic-mcp-discovery" in caplog.text
+
+
 def test_main_subcommands_and_version(monkeypatch, capsys):
     calls = []
     monkeypatch.setattr(jobs, "run_job_runner_cli", lambda argv: calls.append(("job", argv)))

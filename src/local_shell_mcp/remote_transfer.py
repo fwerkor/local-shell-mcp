@@ -140,7 +140,11 @@ def _prune_orphan_download_snapshots_locked(now: float) -> None:
     referenced.update(_ACTIVE_SNAPSHOT_PATHS)
     cutoff = now - _ticket_ttl_s()
     try:
-        for path in directory.iterdir():
+        entries = list(directory.iterdir())
+    except OSError:
+        return
+    for path in entries:
+        try:
             if not path.is_file() or str(path) in referenced:
                 continue
             if path.suffix != ".bin" and not path.name.endswith(".tmp"):
@@ -148,8 +152,8 @@ def _prune_orphan_download_snapshots_locked(now: float) -> None:
             if path.stat().st_mtime > cutoff:
                 continue
             path.unlink(missing_ok=True)
-    except OSError:
-        return
+        except OSError:
+            continue
 
 
 def _prune_locked(now: float | None = None) -> None:
@@ -401,6 +405,15 @@ def revoke_transfer_ticket(token: str) -> dict[str, Any]:
             token_id=_token_id(token),
         )
     return {"revoked": removed is not None}
+
+
+def shutdown_transfer_tickets() -> int:
+    with _TICKET_LOCK:
+        tickets = list(_TICKETS.values())
+        _TICKETS.clear()
+    for ticket in tickets:
+        _cleanup_ticket_file(ticket)
+    return len(tickets)
 
 
 def _claim_ticket(token: str, direction: Literal["upload", "download"]) -> _TransferTicket:
@@ -978,10 +991,8 @@ async def download_endpoint(request: Request):  # noqa: ANN201
     try:
         ticket = _claim_ticket(token, "download")
     except FileNotFoundError as exc:
-        _release_ticket(token)
         return _error_response(404, "transfer_not_found", str(exc))
     except (PermissionError, RuntimeError) as exc:
-        _release_ticket(token)
         return _error_response(409, "transfer_unavailable", str(exc))
 
     start, end = 0, ticket.expected_bytes
