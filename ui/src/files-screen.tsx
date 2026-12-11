@@ -41,7 +41,7 @@ type Dialog =
 interface ClipboardState {
   mode: "copy" | "move"
   machine: string
-  path: string
+  entry: FileEntry
 }
 
 function joinPath(parent: string, name: string): string {
@@ -424,11 +424,11 @@ export function FilesScreen({
       setStatus("Paste: clipboard belongs to another machine")
       return
     }
-    const destination = joinPath(path, clipboard.path.split(/[\\/]/).filter(Boolean).at(-1) || "item")
+    const destination = joinPath(path, clipboard.entry.name)
     try {
       await api.fileAction(clipboard.mode === "copy" ? "copy" : "move", {
         machine,
-        path: clipboard.path,
+        path: clipboard.entry.path,
         destination,
       })
       if (clipboard.mode === "move") setClipboard(null)
@@ -521,8 +521,8 @@ export function FilesScreen({
     entry: current,
   })
   const editCurrent = () => current && current.type !== "dir" && void openEditor(current)
-  const copyCurrent = () => current && setClipboard({ mode: "copy", machine, path: current.path })
-  const moveCurrent = () => current && setClipboard({ mode: "move", machine, path: current.path })
+  const copyCurrent = () => current && setClipboard({ mode: "copy", machine, entry: current })
+  const moveCurrent = () => current && setClipboard({ mode: "move", machine, entry: current })
   const deleteCurrent = () => current && setDialog({ type: "confirm-delete", machine, entry: current })
   const footerLocked = !keyboardEnabled || dialog.type !== "none"
 
@@ -651,7 +651,7 @@ export function FilesScreen({
             {clipboard && (
               <text
                 fg={clipboard.mode === "copy" ? theme.green : theme.orange}
-                content={`${clipboard.mode}: ${clipboard.machine}:${clipboard.path}  `}
+                content={`${clipboard.mode}: ${clipboard.machine}:${clipboard.entry.path}  `}
               />
             )}
           </box>
