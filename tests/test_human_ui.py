@@ -1054,6 +1054,14 @@ async def test_windows_pty_write_accepts_zero_from_async_pywinpty():
     assert calls == ["\x1bOR"]
 
 
+def test_posix_listing_preserves_trailing_backslash_in_names():
+    rows = _normalize_file_entries(
+        [{"path": "docs/report\\", "type": "file"}, {"path": "docs/\\", "type": "dir"}],
+        windows=False,
+    )
+    assert [row["name"] for row in rows] == ["\\", "report\\"]
+
+
 def test_windows_worker_paths_use_windows_semantics():
     path = r"C:\Users\Alice\project\main.py"
 
