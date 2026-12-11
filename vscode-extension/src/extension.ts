@@ -5,6 +5,7 @@ import * as https from 'https';
 import { isIPv6 } from 'net';
 import * as vscode from 'vscode';
 
+let preparingServer = false;
 let output: vscode.OutputChannel;
 let serverProcess: cp.ChildProcessWithoutNullStreams | undefined;
 
@@ -217,6 +218,10 @@ async function waitForHealth(config: ExtensionConfig): Promise<boolean> {
 }
 
 async function startServer(context: vscode.ExtensionContext): Promise<void> {
+  if (preparingServer) {
+    vscode.window.showInformationMessage('local-shell-mcp is already starting from this VS Code window.');
+    return;
+  }
   if (serverProcess) {
     vscode.window.showInformationMessage('local-shell-mcp is already running from this VS Code window.');
     return;
@@ -228,7 +233,13 @@ async function startServer(context: vscode.ExtensionContext): Promise<void> {
   channel.appendLine(`Starting local-shell-mcp for workspace: ${config.workspaceRoot}`);
   channel.appendLine(`MCP URL: ${mcpUrl(config)}`);
 
-  const env = await buildEnvironment(context, config);
+  preparingServer = true;
+  let env: NodeJS.ProcessEnv;
+  try {
+    env = await buildEnvironment(context, config);
+  } finally {
+    preparingServer = false;
+  }
   const child = cp.spawn(config.executablePath, ['--mode', 'mcp'], {
     cwd: config.workspaceRoot,
     env,
