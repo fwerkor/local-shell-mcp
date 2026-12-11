@@ -373,11 +373,12 @@ export function FilesScreen({
     try {
       if (dialog.action === "rename") {
         if (!dialog.entry) return
-        await api.fileAction("rename", {
+        const result = await api.fileAction<{ destination: string }>("rename", {
           machine: dialog.machine,
           path: dialog.entry.path,
           destination: joinPath(dialog.directory, trimmed),
         })
+        pendingSelection.current = { machine: dialog.machine, directory: dialog.directory, target: result.destination }
       } else if (dialog.action === "new-file") {
         await api.fileAction("touch", {
           machine: dialog.machine,
