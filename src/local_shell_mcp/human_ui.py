@@ -743,7 +743,7 @@ def _path_parser(path: str, windows: bool | None = None):  # noqa: ANN201
 
 
 def _path_name(path: str, windows: bool | None = None) -> str:
-    cleaned = path.rstrip("/\\")
+    cleaned = path.rstrip("/" if windows is False else "/\\")
     if not cleaned or cleaned == ".":
         return "."
     return _path_parser(cleaned, windows).name or cleaned
