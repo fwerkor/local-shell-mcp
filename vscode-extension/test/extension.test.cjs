@@ -134,3 +134,17 @@ test('already exited process is a no-op', async () => {
   await extension.stopProcessTree(child, 'linux', () => { invoked = true; }, async () => { invoked = true; return true; });
   assert.equal(invoked, false);
 });
+
+test('status probe completes when the response body is interrupted', { timeout: 3000 }, async (t) => {
+  const http = require('node:http');
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Length': '100', Connection: 'close' });
+    res.end('partial');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const result = await extension.requestJson(`http://127.0.0.1:${server.address().port}/healthz`);
+  assert.equal(result.ok, false);
+  assert.equal(result.statusCode, 0);
+  assert.ok(result.body);
+});

@@ -179,10 +179,14 @@ async function buildEnvironment(context: vscode.ExtensionContext, config: Extens
   return env;
 }
 
-function requestJson(url: string, timeoutMs = 2500): Promise<{ ok: boolean; statusCode: number; body: string }> {
+export function requestJson(url: string, timeoutMs = 2500): Promise<{ ok: boolean; statusCode: number; body: string }> {
   return new Promise((resolve) => {
     const client = url.startsWith('https:') ? https : http;
+    const onError = (error: Error) => {
+      resolve({ ok: false, statusCode: 0, body: error.message });
+    };
     const req = client.get(url, { timeout: timeoutMs }, (res) => {
+      res.on('error', onError);
       const chunks: Buffer[] = [];
       res.on('data', (chunk: Buffer) => chunks.push(chunk));
       res.on('end', () => {
@@ -198,9 +202,7 @@ function requestJson(url: string, timeoutMs = 2500): Promise<{ ok: boolean; stat
       req.destroy();
       resolve({ ok: false, statusCode: 0, body: 'timeout' });
     });
-    req.on('error', (error: Error) => {
-      resolve({ ok: false, statusCode: 0, body: error.message });
-    });
+    req.on('error', onError);
   });
 }
 
