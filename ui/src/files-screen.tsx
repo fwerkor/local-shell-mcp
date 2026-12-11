@@ -442,6 +442,7 @@ export function FilesScreen({
     if (!machines.length) return
     const index = Math.max(0, machines.findIndex((item) => item.name === machine))
     const next = (index + delta + machines.length) % machines.length
+    if (machines[next]!.name === machine) return
     pendingSelection.current = null
     setPayload(null)
     setPreview(null)
