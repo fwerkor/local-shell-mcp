@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / 'src/local_shell_mcp/webui/provider_plugins/host.mjs'
 FIXTURE = ROOT / 'tests/fixtures/provider_plugins/acme.mjs'
 RUNTIME = shutil.which('bun') or shutil.which('node')
+# Unlike the runtime's 30-second per-RPC timeout, this watchdog includes
+# cold process startup, every request in the batch, pipe I/O, and shutdown.
+RPC_BATCH_TIMEOUT_S = 60
 
 
 @unittest.skipUnless(RUNTIME, 'requires Bun or Node')
@@ -18,7 +21,7 @@ class ProviderPluginMetadataTest(unittest.TestCase):
         messages.extend({'id': i, 'method': method, 'params': params}
                         for i, (method, params) in enumerate(requests, 1))
         result = subprocess.run([RUNTIME, str(HOST)], input=''.join(json.dumps(msg) + '\n' for msg in messages),
-                                text=True, capture_output=True, check=True, timeout=10)
+                                text=True, capture_output=True, check=True, timeout=RPC_BATCH_TIMEOUT_S)
         frames = [json.loads(line) for line in result.stdout.splitlines()]
         self.assertEqual([frame['id'] for frame in frames], list(range(len(messages))))
         return frames
