@@ -52,6 +52,9 @@ test('URL and environment helpers normalize user configuration', () => {
   assert.equal(extension.localBaseUrl(config), 'http://127.0.0.1:9000');
   assert.equal(extension.mcpBaseUrl(config), 'http://127.0.0.1:9000');
   assert.equal(extension.mcpUrl(config), 'http://127.0.0.1:9000/mcp');
+  config.host = '::1';
+  assert.equal(new URL(extension.localBaseUrl(config)).href, 'http://[::1]:9000/');
+  assert.equal(extension.mcpUrl(config), 'http://[::1]:9000/mcp');
   config.publicBaseUrl = 'https://public.test';
   assert.equal(extension.mcpUrl(config), 'https://public.test/mcp');
   assert.deepEqual(extension.stringifyExtraEnv({ A: 1, B: false, C: null, D: undefined, '': 'x' }), { A: '1', B: 'false' });

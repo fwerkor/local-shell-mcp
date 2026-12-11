@@ -2,6 +2,7 @@ import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as http from 'http';
 import * as https from 'https';
+import { isIPv6 } from 'net';
 import * as vscode from 'vscode';
 
 let output: vscode.OutputChannel;
@@ -120,7 +121,8 @@ export function normalizeBaseUrl(value: string): string {
 }
 
 export function localBaseUrl(config: ExtensionConfig): string {
-  return `http://${config.host}:${config.port}`;
+  const host = isIPv6(config.host) ? `[${config.host}]` : config.host;
+  return `http://${host}:${config.port}`;
 }
 
 export function mcpBaseUrl(config: ExtensionConfig): string {
