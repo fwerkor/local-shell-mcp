@@ -354,7 +354,7 @@ export function FilesScreen({
       clearTimeout(timer)
       controller.abort()
     }
-  }, [current?.path, machine, previewColumns, previewRows, setStatus])
+  }, [current, machine, previewColumns, previewRows, setStatus])
 
   useEffect(() => {
     onInteractionLockChange(dialog.type !== "none")
