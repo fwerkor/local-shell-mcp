@@ -226,6 +226,7 @@ export function FilesScreen({
   const measuredPreviewViewport = useRef("")
   const lastCurrentClick = useRef<PointerClick | null>(null)
   const pendingSelection = useRef<{ machine: string; directory: string; target: string } | null>(null)
+  const editorRequest = useRef(0)
   const machineRef = useRef(machine)
   machineRef.current = machine
   const activePayload = payloadMatches(payload, machine, path) ? payload : null
@@ -398,11 +399,13 @@ export function FilesScreen({
 
   const openEditor = async (entry: FileEntry) => {
     if (entry.type === "dir") return
+    const request = ++editorRequest.current
     const targetMachine = machine
+    const isCurrent = () => editorRequest.current === request && machineRef.current === targetMachine
     setBusy(true)
     try {
       const content = await api.fileContent(targetMachine, entry.path)
-      if (machineRef.current !== targetMachine) return
+      if (!isCurrent()) return
       if (!content.sha256) throw new Error("The editor did not receive a file revision")
       setDialog({
         type: "editor",
@@ -412,9 +415,9 @@ export function FilesScreen({
         sha256: content.sha256,
       })
     } catch (error) {
-      setStatus(`Edit: ${formatError(error)}`)
+      if (isCurrent()) setStatus(`Edit: ${formatError(error)}`)
     } finally {
-      setBusy(false)
+      if (editorRequest.current === request) setBusy(false)
     }
   }
 
