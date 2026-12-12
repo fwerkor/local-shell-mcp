@@ -24,6 +24,11 @@ def test_ui_path_csv_shell_and_default_helpers(tmp_path, monkeypatch):
     assert settings.default_shell_executable() == "powershell.exe"
     assert settings.default_python_executable() == "python.exe"
     monkeypatch.setattr(settings, "os", SimpleNamespace(name="posix"))
+    monkeypatch.setattr(
+        settings.shutil,
+        "which",
+        lambda candidate: "/bin/bash" if candidate == "/bin/bash" else None,
+    )
     assert settings.default_shell_executable() == "/bin/bash"
     assert settings.default_python_executable() == "python3"
 

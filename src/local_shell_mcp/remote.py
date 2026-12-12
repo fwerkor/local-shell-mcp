@@ -2011,12 +2011,18 @@ async def poll_endpoint(request: Any):  # noqa: ANN201
     from starlette.responses import JSONResponse
 
     try:
+        is_disconnected = getattr(request, "is_disconnected", None)
+        poll_kwargs: dict[str, Any] = {}
+        if is_disconnected is not None:
+            poll_kwargs["is_disconnected"] = is_disconnected
         return JSONResponse(
-            _ok(await remote_manager().poll(
-                _bearer_token(request),
-                await request.json(),
-                is_disconnected=getattr(request, "is_disconnected", None),
-            ))
+            _ok(
+                await remote_manager().poll(
+                    _bearer_token(request),
+                    await request.json(),
+                    **poll_kwargs,
+                )
+            )
         )
     except RemoteControllerShuttingDown as exc:
         return _error(str(exc), type(exc).__name__, 503)
