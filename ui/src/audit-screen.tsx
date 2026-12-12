@@ -176,6 +176,8 @@ export function AuditScreen({
 
   useEffect(() => {
     refreshRequest.current += 1
+    setEntries([])
+    setLoaded(false)
     void refresh()
     return () => {
       refreshRequest.current += 1
