@@ -151,6 +151,18 @@ describe("RemotesScreen reset confirmation", () => {
 })
 
 describe("Remote invite input", () => {
+  test.each([
+    ["--ttl-s", "--ttl-s"],
+    ["--max-uses --ttl-s 300", "--max-uses"],
+    ['--ttl-s ""', "--ttl-s"],
+    ["--ttl-s invalid", "--ttl-s"],
+    ["--max-uses Infinity", "--max-uses"],
+    ["host --workdir", "--workdir"],
+    ["host --workdir --ttl-s 300", "--workdir"],
+  ])("reports the invalid option in %s", (input, flag) => {
+    expect(() => parseRemoteInviteInput(input)).toThrow(flag)
+  })
+
   test.each(["'", '"'])("requires a closing %s in a quoted workdir", quote => {
     const input = `host --workdir ${quote}/srv/My  Projects`
     expect(parseRemoteInviteInput(input + quote + " --ttl-s 7200")).toMatchObject({
