@@ -113,6 +113,33 @@ test('signalPosixProcessTree uses process group and falls back safely', () => {
   assert.deepEqual(noPid.killCalls, ['SIGTERM']);
 });
 
+test('overlapping Start Server commands launch one controller', async (t) => {
+  const commands = new Map();
+  t.mock.method(fakeVscode.commands, 'registerCommand', (id, callback) => {
+    commands.set(id, callback);
+    return { dispose() {} };
+  });
+  const server = require('node:http').createServer((_req, res) => res.end('ok'));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const config = { port: server.address().port, authMode: 'none' };
+  t.mock.method(fakeVscode.workspace, 'getConfiguration', () => ({
+    get: (key, fallback) => config[key] ?? fallback,
+  }));
+  const spawn = t.mock.method(require('node:child_process'), 'spawn', () => {
+    const child = new FakeChild();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    t.after(() => child.emit('exit', 0, null));
+    return child;
+  });
+
+  extension.activate({ subscriptions: [] });
+  const start = commands.get('local-shell-mcp.startServer');
+  await Promise.all([start(), start()]);
+  assert.equal(spawn.mock.callCount(), 1);
+});
+
 test('POSIX stop escalates from SIGTERM to SIGKILL only when needed', async () => {
   const child = new FakeChild();
   const signals = [];
