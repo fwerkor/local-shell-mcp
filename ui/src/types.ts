@@ -30,6 +30,7 @@ export interface FileEntry {
 }
 
 export interface FilesPayload {
+  windows_paths?: boolean
   machine: string
   path: string
   parent: string

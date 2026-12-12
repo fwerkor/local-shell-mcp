@@ -44,12 +44,6 @@ interface ClipboardState {
   entry: FileEntry
 }
 
-function joinPath(parent: string, name: string): string {
-  if (parent === "/") return `/${name}`
-  if (!parent || parent === ".") return name
-  return `${parent.replace(/[\\/]$/, "")}/${name}`
-}
-
 function icon(entry: FileEntry): string {
   if (entry.type === "link") return "↗"
   if (entry.type === "dir") return "▰"
@@ -230,6 +224,12 @@ export function FilesScreen({
   const machineRef = useRef(machine)
   machineRef.current = machine
   const activePayload = payloadMatches(payload, machine, path) ? payload : null
+  function joinPath(parent: string, name: string): string {
+    if (!parent || parent === ".") return name
+    const trailingSeparator = activePayload?.windows_paths ? /[\\/]$/ : /\/$/
+    return `${parent.replace(trailingSeparator, "")}/${name}`
+  }
+
   const activeScope = `${machine}\u0000${path}`
   const activeError = loadError?.scope === activeScope ? loadError.message : null
 

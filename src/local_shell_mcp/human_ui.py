@@ -975,6 +975,7 @@ async def api_files(request: Request) -> Response:
                 "machine": machine,
                 "path": path,
                 "parent": parent,
+                "windows_paths": windows_paths,
                 "entries": _normalize_file_entries(list(entries or []), windows_paths),
                 "parent_entries": _normalize_file_entries(list(parent_entries or []), windows_paths),
                 "truncated": truncated,
