@@ -414,9 +414,7 @@ export function TerminalsScreen({
     pendingOutputRef.current = null
     scrollOffsetRef.current = 0
     setScrollOffset(0)
-    setTimeout(() => {
-      if (commandInputRef.current) commandInputRef.current.value = ""
-    }, 0)
+    if (commandInputRef.current) commandInputRef.current.value = ""
     void send(value, true)
   }
 
