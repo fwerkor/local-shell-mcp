@@ -74,6 +74,28 @@ describe("RemoteInviteResultDialog", () => {
   })
 })
 
+test("refresh preserves the selected remote when a node is inserted before it", async () => {
+  let names = ["worker-a", "worker-b"]
+  globalThis.fetch = Object.assign(async () => success({
+    machines: names.map(name => ({ name, status: "online" })),
+    counts: { online: names.length }, enabled: true,
+  }), { preconnect: originalFetch.preconnect })
+  const setup = await testRender(
+    <RemotesScreen width={120} height={30} keyboardEnabled
+      setStatus={() => {}} onInteractionLockChange={() => {}} />,
+    { width: 120, height: 30 },
+  )
+  renderers.push(setup.renderer)
+  await renderUntil(setup, () => setup.captureCharFrame().includes("worker-b"))
+  await act(async () => { setup.mockInput.pressKey("j") })
+  names = ["worker-0", ...names]
+  await act(async () => { setup.mockInput.pressKey("r") })
+  await renderUntil(setup, () => setup.captureCharFrame().includes("worker-0"))
+  await act(async () => { setup.mockInput.pressKey("x") })
+  await setup.renderOnce()
+  expect(setup.captureCharFrame()).toContain("Reset worker-b?")
+})
+
 describe("RemotesScreen reset confirmation", () => {
   test("submits one reset while the first confirmation request is still in flight", async () => {
     let resetCalls = 0

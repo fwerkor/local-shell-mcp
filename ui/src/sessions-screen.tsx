@@ -75,7 +75,9 @@ export function SessionsScreen({
   const promptRef = useRef<TextareaRenderable>(null)
   const sessions = payload.sessions
   const summary = sessions[selected]
-  const current = detail?.session_id === summary?.session_id ? detail : summary
+  const current = detail && summary && detail.session_id === summary.session_id && detail.updated_at >= summary.updated_at
+    ? detail
+    : summary
   selectedIdRef.current = summary?.session_id || null
   const compact = width < 92
   const visibleCount = Math.max(3, Math.floor((height - (compact ? 23 : 12)) / 2))
@@ -100,7 +102,7 @@ export function SessionsScreen({
     }
   }, [setStatus])
 
-  const refresh = useCallback(async (force = false) => {
+  const refresh = useCallback(async (force = false, preferredId?: string) => {
     if (refreshController.current && !force) return
     refreshController.current?.abort()
     const controller = new AbortController()
@@ -110,7 +112,7 @@ export function SessionsScreen({
     try {
       const next = await api.sessions(controller.signal)
       if (controller.signal.aborted || requestId !== refreshRequest.current) return
-      const selectedId = selectedIdRef.current
+      const selectedId = preferredId ?? selectedIdRef.current
       setPayload(next)
       setSelected((value) => {
         const byId = selectedId ? next.sessions.findIndex((session) => session.session_id === selectedId) : -1
@@ -144,8 +146,11 @@ export function SessionsScreen({
 
   useEffect(() => {
     detailsScrollRef.current?.scrollTo(0)
+  }, [summary?.session_id])
+
+  useEffect(() => {
     void loadDetail(summary?.session_id || null)
-  }, [loadDetail, summary?.session_id])
+  }, [loadDetail, summary?.session_id, summary?.updated_at])
 
   useEffect(() => {
     onInteractionLockChange(dialog.type !== "none")
@@ -172,10 +177,8 @@ export function SessionsScreen({
       const created = await api.sessionAction<LogicalSession>("start", {
         prompt: prompt || undefined,
       })
-      selectedIdRef.current = created.session_id
       setDialog({ type: "none" })
-      await refresh(true)
-      await loadDetail(created.session_id)
+      await refresh(true, created.session_id)
       setStatus(`Created ${created.session_id}`)
     } catch (error) {
       setStatus(`Create session: ${formatError(error)}`)
@@ -193,6 +196,11 @@ export function SessionsScreen({
     } catch (error) {
       setStatus(`${action}: ${formatError(error)}`)
     }
+  }
+
+  const refreshScreen = () => {
+    void refresh(true)
+    if (summary) void loadDetail(summary.session_id)
   }
 
   const activePlan = current?.plan && ["active", "blocked"].includes(current.plan.status)
@@ -221,7 +229,7 @@ export function SessionsScreen({
     else if (key.name === "f" && current && current.status === "active" && !activePlan) setDialog({ type: "finish", session: current })
     else if (key.name === "c" && current && current.status === "active") setDialog({ type: "cancel", session: current })
     else if (key.name === "d" && current && current.status !== "active") setDialog({ type: "delete", session: current })
-    else if (key.name === "r") void refresh(true)
+    else if (key.name === "r") refreshScreen()
   })
 
   const details = current ? (
@@ -353,7 +361,7 @@ export function SessionsScreen({
           { key: "f", label: "finish", onPress: () => current && setDialog({ type: "finish", session: current }), disabled: footerLocked || !current || current.status !== "active" || Boolean(activePlan) },
           { key: "c", label: "cancel", onPress: () => current && setDialog({ type: "cancel", session: current }), disabled: footerLocked || !current || current.status !== "active" },
           { key: "d", label: "delete", onPress: () => current && setDialog({ type: "delete", session: current }), disabled: footerLocked || !current || current.status === "active" },
-          { key: "r", label: "refresh", onPress: () => void refresh(true), disabled: footerLocked || loading },
+          { key: "r", label: "refresh", onPress: refreshScreen, disabled: footerLocked || loading },
         ]}
       />
       {dialog.type === "new" && (

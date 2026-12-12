@@ -44,12 +44,6 @@ interface ClipboardState {
   entry: FileEntry
 }
 
-function joinPath(parent: string, name: string): string {
-  if (parent === "/") return `/${name}`
-  if (!parent || parent === ".") return name
-  return `${parent.replace(/[\\/]$/, "")}/${name}`
-}
-
 function icon(entry: FileEntry): string {
   if (entry.type === "link") return "↗"
   if (entry.type === "dir") return "▰"
@@ -114,6 +108,8 @@ function FileRows({
   )
 }
 
+type PreviewState = FilePreview | { kind: "error"; message: string } | null
+
 function Preview({
   preview,
   entry,
@@ -121,7 +117,7 @@ function Preview({
   onDirectoryEntrySelect,
   scrollRef,
 }: {
-  preview: FilePreview | null
+  preview: PreviewState
   entry?: FileEntry
   showHidden: boolean
   onDirectoryEntrySelect?: (entry: FileEntry) => void
@@ -136,6 +132,8 @@ function Preview({
         <EmptyState title="No selection" detail="Choose an entry to inspect" />
       ) : !preview ? (
         <EmptyState title={entry.name} detail="Loading preview…" />
+      ) : preview.kind === "error" ? (
+        <EmptyState title="Preview unavailable" detail={preview.message} />
       ) : preview.kind === "directory" ? (
         <scrollbox
           ref={scrollRef}
@@ -211,7 +209,7 @@ export function FilesScreen({
   const [path, setPath] = useState(".")
   const [payload, setPayload] = useState<FilesPayload | null>(null)
   const [selected, setSelected] = useState(0)
-  const [preview, setPreview] = useState<FilePreview | null>(null)
+  const [preview, setPreview] = useState<PreviewState>(null)
   const [showHidden, setShowHidden] = useState(false)
   const [dialog, setDialog] = useState<Dialog>({ type: "none" })
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null)
@@ -226,9 +224,16 @@ export function FilesScreen({
   const measuredPreviewViewport = useRef("")
   const lastCurrentClick = useRef<PointerClick | null>(null)
   const pendingSelection = useRef<{ machine: string; directory: string; target: string } | null>(null)
+  const editorRequest = useRef(0)
   const machineRef = useRef(machine)
   machineRef.current = machine
   const activePayload = payloadMatches(payload, machine, path) ? payload : null
+  function joinPath(parent: string, name: string): string {
+    if (!parent || parent === ".") return name
+    const trailingSeparator = activePayload?.windows_paths ? /[\\/]$/ : /\/$/
+    return `${parent.replace(trailingSeparator, "")}/${name}`
+  }
+
   const activeScope = `${machine}\u0000${path}`
   const activeError = loadError?.scope === activeScope ? loadError.message : null
 
@@ -347,7 +352,10 @@ export function FilesScreen({
           if (!controller.signal.aborted) setPreview(result)
         })
         .catch((error) => {
-          if (!controller.signal.aborted) setStatus(`Preview: ${formatError(error)}`)
+          if (controller.signal.aborted) return
+          const message = formatError(error)
+          setPreview({ kind: "error", message })
+          setStatus(`Preview: ${message}`)
         })
     }, 80)
     return () => {
@@ -373,11 +381,12 @@ export function FilesScreen({
     try {
       if (dialog.action === "rename") {
         if (!dialog.entry) return
-        await api.fileAction("rename", {
+        const result = await api.fileAction<{ destination: string }>("rename", {
           machine: dialog.machine,
           path: dialog.entry.path,
           destination: joinPath(dialog.directory, trimmed),
         })
+        pendingSelection.current = { machine: dialog.machine, directory: dialog.directory, target: result.destination }
       } else if (dialog.action === "new-file") {
         await api.fileAction("touch", {
           machine: dialog.machine,
@@ -398,11 +407,13 @@ export function FilesScreen({
 
   const openEditor = async (entry: FileEntry) => {
     if (entry.type === "dir") return
+    const request = ++editorRequest.current
     const targetMachine = machine
+    const isCurrent = () => editorRequest.current === request && machineRef.current === targetMachine
     setBusy(true)
     try {
       const content = await api.fileContent(targetMachine, entry.path)
-      if (machineRef.current !== targetMachine) return
+      if (!isCurrent()) return
       if (!content.sha256) throw new Error("The editor did not receive a file revision")
       setDialog({
         type: "editor",
@@ -412,9 +423,9 @@ export function FilesScreen({
         sha256: content.sha256,
       })
     } catch (error) {
-      setStatus(`Edit: ${formatError(error)}`)
+      if (isCurrent()) setStatus(`Edit: ${formatError(error)}`)
     } finally {
-      setBusy(false)
+      if (editorRequest.current === request) setBusy(false)
     }
   }
 

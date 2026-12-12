@@ -10,6 +10,7 @@ import select
 import signal
 import struct
 import subprocess
+import time
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from .shell_environment import subprocess_env
@@ -40,6 +41,7 @@ class _TmuxPtyAttachment:
             }
         )
         self.fd, slave = pty.openpty()
+        self._closed = False
         self.process: subprocess.Popen[bytes] | None = None
         try:
             self.resize(cols, rows)
@@ -81,21 +83,29 @@ class _TmuxPtyAttachment:
             except OSError:
                 return b""
 
-    async def write(self, data: bytes) -> None:
+    async def write(self, data: bytes, *, timeout_s: float = 5.0) -> None:
         def write_all() -> None:
             remaining = memoryview(data)
+            deadline = time.monotonic() + max(0.1, timeout_s)
             while remaining:
+                proc = getattr(self, "process", None)
+                if getattr(self, "_closed", False) or (proc is not None and proc.poll() is not None):
+                    raise OSError("PTY closed")
                 try:
                     sent = os.write(self.fd, remaining)
                     if sent <= 0:
                         raise OSError("PTY write stopped")
                     remaining = remaining[sent:]
                 except BlockingIOError:
-                    select.select([], [self.fd], [], 0.1)
+                    remaining_s = deadline - time.monotonic()
+                    if remaining_s <= 0:
+                        raise TimeoutError("PTY write timed out") from None
+                    select.select([], [self.fd], [], min(0.1, remaining_s))
 
         await to_thread(write_all)
 
     async def close(self) -> None:
+        self._closed = True
         with contextlib.suppress(OSError):
             os.close(self.fd)
         process = self.process

@@ -1,7 +1,12 @@
 from __future__ import annotations
 
 import contextlib
+import json
+import os
+import signal
+import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -167,3 +172,112 @@ def test_jobs_managed_store_update_timeout_nonfile(
     )
     with pytest.raises(TimeoutError, match="unable to update"):
         jobs_module._managed_store_update("update_progress", "job_x", {})
+
+
+def test_run_job_runner_cli_survives_broken_stdout_pipe(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    command_file = tmp_path / "cmd.txt"
+    log_file = tmp_path / "job.log"
+    status_file = tmp_path / "status.json"
+    command_file.write_text("echo pipe-ok", encoding="utf-8")
+
+    class _BrokenBuffer:
+        def write(self, _data: bytes) -> int:
+            raise BrokenPipeError("broken stdout")
+
+        def flush(self) -> None:
+            raise BrokenPipeError("broken stdout")
+
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(buffer=_BrokenBuffer()))
+    shell_bin = "/bin/sh" if os.name == "posix" else os.environ.get("COMSPEC", "cmd.exe")
+    with pytest.raises(SystemExit) as exc_info:
+        jobs_module.run_job_runner_cli(
+            [
+                "--cwd",
+                str(tmp_path),
+                "--shell",
+                shell_bin,
+                "--command-file",
+                str(command_file),
+                "--log-file",
+                str(log_file),
+                "--status-file",
+                str(status_file),
+                "--max-log-bytes",
+                "65536",
+            ]
+        )
+
+    assert exc_info.value.code == 0
+    assert "pipe-ok" in log_file.read_text(encoding="utf-8")
+    status = json.loads(status_file.read_text(encoding="utf-8"))
+    assert status["exit_code"] == 0
+    assert status["error"] is None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX signal and process-group cleanup")
+def test_run_job_runner_cli_reaps_child_process_group_on_sigterm(tmp_path: Path) -> None:
+    command_file = tmp_path / "cmd.txt"
+    log_file = tmp_path / "job.log"
+    status_file = tmp_path / "status.json"
+    pid_file = tmp_path / "child.pid"
+    command_file.write_text(f"sleep 60 & echo $! > '{pid_file}'; wait\n", encoding="utf-8")
+
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(Path(jobs_module.__file__).resolve().parents[1])
+    runner = subprocess.Popen(  # noqa: S603
+        [
+            sys.executable,
+            "-c",
+            "import sys; from local_shell_mcp.jobs import run_job_runner_cli; "
+            "run_job_runner_cli(sys.argv[1:])",
+            "--cwd",
+            str(tmp_path),
+            "--shell",
+            "/bin/sh",
+            "--command-file",
+            str(command_file),
+            "--log-file",
+            str(log_file),
+            "--status-file",
+            str(status_file),
+            "--max-log-bytes",
+            "65536",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    child_pid: int | None = None
+    try:
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            if pid_file.exists():
+                raw = pid_file.read_text(encoding="utf-8").strip()
+                if raw.isdigit():
+                    child_pid = int(raw)
+                    break
+            time.sleep(0.05)
+        assert child_pid is not None, "child process did not start"
+        runner.send_signal(signal.SIGTERM)
+        runner.wait(timeout=5.0)
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            try:
+                os.kill(child_pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        with pytest.raises(ProcessLookupError):
+            os.kill(child_pid, 0)
+        status = json.loads(status_file.read_text(encoding="utf-8"))
+        assert status["exit_code"] == 128 + signal.SIGTERM
+    finally:
+        if runner.poll() is None:
+            runner.kill()
+            runner.wait(timeout=2.0)
+        if child_pid is not None:
+            with contextlib.suppress(OSError):
+                os.kill(child_pid, signal.SIGKILL)
+

@@ -60,6 +60,36 @@ test('URL and environment helpers normalize user configuration', () => {
   assert.deepEqual(extension.stringifyExtraEnv({ A: 1, B: false, C: null, D: undefined, '': 'x' }), { A: '1', B: 'false' });
 });
 
+test('start command reports an early exit even if the health endpoint answers', async (t) => {
+  const child = new FakeChild();
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  t.mock.method(require('node:child_process'), 'spawn', () => child);
+
+  const server = require('node:http').createServer((_req, res) => {
+    child.exitCode = 1;
+    child.emit('exit', 1, null);
+    res.end('healthy');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const config = { port: server.address().port, authMode: 'none' };
+  t.mock.method(fakeVscode.workspace, 'getConfiguration', () => ({
+    get: (key, fallback) => config[key] ?? fallback,
+  }));
+  const commands = new Map();
+  t.mock.method(fakeVscode.commands, 'registerCommand', (id, callback) => {
+    commands.set(id, callback);
+    return { dispose() {} };
+  });
+  const info = t.mock.method(fakeVscode.window, 'showInformationMessage');
+  const error = t.mock.method(fakeVscode.window, 'showErrorMessage');
+  extension.activate({ subscriptions: [] });
+  await commands.get('local-shell-mcp.startServer')();
+  assert.equal(info.mock.callCount(), 0);
+  assert.match(error.mock.calls[0].arguments[0], /exited.*1/i);
+});
+
 test('waitForExit handles already-exited, emitted, and timed-out processes', async () => {
   assert.equal(await extension.waitForExit(new FakeChild({ exitCode: 0 }), 1), true);
   const emitted = new FakeChild();
@@ -81,6 +111,33 @@ test('signalPosixProcessTree uses process group and falls back safely', () => {
   const noPid = new FakeChild({ pid: null });
   extension.signalPosixProcessTree(noPid, 'SIGTERM', () => true);
   assert.deepEqual(noPid.killCalls, ['SIGTERM']);
+});
+
+test('overlapping Start Server commands launch one controller', async (t) => {
+  const commands = new Map();
+  t.mock.method(fakeVscode.commands, 'registerCommand', (id, callback) => {
+    commands.set(id, callback);
+    return { dispose() {} };
+  });
+  const server = require('node:http').createServer((_req, res) => res.end('ok'));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const config = { port: server.address().port, authMode: 'none' };
+  t.mock.method(fakeVscode.workspace, 'getConfiguration', () => ({
+    get: (key, fallback) => config[key] ?? fallback,
+  }));
+  const spawn = t.mock.method(require('node:child_process'), 'spawn', () => {
+    const child = new FakeChild();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    t.after(() => child.emit('exit', 0, null));
+    return child;
+  });
+
+  extension.activate({ subscriptions: [] });
+  const start = commands.get('local-shell-mcp.startServer');
+  await Promise.all([start(), start()]);
+  assert.equal(spawn.mock.callCount(), 1);
 });
 
 test('POSIX stop escalates from SIGTERM to SIGKILL only when needed', async () => {
@@ -133,4 +190,18 @@ test('already exited process is a no-op', async () => {
   let invoked = false;
   await extension.stopProcessTree(child, 'linux', () => { invoked = true; }, async () => { invoked = true; return true; });
   assert.equal(invoked, false);
+});
+
+test('status probe completes when the response body is interrupted', { timeout: 3000 }, async (t) => {
+  const http = require('node:http');
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Length': '100', Connection: 'close' });
+    res.end('partial');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const result = await extension.requestJson(`http://127.0.0.1:${server.address().port}/healthz`);
+  assert.equal(result.ok, false);
+  assert.equal(result.statusCode, 0);
+  assert.ok(result.body);
 });

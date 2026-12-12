@@ -29,9 +29,13 @@ test("refresh reloads the preview even if the selected path stays the same", asy
   }
   try {
     await waitForContent("first revision")
+    preview.mockRejectedValueOnce(new Error("Read permission denied"))
+    await act(async () => { setup.mockInput.pressKey("r", { shift: true }) })
+    await waitForContent("Read permission denied")
+    expect(setup.captureCharFrame()).not.toContain("first revision")
     content = "second revision"
     await act(async () => { setup.mockInput.pressKey("r", { shift: true }) })
-    expect(listing).toHaveBeenCalledTimes(2)
+    expect(listing).toHaveBeenCalledTimes(3)
     await waitForContent("second revision")
   } finally {
     await act(async () => { setup.renderer.destroy() })

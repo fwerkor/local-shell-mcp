@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import contextvars
 import hashlib
 import hmac
 import json
@@ -560,25 +561,57 @@ def _interrupt_remote_polls_for_shutdown() -> int:
     return len(waiters)
 
 
+class _RemotePollAborted(Exception):
+    """Raised when a poll waiter is superseded by a reconnect or client disconnect."""
+
+
+_POLL_WAIT_CONTROLS: contextvars.ContextVar[tuple[asyncio.Future[None] | None, Any | None]] = (
+    contextvars.ContextVar("_POLL_WAIT_CONTROLS", default=(None, None))
+)
+
+
 async def _wait_for_remote_poll_item(
-    queue: asyncio.Queue[dict[str, Any]], timeout_s: float
+    queue: asyncio.Queue[dict[str, Any]],
+    timeout_s: float,
 ) -> dict[str, Any]:
+    cancel_waiter, is_disconnected = _POLL_WAIT_CONTROLS.get()
     if _REMOTE_POLL_SHUTTING_DOWN:
         raise RemoteControllerShuttingDown("controller is shutting down")
+    if cancel_waiter is not None and cancel_waiter.done():
+        raise _RemotePollAborted
+    if is_disconnected is not None and await is_disconnected():
+        raise _RemotePollAborted
     loop = asyncio.get_running_loop()
     shutdown_waiter: asyncio.Future[None] = loop.create_future()
     queue_get = asyncio.create_task(queue.get())
     _REMOTE_POLL_SHUTDOWN_WAITERS.add(shutdown_waiter)
+    waitables: set[Any] = {queue_get, shutdown_waiter}
+    if cancel_waiter is not None:
+        waitables.add(cancel_waiter)
+    disconnect_task: asyncio.Task[None] | None = None
+    if is_disconnected is not None:
+        async def _watch_disconnect() -> None:
+            while not await is_disconnected():
+                await asyncio.sleep(0.25)
+
+        disconnect_task = asyncio.create_task(_watch_disconnect())
+        waitables.add(disconnect_task)
     delivered = False
     try:
         await asyncio.wait(
-            {queue_get, shutdown_waiter},
+            waitables,
             timeout=timeout_s,
             return_when=asyncio.FIRST_COMPLETED,
         )
         if shutdown_waiter.done():
             raise RemoteControllerShuttingDown("controller is shutting down")
+        if cancel_waiter is not None and cancel_waiter.done():
+            raise _RemotePollAborted
+        if disconnect_task is not None and disconnect_task.done():
+            raise _RemotePollAborted
         if queue_get.done():
+            if is_disconnected is not None and await is_disconnected():
+                raise _RemotePollAborted
             item = queue_get.result()
             delivered = True
             return item
@@ -587,13 +620,18 @@ async def _wait_for_remote_poll_item(
         _REMOTE_POLL_SHUTDOWN_WAITERS.discard(shutdown_waiter)
         if not shutdown_waiter.done():
             shutdown_waiter.cancel()
+        if disconnect_task is not None:
+            if not disconnect_task.done():
+                disconnect_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await disconnect_task
         if not queue_get.done():
             queue_get.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await queue_get
         # The get task may have consumed a job just before the poll was
-        # cancelled or interrupted by shutdown. Return ownership to the
-        # unbounded worker queue instead of silently losing the job.
+        # cancelled, superseded, disconnected, or interrupted by shutdown.
+        # Return ownership to the unbounded worker queue instead of losing it.
         if (
             not delivered
             and queue_get.done()
@@ -726,6 +764,7 @@ class RemoteManager:
         self._lock = asyncio.Lock()
         self._state_lock = threading.RLock()
         self._registry_loaded = False
+        self._active_poll_waiters: dict[int, asyncio.Future[None]] = {}
 
     def _registry_path(self) -> Path:
         return get_settings().state_dir / REMOTE_WORKER_REGISTRY_FILE_NAME
@@ -1268,7 +1307,7 @@ class RemoteManager:
             self._cancel_job_locked(job_id)
             return True
 
-    async def poll(self, token: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    async def poll(self, token: str, payload: dict[str, Any] | None = None, *, is_disconnected: Any | None = None) -> dict[str, Any]:
         worker = self._worker_by_token(token)
         payload = payload or {}
         worker_version = str(payload.get("worker_version") or "")
@@ -1371,58 +1410,72 @@ class RemoteManager:
             else worker.queue
         )
         loop = asyncio.get_running_loop()
+        poll_key = id(queue)
+        poll_waiter: asyncio.Future[None] = loop.create_future()
+        with self._state_lock:
+            prev_waiter = self._active_poll_waiters.get(poll_key)
+            self._active_poll_waiters[poll_key] = poll_waiter
+        if prev_waiter is not None and not prev_waiter.done():
+            prev_waiter.set_result(None)
         deadline = loop.time() + effective_poll_timeout_s
-        while True:
-            remaining = deadline - loop.time()
-            if remaining <= 0:
-                return {
-                    "job": None,
-                    "heartbeat": True,
-                    "upgrade": upgrade,
-                    "poll_timeout_s": configured_poll_timeout_s,
-                    "reset_generation": worker.reset_generation,
-                }
-            try:
-                job = await _wait_for_remote_poll_item(queue, remaining)
-            except TimeoutError:
-                return {
-                    "job": None,
-                    "heartbeat": True,
-                    "upgrade": upgrade,
-                    "poll_timeout_s": configured_poll_timeout_s,
-                    "reset_generation": worker.reset_generation,
-                }
-            job_id = str(job.get("id") or "")
-            with self._state_lock:
-                self._prune_cancelled_jobs_locked()
-                if job_id in self.cancelled_jobs:
-                    self.cancelled_jobs.pop(job_id, None)
-                    continue
-                self.claimed_jobs.add(job_id)
-                claimed_waiter = self.claimed_waiters.get(job_id)
-                claimed_at = _utc()
-                lifecycle = self.job_lifecycle.get(job_id)
+        controls_token = _POLL_WAIT_CONTROLS.set((poll_waiter, is_disconnected))
+        try:
+            while True:
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    return {
+                        "job": None,
+                        "heartbeat": True,
+                        "upgrade": upgrade,
+                        "poll_timeout_s": configured_poll_timeout_s,
+                        "reset_generation": worker.reset_generation,
+                    }
+                try:
+                    job = await _wait_for_remote_poll_item(queue, remaining)
+                except (TimeoutError, _RemotePollAborted):
+                    return {
+                        "job": None,
+                        "heartbeat": True,
+                        "upgrade": upgrade,
+                        "poll_timeout_s": configured_poll_timeout_s,
+                        "reset_generation": worker.reset_generation,
+                    }
+                job_id = str(job.get("id") or "")
+                with self._state_lock:
+                    self._prune_cancelled_jobs_locked()
+                    if job_id in self.cancelled_jobs:
+                        self.cancelled_jobs.pop(job_id, None)
+                        continue
+                    self.claimed_jobs.add(job_id)
+                    claimed_waiter = self.claimed_waiters.get(job_id)
+                    claimed_at = _utc()
+                    lifecycle = self.job_lifecycle.get(job_id)
+                    if lifecycle is not None:
+                        lifecycle["claimed_at"] = claimed_at
+                    if claimed_waiter is not None and not claimed_waiter.done():
+                        claimed_waiter.set_result(claimed_at)
                 if lifecycle is not None:
-                    lifecycle["claimed_at"] = claimed_at
-                if claimed_waiter is not None and not claimed_waiter.done():
-                    claimed_waiter.set_result(claimed_at)
-            if lifecycle is not None:
-                audit(
-                    "remote_job_claimed",
-                    job_id=job_id,
-                    machine=worker.name,
-                    tool=lifecycle.get("tool"),
-                    lane=lifecycle.get("lane"),
-                    enqueued_at=lifecycle.get("enqueued_at"),
-                    claimed_at=claimed_at,
-                    queue_wait_s=max(0.0, claimed_at - float(lifecycle.get("enqueued_at") or claimed_at)),
-                )
-            return {
-                "job": job,
-                "upgrade": upgrade,
-                "poll_timeout_s": configured_poll_timeout_s,
-                "reset_generation": worker.reset_generation,
-            }
+                    audit(
+                        "remote_job_claimed",
+                        job_id=job_id,
+                        machine=worker.name,
+                        tool=lifecycle.get("tool"),
+                        lane=lifecycle.get("lane"),
+                        enqueued_at=lifecycle.get("enqueued_at"),
+                        claimed_at=claimed_at,
+                        queue_wait_s=max(0.0, claimed_at - float(lifecycle.get("enqueued_at") or claimed_at)),
+                    )
+                return {
+                    "job": job,
+                    "upgrade": upgrade,
+                    "poll_timeout_s": configured_poll_timeout_s,
+                    "reset_generation": worker.reset_generation,
+                }
+        finally:
+            _POLL_WAIT_CONTROLS.reset(controls_token)
+            with self._state_lock:
+                if self._active_poll_waiters.get(poll_key) is poll_waiter:
+                    self._active_poll_waiters.pop(poll_key, None)
 
     async def heartbeat(self, token: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         worker = self._worker_by_token(token)
@@ -1645,8 +1698,16 @@ class RemoteManager:
         def preserve_claimed_mutation() -> None:
             nonlocal preserve_pending
             preserve_pending = True
+            ttl_s = max(REMOTE_RESULT_GRACE_S, float(settings.remote_cancelled_job_ttl_s))
+            expiry_handle: asyncio.TimerHandle | None = None
+
+            def expire_preserved() -> None:
+                if not future.done():
+                    future.cancel()
 
             def cleanup(_future: asyncio.Future[dict[str, Any]]) -> None:
+                if expiry_handle is not None:
+                    expiry_handle.cancel()
                 with self._state_lock:
                     self.pending.pop(job_id, None)
                     self.pending_machines.pop(job_id, None)
@@ -1656,6 +1717,8 @@ class RemoteManager:
                     self.pending_tools.pop(job_id, None)
                     self.started_jobs.discard(job_id)
 
+            if not future.done():
+                expiry_handle = loop.call_later(ttl_s, expire_preserved)
             future.add_done_callback(cleanup)
 
         try:
@@ -1948,8 +2011,18 @@ async def poll_endpoint(request: Any):  # noqa: ANN201
     from starlette.responses import JSONResponse
 
     try:
+        is_disconnected = getattr(request, "is_disconnected", None)
+        poll_kwargs: dict[str, Any] = {}
+        if is_disconnected is not None:
+            poll_kwargs["is_disconnected"] = is_disconnected
         return JSONResponse(
-            _ok(await remote_manager().poll(_bearer_token(request), await request.json()))
+            _ok(
+                await remote_manager().poll(
+                    _bearer_token(request),
+                    await request.json(),
+                    **poll_kwargs,
+                )
+            )
         )
     except RemoteControllerShuttingDown as exc:
         return _error(str(exc), type(exc).__name__, 503)

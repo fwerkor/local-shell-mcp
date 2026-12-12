@@ -19,7 +19,7 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS state (
     key TEXT PRIMARY KEY,
     value BLOB NOT NULL,
-    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+    updated_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 CREATE TABLE IF NOT EXISTS state_append_chunks (
     id INTEGER PRIMARY KEY,
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS legacy_imports (
 CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 CREATE TABLE IF NOT EXISTS conversations (
     id TEXT PRIMARY KEY,
@@ -54,8 +54,8 @@ CREATE TABLE IF NOT EXISTS conversations (
     pinned INTEGER NOT NULL DEFAULT 0,
     unread_marker TEXT,
     metadata TEXT NOT NULL DEFAULT '{}',
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
+    updated_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 -- Confirmed API consumption survives message edits and context compaction.
 CREATE TABLE IF NOT EXISTS webui_conversation_usage (
@@ -74,8 +74,8 @@ CREATE TABLE IF NOT EXISTS messages (
     text TEXT NOT NULL DEFAULT '',
     content TEXT NOT NULL DEFAULT '{}',
     metadata TEXT NOT NULL DEFAULT '{}',
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
+    updated_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at, id);
 -- Server-only, immutable automatic context, initialized on first model use.
@@ -97,8 +97,8 @@ CREATE TABLE IF NOT EXISTS projects (
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     metadata TEXT NOT NULL DEFAULT '{}',
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
+    updated_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 CREATE INDEX IF NOT EXISTS idx_projects_owner ON projects(owner, updated_at DESC);
 CREATE TABLE IF NOT EXISTS agents (
@@ -107,8 +107,8 @@ CREATE TABLE IF NOT EXISTS agents (
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     config TEXT NOT NULL DEFAULT '{}',
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    updated_at INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
+    updated_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 CREATE INDEX IF NOT EXISTS idx_agents_owner ON agents(owner, updated_at DESC);
 CREATE TABLE IF NOT EXISTS action_records (
@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS agent_versions (
     agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
     version INTEGER NOT NULL,
     snapshot TEXT NOT NULL,
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
     PRIMARY KEY(agent_id,version)
 );
 CREATE TABLE IF NOT EXISTS web_login_tickets (
@@ -163,7 +163,7 @@ CREATE TABLE IF NOT EXISTS web_sessions (
     scopes TEXT NOT NULL,
     grant_until INTEGER NOT NULL,
     expires_at INTEGER NOT NULL,
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
     renewable INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_web_sessions_expiry ON web_sessions(expires_at);
@@ -276,8 +276,8 @@ CREATE TABLE IF NOT EXISTS runs (
     agent_id TEXT,
     status TEXT NOT NULL,
     state TEXT NOT NULL DEFAULT '{}',
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
+    updated_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
     terminal_at INTEGER,
     events_compacted INTEGER NOT NULL DEFAULT 0
 );
@@ -286,8 +286,8 @@ CREATE TABLE IF NOT EXISTS active_subagent_threads (
     thread_id TEXT NOT NULL,
     parent_run_id TEXT NOT NULL,
     active INTEGER NOT NULL DEFAULT 1,
-    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-    updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
+    updated_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER)),
     PRIMARY KEY(owner,thread_id)
 );
 CREATE INDEX IF NOT EXISTS idx_active_subagent_threads_parent
@@ -302,7 +302,7 @@ CREATE TABLE IF NOT EXISTS generation_events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
     data TEXT NOT NULL,
-    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 CREATE INDEX IF NOT EXISTS idx_generation_events_run ON generation_events(run_id,seq);
 CREATE INDEX IF NOT EXISTS idx_runs_conversation ON runs(conversation_id,created_at DESC);
@@ -578,7 +578,7 @@ CREATE TABLE IF NOT EXISTS attachments (
     path TEXT NOT NULL,
     content_type TEXT,
     metadata TEXT NOT NULL DEFAULT '{}',
-    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 
 CREATE TABLE IF NOT EXISTS attachment_uploads (
@@ -590,7 +590,7 @@ CREATE TABLE IF NOT EXISTS attachment_uploads (
     content_sha256 TEXT,
     content_size INTEGER,
     file_identity TEXT,
-    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 CREATE TABLE IF NOT EXISTS tool_attachment_links (
     run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -606,7 +606,7 @@ CREATE TABLE IF NOT EXISTS attachment_deletions (
     original_path TEXT NOT NULL,
     quarantine_path TEXT NOT NULL,
     phase TEXT NOT NULL CHECK(phase IN ('prepared','committed')),
-    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+    created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
 """
 
@@ -823,7 +823,7 @@ class SQLiteStateStore:
         with self.database.connect() as db:
             db.execute(
                 "INSERT INTO state(key,value) VALUES(?,?) ON CONFLICT(key) "
-                "DO UPDATE SET value=excluded.value, updated_at=unixepoch()",
+                "DO UPDATE SET value=excluded.value, updated_at=CAST(strftime('%s', 'now') AS INTEGER)",
                 (key, sqlite3.Binary(value)),
             )
             db.execute("DELETE FROM state_append_chunks WHERE key=?", (key,))
@@ -873,7 +873,8 @@ class SQLiteStateStore:
     @contextlib.contextmanager
     def lock(self, key: str) -> Iterator[None]:
         """Reentrant local locking plus cross-process advisory lock for transactions."""
-        name = (str(self.database.path.resolve()), key)
+        shard = f"shard-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:2]}"
+        name = (str(self.database.path.resolve()), shard)
         with _KEY_LOCKS_GUARD:
             lock = _KEY_LOCKS.setdefault(name, threading.RLock())
         with lock:
@@ -890,7 +891,7 @@ class SQLiteStateStore:
                 return
             lock_dir = self.root / "locks"
             lock_dir.mkdir(parents=True, exist_ok=True)
-            path = lock_dir / (hashlib.sha256(key.encode("utf-8")).hexdigest() + ".lock")
+            path = lock_dir / f"{shard}.lock"
             with path.open("a+b") as handle:
                 if os.name == "nt":
                     import msvcrt
@@ -961,7 +962,7 @@ class SQLiteStateStore:
             first = source.read(_LEGACY_CHUNK_BYTES)
             digest.update(first)
             db.execute("INSERT INTO state(key,value) VALUES(?,?) ON CONFLICT(key) "
-                       "DO UPDATE SET value=excluded.value,updated_at=unixepoch()", (key, sqlite3.Binary(first)))
+                       "DO UPDATE SET value=excluded.value,updated_at=CAST(strftime('%s', 'now') AS INTEGER)", (key, sqlite3.Binary(first)))
             db.execute("DELETE FROM state_append_chunks WHERE key=?", (key,))
             db.execute("DELETE FROM state_append_lengths WHERE key=?", (key,))
             while chunk := source.read(_LEGACY_CHUNK_BYTES):

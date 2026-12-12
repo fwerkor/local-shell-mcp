@@ -143,6 +143,8 @@ export function RemotesScreen({
   const refreshController = useRef<AbortController | null>(null)
   const resetRequestInFlight = useRef(false)
   const current = machines[selected]
+  const selectedName = useRef(current?.name)
+  selectedName.current = current?.name
   const compact = width < 92
   const { rows, start } = useVisibleRows(machines, selected, Math.max(5, height - (compact ? 21 : 13)))
 
@@ -156,9 +158,10 @@ export function RemotesScreen({
     try {
       const payload = await api.remotes(controller.signal)
       if (requestId !== refreshRequest.current || controller.signal.aborted) return
+      const index = payload.machines.findIndex(node => node.name === selectedName.current)
       setMachines(payload.machines)
       setEnabled(payload.enabled !== false)
-      setSelected((value) => clampIndex(value, payload.machines.length))
+      setSelected((value) => index >= 0 ? index : clampIndex(value, payload.machines.length))
       setLoaded(true)
       setStatus(
         payload.enabled === false

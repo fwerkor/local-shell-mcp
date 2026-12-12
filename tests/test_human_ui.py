@@ -1716,6 +1716,7 @@ def test_web_remote_file_list_uses_worker_truncation(
     })
     assert result.status_code == 200
     payload = result.json()["data"]
+    assert payload["windows_paths"] is False
     assert payload["truncated"] is expected_truncated
     assert len(payload["entries"]) == expected_count
 

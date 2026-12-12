@@ -118,7 +118,7 @@ export function TerminalsScreen({
   const [output, setOutput] = useState("")
   const [outputScope, setOutputScope] = useState<string | null>(null)
   const [outputError, setOutputError] = useState<{ scope: string; message: string } | null>(null)
-  const [audit, setAudit] = useState<AuditEntry[]>([])
+  const [audit, setAudit] = useState<{ scope: string; entries: AuditEntry[]; error?: string } | null>(null)
   const [showAudit, setShowAudit] = useState(width >= 118)
   const [rawMode, setRawMode] = useState(false)
   const [scrollOffset, setScrollOffset] = useState(0)
@@ -236,41 +236,41 @@ export function TerminalsScreen({
       setOutput("")
       setOutputScope(null)
       setOutputError(null)
-      setAudit([])
+      setAudit(null)
       return
     }
     const targetScope = `${targetMachine}\u0000${targetSession}`
     setOutputError((current) => current?.scope === targetScope ? null : current)
-    try {
-      const [terminal, records] = await Promise.all([
-        api.terminalRead(
-          targetMachine,
-          targetSession,
-          Math.max(300, height * 8),
-          controller.signal,
-        ),
-        api.audit(
-          { node: targetMachine, session: targetSession, limit: 80, sort: "desc" },
-          controller.signal,
-        ),
-      ])
-      if (
-        requestId !== outputRequest.current ||
-        machineRef.current !== targetMachine ||
-        selectedSessionIdRef.current !== targetSession ||
-        controller.signal.aborted
-      ) return
-      if (scrollOffsetRef.current > 0) pendingOutputRef.current = terminal.output
-      else setOutput(terminal.output)
-      setOutputScope(targetScope)
-      setOutputError(null)
-      setAudit(records.entries)
-    } catch (error) {
-      if (!controller.signal.aborted && machineRef.current === targetMachine && selectedSessionIdRef.current === targetSession) {
+    const isCurrent = () => requestId === outputRequest.current
+      && machineRef.current === targetMachine
+      && selectedSessionIdRef.current === targetSession
+      && !controller.signal.aborted
+
+    const readOutput = async () => {
+      try {
+        const terminal = await api.terminalRead(targetMachine, targetSession, Math.max(300, height * 8), controller.signal)
+        if (!isCurrent()) return
+        if (scrollOffsetRef.current > 0) pendingOutputRef.current = terminal.output
+        else setOutput(terminal.output)
+        setOutputScope(targetScope)
+        setOutputError(null)
+      } catch (error) {
+        if (!isCurrent()) return
         const message = formatError(error)
         setOutputError({ scope: targetScope, message })
         setStatus(`Terminal: ${message}`)
       }
+    }
+    const readAudit = async () => {
+      try {
+        const records = await api.audit({ node: targetMachine, session: targetSession, limit: 80, sort: "desc" }, controller.signal)
+        if (isCurrent()) setAudit({ scope: targetScope, entries: records.entries })
+      } catch (error) {
+        if (isCurrent()) setAudit({ scope: targetScope, entries: [], error: formatError(error) })
+      }
+    }
+    try {
+      await Promise.all([readOutput(), readAudit()])
     } finally {
       if (outputController.current === controller) outputController.current = null
     }
@@ -290,7 +290,7 @@ export function TerminalsScreen({
     pendingOutputRef.current = null
     scrollOffsetRef.current = 0
     setScrollOffset(0)
-    setAudit([])
+    setAudit(null)
     setDialog({ type: "none" })
     setRawMode(false)
     void refreshSessions()
@@ -414,11 +414,15 @@ export function TerminalsScreen({
     pendingOutputRef.current = null
     scrollOffsetRef.current = 0
     setScrollOffset(0)
-    setTimeout(() => {
-      if (commandInputRef.current) commandInputRef.current.value = ""
-    }, 0)
+    if (commandInputRef.current) commandInputRef.current.value = ""
     void send(value, true)
   }
+
+  useEffect(() => {
+    if (!commandHistoryKey) return
+    const history = commandHistoriesRef.current.get(commandHistoryKey)
+    if (history) commandHistoriesRef.current.set(commandHistoryKey, resetCommandHistoryNavigation(history))
+  }, [commandHistoryKey])
 
   const navigateCommandInputHistory = (direction: "previous" | "next") => {
     if (!commandHistoryKey || !commandInputRef.current) return
@@ -471,6 +475,7 @@ export function TerminalsScreen({
     if (!machines.length) return
     const index = Math.max(0, machines.findIndex((item) => item.name === machine))
     const next = (index + delta + machines.length) % machines.length
+    if (machines[next]!.name === machine) return
     setSessions([])
     setSessionsMachine(null)
     setSessionsError(null)
@@ -482,7 +487,7 @@ export function TerminalsScreen({
     pendingOutputRef.current = null
     scrollOffsetRef.current = 0
     setScrollOffset(0)
-    setAudit([])
+    setAudit(null)
     setDialog({ type: "none" })
     setRawMode(false)
     onMachine(machines[next]!.name)
@@ -590,7 +595,7 @@ export function TerminalsScreen({
               setOutput("")
               setOutputScope(null)
               setOutputError(null)
-              setAudit([])
+              setAudit(null)
               setDialog({ type: "none" })
               setRawMode(false)
               onMachine(nextMachine)
@@ -638,10 +643,12 @@ export function TerminalsScreen({
                   sessionsError ? <EmptyState title="Audit unavailable" detail="Terminal sessions could not be loaded" /> : <Loading label="Loading terminal activity" />
                 ) : !selectedSession ? (
                   <EmptyState title="No terminal selected" detail="Create or select a terminal first" />
-                ) : !outputReady ? (
-                  selectedOutputError ? <EmptyState title="Audit unavailable" detail="Press Alt+R to try again" /> : <Loading label="Loading terminal activity" />
+                ) : !audit || audit.scope !== selectedOutputScope ? (
+                  <Loading label="Loading terminal activity" />
+                ) : audit.error ? (
+                  <EmptyState title="Audit unavailable" detail={audit.error} />
                 ) : (
-                  <AuditRail entries={audit} />
+                  <AuditRail entries={audit.entries} />
                 )}
               </Panel>
             )}

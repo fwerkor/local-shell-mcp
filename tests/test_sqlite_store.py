@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-from local_shell_mcp.sqlite_store import DB_NAME, SQLiteStateStore, shared_database
+from local_shell_mcp.sqlite_store import _KEY_LOCKS, DB_NAME, SQLiteStateStore, shared_database
 
 
 def test_transactional_binary_state(tmp_path: Path) -> None:
@@ -113,6 +114,33 @@ def test_nested_same_key_lock_is_reentrant(tmp_path: Path) -> None:
     with store.lock("same-key"), store.lock("same-key"):
         store.write_bytes("nested", b"works")
     assert store.read_bytes("nested") == b"works"
+
+
+def test_lock_shards_bounded_and_same_shard_reentrant(tmp_path: Path) -> None:
+    store = SQLiteStateStore(tmp_path)
+    db_key = str(store.database.path.resolve())
+    before_total = len(_KEY_LOCKS)
+    shard_to_keys: dict[str, list[str]] = {}
+    for index in range(500):
+        key = f"session/{index}/idempotency"
+        shard = hashlib.sha256(key.encode("utf-8")).hexdigest()[:2]
+        shard_to_keys.setdefault(shard, []).append(key)
+        with store.lock(key):
+            pass
+
+    after_total = len(_KEY_LOCKS)
+    db_entries = [entry for entry in _KEY_LOCKS if entry[0] == db_key]
+    lock_files = list((tmp_path / "locks").glob("*.lock"))
+
+    assert after_total - before_total <= 256
+    assert 0 < len(db_entries) <= 256
+    assert 0 < len(lock_files) <= 256
+    assert all(path.name.startswith("shard-") and len(path.name) == 13 for path in lock_files)
+
+    colliding = next(keys for keys in shard_to_keys.values() if len(keys) >= 2)
+    with store.lock(colliding[0]), store.lock(colliding[1]):
+        store.write_bytes("same-shard-nested", b"ok")
+    assert store.read_bytes("same-shard-nested") == b"ok"
 
 
 def test_migration_rolls_back_after_io_failure(tmp_path: Path, monkeypatch) -> None:
@@ -463,3 +491,13 @@ def test_sqlite_read_is_one_snapshot_during_concurrent_replacement(tmp_path: Pat
     store.write_bytes("empty", b"")
     assert store.read_bytes("empty") == b""
     assert store.read_bytes("absent") is None
+
+
+def test_sqlite_store_avoids_sqlite338_unixepoch_function() -> None:
+    """SQLite < 3.38 (Ubuntu 20.04/22.04, Debian 11, Rocky 9, Alma 8) lacks unixepoch()."""
+    from pathlib import Path
+
+    import local_shell_mcp.sqlite_store as mod
+
+    source = Path(mod.__file__).read_text(encoding="utf-8")
+    assert "unixepoch(" not in source
