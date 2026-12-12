@@ -48,8 +48,8 @@ async def test_invalid_idempotency_keys_do_not_reserve_jobs(job_runtime, key):
 async def test_cancelled_mutation_keeps_uncertain_shell_visible(
     job_runtime, monkeypatch, action, inspection_fails
 ):
-    entered = asyncio.Event()
-    release = asyncio.Event()
+    operation_task: asyncio.Task
+    cancellation_requested = False
     if action != "start":
         original = await jobs.start_job("echo original")
         if action == "retry":
@@ -57,22 +57,32 @@ async def test_cancelled_mutation_keeps_uncertain_shell_visible(
             with jobs._store_transaction() as store:
                 jobs._find_job(store, original["job_id"])["status"] = "failed"
 
-    async def slow_start(cwd, name, command):
+    async def failed_inspection():
+        raise RuntimeError("session inspection unavailable")
+
+    def cancel_at_mutation_boundary():
+        nonlocal cancellation_requested
+        # Request cancellation while the shielded side effect is in flight,
+        # without racing an event waiter against synchronous filesystem work.
+        if inspection_fails:
+            monkeypatch.setattr(jobs, "list_shells", failed_inspection)
+        assert operation_task.cancel()
+        cancellation_requested = True
+
+    async def start_then_cancel(cwd, name, command):
         job_runtime.add(name)
-        entered.set()
-        await release.wait()
+        cancel_at_mutation_boundary()
+        # Let the caller observe cancellation before the side effect settles.
+        await asyncio.sleep(0)
         return {"session_id": name, "backend": "fake"}
 
     async def unsuccessful_kill(session_id):
         if action == "stop":
-            entered.set()
-            await release.wait()
+            cancel_at_mutation_boundary()
+            await asyncio.sleep(0)
         raise RuntimeError("termination unavailable")
 
-    async def failed_inspection():
-        raise RuntimeError("session inspection unavailable")
-
-    monkeypatch.setattr(jobs, "start_shell", slow_start)
+    monkeypatch.setattr(jobs, "start_shell", start_then_cancel)
     monkeypatch.setattr(jobs, "kill_shell", unsuccessful_kill)
     if action == "start":
         operation = jobs.start_job("echo cancelled")
@@ -80,23 +90,10 @@ async def test_cancelled_mutation_keeps_uncertain_shell_visible(
         operation = jobs.retry_job(original["job_id"])
     else:
         operation = jobs.stop_job(original["job_id"])
-    task = asyncio.create_task(operation)
-    try:
-        # Windows runners can spend several seconds creating the isolated
-        # subprocess. Wait for the real interception boundary, not the CI
-        # machine's scheduling speed; the postcondition remains unchanged.
-        await asyncio.wait_for(entered.wait(), 15)
-        if inspection_fails:
-            monkeypatch.setattr(jobs, "list_shells", failed_inspection)
-        task.cancel()
-        release.set()
-        with pytest.raises(asyncio.CancelledError):
-            await asyncio.wait_for(task, 2)
-    finally:
-        release.set()
-        if not task.done():
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+    operation_task = asyncio.create_task(operation)
+    with pytest.raises(asyncio.CancelledError):
+        await operation_task
+    assert cancellation_requested
 
     with jobs._store_transaction() as store:
         row = store["jobs"][0]
