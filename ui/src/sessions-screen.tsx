@@ -100,7 +100,7 @@ export function SessionsScreen({
     }
   }, [setStatus])
 
-  const refresh = useCallback(async (force = false) => {
+  const refresh = useCallback(async (force = false, preferredId?: string) => {
     if (refreshController.current && !force) return
     refreshController.current?.abort()
     const controller = new AbortController()
@@ -110,7 +110,7 @@ export function SessionsScreen({
     try {
       const next = await api.sessions(controller.signal)
       if (controller.signal.aborted || requestId !== refreshRequest.current) return
-      const selectedId = selectedIdRef.current
+      const selectedId = preferredId ?? selectedIdRef.current
       setPayload(next)
       setSelected((value) => {
         const byId = selectedId ? next.sessions.findIndex((session) => session.session_id === selectedId) : -1
@@ -172,10 +172,8 @@ export function SessionsScreen({
       const created = await api.sessionAction<LogicalSession>("start", {
         prompt: prompt || undefined,
       })
-      selectedIdRef.current = created.session_id
       setDialog({ type: "none" })
-      await refresh(true)
-      await loadDetail(created.session_id)
+      await refresh(true, created.session_id)
       setStatus(`Created ${created.session_id}`)
     } catch (error) {
       setStatus(`Create session: ${formatError(error)}`)
