@@ -1016,6 +1016,17 @@ async def _native_kill_shell(session_id: str) -> dict:
     return {"session_id": session_id, "killed": not stderr, "stderr": stderr}
 
 
+async def shutdown_native_shells() -> int:
+    session_ids = list(_NATIVE_SHELL_SESSIONS)
+    if not session_ids:
+        return 0
+    await asyncio.gather(
+        *(_native_kill_shell(session_id) for session_id in session_ids),
+        return_exceptions=True,
+    )
+    return len(session_ids)
+
+
 async def _native_list_shells() -> dict:
     sessions = []
     for session_id, session in list(_NATIVE_SHELL_SESSIONS.items()):
@@ -1230,6 +1241,56 @@ async def read_shell(session_id: str, lines: int = 200) -> dict:
     return {"session_id": session_id, "output": result.stdout}
 
 
+async def _tmux_pane_pids(session_id: str) -> list[int]:
+    panes = await tmux(
+        ["list-panes", "-s", "-t", session_id, "-F", "#{pane_pid}"],
+        timeout_s=5,
+        bypass_limit=True,
+    )
+    if not panes.ok:
+        return []
+    return [int(line.strip()) for line in panes.stdout.splitlines() if line.strip().isdigit()]
+
+
+def _signal_posix_pid_group(pid: int, sig: int) -> bool:
+    if os.name != "posix" or pid <= 1 or pid == os.getpid():
+        return False
+    own_pgid = os.getpgrp()
+    try:
+        pgid = os.getpgid(pid)
+    except ProcessLookupError:
+        pgid = pid
+    except OSError:
+        pgid = 0
+    if pgid > 1 and pgid != own_pgid:
+        try:
+            os.killpg(pgid, sig)
+            return True
+        except ProcessLookupError:
+            return False
+        except OSError:
+            pass
+    try:
+        os.kill(pid, sig)
+        return True
+    except OSError:
+        return False
+
+
+async def _reap_tmux_pane_pids(pane_pids: list[int]) -> None:
+    if os.name != "posix":
+        return
+    alive = [pid for pid in pane_pids if _signal_posix_pid_group(pid, signal.SIGTERM)]
+    if not alive:
+        return
+    deadline = asyncio.get_running_loop().time() + 1.0
+    while alive and asyncio.get_running_loop().time() < deadline:
+        await asyncio.sleep(0.05)
+        alive = [pid for pid in alive if _signal_posix_pid_group(pid, 0)]
+    for pid in alive:
+        _signal_posix_pid_group(pid, signal.SIGKILL)
+
+
 async def kill_shell(session_id: str, idempotency_key: str | None = None) -> dict:
     async def kill() -> dict:
         if _use_windows_persistent_shell_backend():
@@ -1239,7 +1300,10 @@ async def kill_shell(session_id: str, idempotency_key: str | None = None) -> dic
         if session_id in _NATIVE_SHELL_SESSIONS or resolve_tmux().path is None:
             return await _native_kill_shell(session_id)
 
+        pane_pids = await _tmux_pane_pids(session_id) if os.name == "posix" else []
         result = await tmux(["kill-session", "-t", session_id])
+        if pane_pids:
+            await _reap_tmux_pane_pids(pane_pids)
         audit("shell_kill", session=session_id, ok=result.ok, backend="tmux")
         return {"session_id": session_id, "killed": result.ok, "stderr": result.stderr}
 

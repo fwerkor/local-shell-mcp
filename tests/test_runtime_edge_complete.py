@@ -415,7 +415,15 @@ def test_shell_process_termination_native_sessions_and_dispatch(tmp_path, monkey
 
     monkeypatch.setattr(shell, "_use_windows_persistent_shell_backend", lambda: False)
     monkeypatch.setattr(shell, "resolve_tmux", lambda: TmuxSelection("/tmux", "system"))
-    responses = iter([_command_result(), _command_result(), _command_result(stdout="pane"), _command_result()])
+    responses = iter(
+        [
+            _command_result(),
+            _command_result(),
+            _command_result(stdout="pane"),
+            *([] if os.name != "posix" else [_command_result(stdout="")]),
+            _command_result(),
+        ]
+    )
     monkeypatch.setattr(shell, "tmux", lambda *args, **kwargs: asyncio.sleep(0, result=next(responses)))
     sent = asyncio.run(shell.send_shell("tmux", "text", True))
     assert sent["enter"] is True

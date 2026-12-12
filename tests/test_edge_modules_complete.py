@@ -437,6 +437,7 @@ def test_tmux_selection_backend_and_version(tmp_path, monkeypatch):
     monkeypatch.setattr(tmux_helper.Path, "resolve", lambda self: tmp_path / "module.py")
     assert tmux_helper.bundled_tmux_path() is None
 
+    monkeypatch.setattr(tmux_helper, "_is_usable_tmux", lambda _path: True)
     monkeypatch.setattr(tmux_helper, "bundled_tmux_path", lambda: helper)
     monkeypatch.setattr(tmux_helper.shutil, "which", lambda value: "/usr/bin/tmux" if value == "tmux" else None)
     assert tmux_helper.resolve_tmux().source == "system"
@@ -784,3 +785,63 @@ def test_ui_token_creation_never_touches_filesystem(tmp_path, monkeypatch):
     assert not ui_security.has_valid_ui_local_token(
         _request(headers={ui_security.UI_LOCAL_TOKEN_HEADER: "l" * 64})
     )
+
+
+@pytest.mark.asyncio
+async def test_mcp_session_limit_slow_creation_does_not_block_fast_and_enforces_429(
+    tmp_path, monkeypatch
+):
+    _configure(tmp_path, monkeypatch)
+    monkeypatch.setenv("LOCAL_SHELL_MCP_MCP_MAX_SESSIONS", "2")
+    get_settings.cache_clear()
+
+    slow_entered = asyncio.Event()
+    release_slow = asyncio.Event()
+    manager = SimpleNamespace(_server_instances={}, _session_owners={})
+
+    async def app(scope, receive, send):
+        del receive
+        client_id = scope["client_id"]
+        if client_id == "slow":
+            slow_entered.set()
+            await release_slow.wait()
+        manager._server_instances[client_id] = SimpleNamespace(is_terminated=False)
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    async def receive():
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    limiter = auth.McpSessionLimitMiddleware(app, manager)
+
+    async def call(client_id: str) -> int:
+        sent = []
+
+        async def send(message):
+            sent.append(message)
+
+        await limiter(
+            {
+                "type": "http",
+                "path": "/mcp",
+                "method": "POST",
+                "headers": [],
+                "client_id": client_id,
+            },
+            receive,
+            send,
+        )
+        return sent[0]["status"]
+
+    slow_task = asyncio.create_task(call("slow"))
+    await asyncio.wait_for(slow_entered.wait(), timeout=1.0)
+
+    fast_status = await asyncio.wait_for(call("fast"), timeout=0.5)
+    assert fast_status == 200
+
+    overflow_status = await asyncio.wait_for(call("overflow"), timeout=0.5)
+    assert overflow_status == 429
+
+    release_slow.set()
+    assert await asyncio.wait_for(slow_task, timeout=1.0) == 200
+    assert limiter._pending_creations == 0

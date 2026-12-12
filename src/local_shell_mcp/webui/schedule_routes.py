@@ -832,8 +832,12 @@ async def shutdown_schedule_worker():
         _WORKER.cancel()
         await asyncio.gather(_WORKER, return_exceptions=True)
         _WORKER = None
-    if _ACTIVE:
-        await asyncio.gather(*tuple(_ACTIVE), return_exceptions=True)
+    active = tuple(_ACTIVE)
+    for task in active:
+        task.cancel()
+    if active:
+        await asyncio.gather(*active, return_exceptions=True)
+    _ACTIVE.clear()
 
 
 async def run_schedule(request: Request):

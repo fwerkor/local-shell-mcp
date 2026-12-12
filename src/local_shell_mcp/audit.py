@@ -346,12 +346,12 @@ def _prune_payload_store(log_path: Path) -> bool:
         return True
     referenced: set[str] = set()
     try:
-        lines = log_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        with log_path.open("r", encoding="utf-8", errors="ignore") as handle:
+            for line in handle:
+                with contextlib.suppress(json.JSONDecodeError):
+                    _collect_payload_ids(json.loads(line), referenced)
     except OSError:
         return False
-    for line in lines:
-        with contextlib.suppress(json.JSONDecodeError):
-            _collect_payload_ids(json.loads(line), referenced)
     prune_before = time.time() - _AUDIT_PAYLOAD_PRUNE_GRACE_S
     complete = True
     for payload in directory.glob("*.json.gz"):

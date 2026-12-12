@@ -24,6 +24,11 @@ def test_ui_path_csv_shell_and_default_helpers(tmp_path, monkeypatch):
     assert settings.default_shell_executable() == "powershell.exe"
     assert settings.default_python_executable() == "python.exe"
     monkeypatch.setattr(settings, "os", SimpleNamespace(name="posix"))
+    monkeypatch.setattr(
+        settings.shutil,
+        "which",
+        lambda candidate: "/bin/bash" if candidate == "/bin/bash" else None,
+    )
     assert settings.default_shell_executable() == "/bin/bash"
     assert settings.default_python_executable() == "python3"
 
@@ -359,3 +364,15 @@ def test_yaml_invalid_syntax_has_actionable_error(tmp_path):
         settings._flatten_yaml(config)
     config.write_text("# empty config", encoding="utf-8")
     assert settings._flatten_yaml(config) == {}
+
+
+def test_default_shell_executable_falls_back_to_sh_without_bash(monkeypatch) -> None:
+    from local_shell_mcp import settings as settings_mod
+
+    monkeypatch.setattr(settings_mod, "os", SimpleNamespace(name="posix"))
+    monkeypatch.setattr(
+        settings_mod.shutil,
+        "which",
+        lambda name: "/bin/sh" if name in ("/bin/sh", "sh") else None,
+    )
+    assert settings_mod.default_shell_executable() == "/bin/sh"

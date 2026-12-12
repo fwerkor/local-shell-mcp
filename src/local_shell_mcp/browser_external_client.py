@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import os
+import signal
 import sys
 from pathlib import Path
 from typing import Any
@@ -55,6 +58,7 @@ class ExternalBrowserSessionManager:
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL,
                 env=environment,
+                start_new_session=os.name != "nt",
             )
         except OSError as exc:
             raise RuntimeError(
@@ -83,7 +87,7 @@ class ExternalBrowserSessionManager:
                 if future is not None and not future.done():
                     future.set_result(reply)
         except asyncio.CancelledError:
-            pass
+            return
         except Exception as exc:
             error = RuntimeError(f"External browser RPC failed: {exc}")
         finally:
@@ -94,9 +98,37 @@ class ExternalBrowserSessionManager:
                     if not future.done():
                         future.set_exception(error)
                 self._pending.clear()
+                await self._terminate_process(process)
+
+    @staticmethod
+    async def _terminate_process(
+        process: asyncio.subprocess.Process,
+        *,
+        grace_seconds: float = 2.0,
+    ) -> None:
+        if process.returncode is None:
+            stdin = getattr(process, "stdin", None)
+            if stdin is not None:
+                if not stdin.is_closing():
+                    with contextlib.suppress(OSError):
+                        stdin.close()
+                try:
+                    await asyncio.wait_for(process.wait(), timeout=grace_seconds)
+                    return
+                except TimeoutError:
+                    pass
             if process.returncode is None:
-                process.kill()
-            await process.wait()
+                pid = getattr(process, "pid", None)
+                if os.name != "nt" and pid:
+                    try:
+                        os.killpg(os.getpgid(pid), signal.SIGKILL)
+                    except (ProcessLookupError, OSError):
+                        with contextlib.suppress(ProcessLookupError):
+                            process.kill()
+                else:
+                    with contextlib.suppress(ProcessLookupError):
+                        process.kill()
+        await process.wait()
 
     async def _discard(self) -> None:
         async with self._lock:
@@ -110,12 +142,10 @@ class ExternalBrowserSessionManager:
             self._pending.clear()
             if reader is not None:
                 reader.cancel()
-            if process is not None and process.returncode is None:
-                process.kill()
         if reader is not None:
             await asyncio.gather(reader, return_exceptions=True)
         if process is not None:
-            await process.wait()
+            await self._terminate_process(process)
 
     async def _cancel_request(self, request_id: int) -> None:
         # Only cancel the operation associated with this request ID.

@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import os
+import signal
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -93,9 +94,13 @@ class Process:
             with suppress(TimeoutError):
                 await asyncio.wait_for(self.process.wait(), 0.5)
         if self.process.returncode is None:
+            if os.name == "posix" and getattr(self.process, "pid", None):
+                with suppress(ProcessLookupError, PermissionError, OSError):
+                    os.killpg(os.getpgid(self.process.pid), signal.SIGKILL)
             with suppress(ProcessLookupError):
                 self.process.kill()
-        await self.process.wait()
+        with suppress(TimeoutError):
+            await asyncio.wait_for(self.process.wait(), 1.0)
 
 
 # Cap concurrent subprocesses across model and configuration calls.
@@ -124,6 +129,7 @@ async def open_entry(entry, timeout=30, *, plugin_id=None):
                 bun, str(HOST), cwd=str(entry.parent), env=env,
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.DEVNULL, limit=MAX_FRAME,
+                start_new_session=(os.name == "posix"),
             )
         except OSError as exc:
             raise PluginError("Could not start provider plugin runtime") from exc
