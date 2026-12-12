@@ -108,6 +108,8 @@ function FileRows({
   )
 }
 
+type PreviewState = FilePreview | { kind: "error"; message: string } | null
+
 function Preview({
   preview,
   entry,
@@ -115,7 +117,7 @@ function Preview({
   onDirectoryEntrySelect,
   scrollRef,
 }: {
-  preview: FilePreview | null
+  preview: PreviewState
   entry?: FileEntry
   showHidden: boolean
   onDirectoryEntrySelect?: (entry: FileEntry) => void
@@ -130,6 +132,8 @@ function Preview({
         <EmptyState title="No selection" detail="Choose an entry to inspect" />
       ) : !preview ? (
         <EmptyState title={entry.name} detail="Loading preview…" />
+      ) : preview.kind === "error" ? (
+        <EmptyState title="Preview unavailable" detail={preview.message} />
       ) : preview.kind === "directory" ? (
         <scrollbox
           ref={scrollRef}
@@ -205,7 +209,7 @@ export function FilesScreen({
   const [path, setPath] = useState(".")
   const [payload, setPayload] = useState<FilesPayload | null>(null)
   const [selected, setSelected] = useState(0)
-  const [preview, setPreview] = useState<FilePreview | null>(null)
+  const [preview, setPreview] = useState<PreviewState>(null)
   const [showHidden, setShowHidden] = useState(false)
   const [dialog, setDialog] = useState<Dialog>({ type: "none" })
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null)
@@ -348,7 +352,10 @@ export function FilesScreen({
           if (!controller.signal.aborted) setPreview(result)
         })
         .catch((error) => {
-          if (!controller.signal.aborted) setStatus(`Preview: ${formatError(error)}`)
+          if (controller.signal.aborted) return
+          const message = formatError(error)
+          setPreview({ kind: "error", message })
+          setStatus(`Preview: ${message}`)
         })
     }, 80)
     return () => {
