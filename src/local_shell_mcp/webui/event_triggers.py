@@ -1120,9 +1120,10 @@ async def start_event_worker(database: Any) -> None:
 
 
 async def shutdown_event_workers() -> None:
-    for task in _WORKERS.values():
+    tasks = list(_WORKERS.values())
+    for task in tasks:
         task.cancel()
-    if _WORKERS:
-        await asyncio.gather(*_WORKERS.values(), return_exceptions=True)
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
     _WORKERS.clear()
     _OWNED.clear()

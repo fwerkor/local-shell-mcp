@@ -261,3 +261,43 @@ def test_tmux_session_survives_nologin_service_environment(tmp_path, monkeypatch
 
     assert session_id in {item["session_id"] for item in sessions["sessions"]}
     assert "issue108-alive" in output["output"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX process-group cleanup is Unix-only")
+def test_kill_shell_tmux_reaps_surviving_pane_process_group(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    monkeypatch.setattr(shell, "_use_windows_persistent_shell_backend", lambda: False)
+    monkeypatch.setattr(shell, "resolve_tmux", lambda: TmuxSelection("/usr/bin/tmux", "system"))
+
+    calls: list[list[str]] = []
+    signals_sent: list[tuple[int, int]] = []
+    alive = {"flag": True}
+
+    async def fake_tmux(args, timeout_s=10, *, bypass_limit=False):
+        calls.append(list(args))
+        if args[0] == "list-panes":
+            return _result(stdout="424242\n")
+        return _result()
+
+    def fake_getpgid(pid: int) -> int:
+        assert pid == 424242
+        return 424242
+
+    def fake_killpg(pgid: int, sig: int) -> None:
+        signals_sent.append((pgid, sig))
+        if sig == 0 and not alive["flag"]:
+            raise ProcessLookupError
+        if sig == shell.signal.SIGTERM:
+            alive["flag"] = False
+
+    monkeypatch.setattr(shell, "tmux", fake_tmux)
+    monkeypatch.setattr(shell.os, "getpgid", fake_getpgid)
+    monkeypatch.setattr(shell.os, "killpg", fake_killpg)
+
+    killed = asyncio.run(shell.kill_shell("orphan-session"))
+
+    assert killed["killed"] is True
+    assert calls[0][:3] == ["list-panes", "-s", "-t"]
+    assert calls[1] == ["kill-session", "-t", "orphan-session"]
+    assert signals_sent[0] == (424242, shell.signal.SIGTERM)
+

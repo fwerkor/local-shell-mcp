@@ -2115,16 +2115,17 @@ class _UnixPtyProcess:
         self._struct = struct
         self._termios = termios
         self.master_fd, slave_fd = pty.openpty()
-        self.resize(cols, rows)
+        self._closed = False
         token_read_fd: int | None = None
         token_write_fd: int | None = None
         child_env = dict(env)
         pass_fds: tuple[int, ...] = ()
-        if ui_token:
-            token_read_fd, token_write_fd = os.pipe()
-            child_env[UI_LOCAL_TOKEN_FD_ENV] = str(token_read_fd)
-            pass_fds = (token_read_fd,)
         try:
+            self.resize(cols, rows)
+            if ui_token:
+                token_read_fd, token_write_fd = os.pipe()
+                child_env[UI_LOCAL_TOKEN_FD_ENV] = str(token_read_fd)
+                pass_fds = (token_read_fd,)
             self.process = subprocess.Popen(
                 command,
                 stdin=slave_fd,
@@ -2137,6 +2138,11 @@ class _UnixPtyProcess:
             )
             if token_write_fd is not None:
                 os.write(token_write_fd, ui_token.encode("utf-8"))
+        except BaseException:
+            self._closed = True
+            with contextlib.suppress(OSError):
+                os.close(self.master_fd)
+            raise
         finally:
             os.close(slave_fd)
             if token_read_fd is not None:
@@ -2162,13 +2168,20 @@ class _UnixPtyProcess:
             except OSError:
                 return b""
 
-    def _write_all(self, data: bytes) -> None:
+    def _write_all(self, data: bytes, *, timeout_s: float = 5.0) -> None:
         remaining = memoryview(data)
+        deadline = time.monotonic() + max(0.1, timeout_s)
         while remaining:
+            proc = getattr(self, "process", None)
+            if getattr(self, "_closed", False) or (proc is not None and proc.poll() is not None):
+                raise OSError("PTY closed")
             try:
                 written = os.write(self.master_fd, remaining)
             except BlockingIOError:
-                select.select([], [self.master_fd], [], 0.1)
+                remaining_s = deadline - time.monotonic()
+                if remaining_s <= 0:
+                    raise TimeoutError("PTY write timed out") from None
+                select.select([], [self.master_fd], [], min(0.1, remaining_s))
                 continue
             if written <= 0:
                 raise OSError("PTY write made no progress")
@@ -2192,6 +2205,7 @@ class _UnixPtyProcess:
             return None
 
     async def close(self) -> None:
+        self._closed = True
         with contextlib.suppress(OSError):
             os.close(self.master_fd)
         if self.process.poll() is None:
@@ -2202,6 +2216,8 @@ class _UnixPtyProcess:
         if self.process.poll() is None:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(self.process.pid, signal.SIGKILL)
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(asyncio.to_thread(self.process.wait), timeout=1)
 
 
 class _WindowsPtyProcess:

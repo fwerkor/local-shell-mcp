@@ -100,7 +100,7 @@ def supervise_worker(argv: list[str]) -> int:
         while True:
             pid, status = os.waitpid(-1, 0)
             if pid == process.pid:
-                process.returncode = os.waitstatus_to_exitcode(status)
+                process.returncode = _waitstatus_to_exitcode(status)
                 return (
                     process.returncode
                     if process.returncode >= 0
@@ -109,6 +109,16 @@ def supervise_worker(argv: list[str]) -> int:
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
+
+
+def _waitstatus_to_exitcode(status: int) -> int:
+    if hasattr(os, "waitstatus_to_exitcode"):
+        return os.waitstatus_to_exitcode(status)
+    if os.WIFEXITED(status):
+        return os.WEXITSTATUS(status)
+    if os.WIFSIGNALED(status):
+        return -os.WTERMSIG(status)
+    raise ValueError(f"invalid wait status: {status}")
 
 
 def _is_windows() -> bool:

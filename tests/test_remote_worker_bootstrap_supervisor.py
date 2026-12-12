@@ -547,3 +547,13 @@ def test_foreground_with_pending_candidate_respects_trial_result(tmp_path, monke
     monkeypatch.setattr(bootstrap.subprocess, "Popen", spawn)
     assert bootstrap.main() == 0
     assert paths == [str(tmp_path / "runtime"), str(tmp_path / "runtime" if success else foreground)]
+
+
+def test_waitstatus_to_exitcode_python38_fallback(monkeypatch) -> None:
+    if os.name == "nt":
+        pytest.skip("POSIX waitstatus test")
+    from local_shell_mcp import remote_worker_bootstrap as bootstrap
+
+    monkeypatch.delattr(bootstrap.os, "waitstatus_to_exitcode", raising=False)
+    assert bootstrap._waitstatus_to_exitcode(42 << 8) == 42
+    assert bootstrap._waitstatus_to_exitcode(15) == -15

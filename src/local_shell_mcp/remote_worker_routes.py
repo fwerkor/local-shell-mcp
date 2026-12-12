@@ -149,8 +149,8 @@ async def join_script(request: Any):  # noqa: ARG001, ANN201
 
     settings = get_settings()
     server = (settings.public_base_url or f"http://{settings.host}:{settings.port}").rstrip("/")
-    script = r'''#!/usr/bin/env bash
-set -euo pipefail
+    script = r'''#!/bin/sh
+set -eu
 SERVER=__SERVER__
 MANIFEST_URL="$SERVER__PUBLIC_MANIFEST_URL__"
 INVITE=""
@@ -170,7 +170,14 @@ while [ "$#" -gt 0 ]; do
 done
 if [ -z "$INVITE" ]; then echo "--invite is required" >&2; exit 2; fi
 if [ -z "$WORKDIR" ]; then WORKDIR="$PWD"; fi
-if ! command -v python3 >/dev/null 2>&1 || ! python3 -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)'; then echo "Python 3.8 or newer is required" >&2; exit 2; fi
+PYTHON_BIN=""
+for candidate in "${PYTHON:-}" python3 python3.13 python3.12 python3.11 python3.10 python3.9 python3.8; do
+  if [ -n "$candidate" ] && command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 8) else 1)'; then
+    PYTHON_BIN="$candidate"
+    break
+  fi
+done
+if [ -z "$PYTHON_BIN" ]; then echo "Python 3.8 or newer is required" >&2; exit 2; fi
 if ! command -v curl >/dev/null 2>&1; then echo "curl is required" >&2; exit 2; fi
 if ! command -v tar >/dev/null 2>&1; then echo "tar is required" >&2; exit 2; fi
 TMPDIR="$(mktemp -d)"
@@ -178,7 +185,7 @@ cleanup() { rm -rf "$TMPDIR"; }
 trap cleanup EXIT
 curl -fsSL "$MANIFEST_URL" -o "$TMPDIR/manifest.json"
 manifest_value() {
-  python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]])' "$TMPDIR/manifest.json" "$1"
+  "$PYTHON_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]])' "$TMPDIR/manifest.json" "$1"
 }
 BUNDLE_URL="$(manifest_value url)"
 REMOTE_DIGEST="$(manifest_value sha256)"
@@ -192,7 +199,7 @@ if [ "$BACKGROUND" = "1" ] || [ "$PERSIST" = "1" ]; then
   if [ ! -d "$RUNTIME_ROOT/local_shell_mcp" ] || [ "$LOCAL_DIGEST" != "$REMOTE_DIGEST" ]; then
     echo "Downloading worker bundle..." >&2
     curl -fL --progress-bar "$BUNDLE_URL" -o "$TMPDIR/worker.tgz"
-    ACTUAL_DIGEST="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$TMPDIR/worker.tgz")"
+    ACTUAL_DIGEST="$("$PYTHON_BIN" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$TMPDIR/worker.tgz")"
     if [ "$ACTUAL_DIGEST" != "$REMOTE_DIGEST" ]; then
       echo "worker bundle checksum mismatch" >&2
       exit 1
@@ -216,7 +223,7 @@ if [ "$BACKGROUND" = "1" ] || [ "$PERSIST" = "1" ]; then
 else
   echo "Downloading worker bundle..." >&2
   curl -fL --progress-bar "$BUNDLE_URL" -o "$TMPDIR/worker.tgz"
-  ACTUAL_DIGEST="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$TMPDIR/worker.tgz")"
+  ACTUAL_DIGEST="$("$PYTHON_BIN" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$TMPDIR/worker.tgz")"
   if [ "$ACTUAL_DIGEST" != "$REMOTE_DIGEST" ]; then
     echo "worker bundle checksum mismatch" >&2
     exit 1
@@ -225,26 +232,26 @@ else
   tar -xzf "$TMPDIR/worker.tgz" -C "$RUNTIME_ROOT"
 fi
 export PYTHONPATH="$RUNTIME_ROOT${PYTHONPATH:+:$PYTHONPATH}"
-ENROLL_ARGS=(enroll --server "$SERVER" --invite-stdin --workdir "$WORKDIR" --runtime-digest "$REMOTE_DIGEST" --runtime-version "$REMOTE_VERSION")
-if [ -n "$NAME" ]; then ENROLL_ARGS+=(--name "$NAME"); fi
-printf '%s\n' "$INVITE" | python3 -m local_shell_mcp.remote_worker "${ENROLL_ARGS[@]}"
+set -- enroll --server "$SERVER" --invite-stdin --workdir "$WORKDIR" --runtime-digest "$REMOTE_DIGEST" --runtime-version "$REMOTE_VERSION"
+if [ -n "$NAME" ]; then set -- "$@" --name "$NAME"; fi
+printf '%s\n' "$INVITE" | "$PYTHON_BIN" -m local_shell_mcp.remote_worker "$@"
 unset INVITE
 if [ "$PERSIST" = "1" ]; then
-  python3 -m local_shell_mcp.remote_worker install-service
+  "$PYTHON_BIN" -m local_shell_mcp.remote_worker install-service
   export PATH="$HOME/.local/bin:$PATH"
   echo "local-shell-mcp worker installed and started."
   echo "Management: local-shell-mcp worker status"
   exit 0
 fi
 if [ "$BACKGROUND" = "1" ]; then
-  python3 -m local_shell_mcp.remote_worker install-launcher
-  python3 -m local_shell_mcp.remote_worker start
+  "$PYTHON_BIN" -m local_shell_mcp.remote_worker install-launcher
+  "$PYTHON_BIN" -m local_shell_mcp.remote_worker start
   export PATH="$HOME/.local/bin:$PATH"
   echo "local-shell-mcp worker started in background."
   echo "Management: local-shell-mcp worker status"
   exit 0
 fi
-exec python3 -m local_shell_mcp.remote_worker run
+exec "$PYTHON_BIN" -m local_shell_mcp.remote_worker run
 '''
     script = script.replace("__SERVER__", shlex.quote(server))
     script = script.replace("__PUBLIC_MANIFEST_URL__", REMOTE_WORKER_PUBLIC_MANIFEST_URL)

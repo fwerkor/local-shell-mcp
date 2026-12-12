@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import threading
@@ -2322,6 +2323,18 @@ def run_job_runner_cli(argv: list[str] | None = None) -> None:
     truncated = False
     exit_code: int | None = None
     error: str | None = None
+    process: subprocess.Popen[bytes] | None = None
+    prev_handlers: dict[int, Any] = {}
+
+    def _handle_termination(signum: int, _frame: Any) -> None:
+        raise SystemExit(128 + signum)
+
+    for sig_name in ("SIGTERM", "SIGHUP"):
+        sig = getattr(signal, sig_name, None)
+        if sig is not None:
+            with contextlib.suppress(ValueError, OSError):
+                prev_handlers[sig] = signal.signal(sig, _handle_termination)
+
     try:
         command = command_path.read_text(encoding="utf-8")
         blocked_names = _parse_runner_env_policy(
@@ -2335,13 +2348,16 @@ def run_job_runner_cli(argv: list[str] | None = None) -> None:
         launch_args: list[str] | str = _runner_shell_args(args.shell, command)
         if sys.platform == "win32" and Path(args.shell).name.lower() in {"cmd", "cmd.exe"}:
             launch_args = windows_cmd_command_line(args.shell, command)
+        popen_kwargs = managed_process_kwargs()
+        if sys.platform != "win32":
+            popen_kwargs["start_new_session"] = True
         process = subprocess.Popen(  # noqa: S603
             launch_args,
             cwd=args.cwd,
             env=filtered_subprocess_env(blocked_names, blocked_prefixes),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            **managed_process_kwargs(),
+            **popen_kwargs,
         )
         if process.stdout is None:
             raise RuntimeError("job process did not expose stdout")
@@ -2359,8 +2375,15 @@ def run_job_runner_cli(argv: list[str] | None = None) -> None:
                 # The job log remains authoritative even without stdout.
                 output_stream = getattr(sys.stdout, "buffer", None)
                 if output_stream is not None:
-                    output_stream.write(chunk)
-                    output_stream.flush()
+                    try:
+                        output_stream.write(chunk)
+                        output_stream.flush()
+                    except (BrokenPipeError, OSError):
+                        if sys.stdout is sys.__stdout__:
+                            with contextlib.suppress(OSError):
+                                devnull = os.open(os.devnull, os.O_WRONLY)
+                                os.dup2(devnull, 1)
+                                os.close(devnull)
                 log.write(chunk)
                 log.flush()
                 if log.tell() > max_log_bytes * 2:
@@ -2370,10 +2393,29 @@ def run_job_runner_cli(argv: list[str] | None = None) -> None:
     except BaseException as exc:  # noqa: BLE001
         error = f"{type(exc).__name__}: {exc}"
         if sys.stderr is not None:
-            print(error, file=sys.stderr, flush=True)
-        if exit_code is None:
+            with contextlib.suppress(BrokenPipeError, OSError):
+                print(error, file=sys.stderr, flush=True)
+        if isinstance(exc, SystemExit) and isinstance(exc.code, int):
+            exit_code = exc.code
+        elif exit_code is None:
             exit_code = 127
     finally:
+        poll = getattr(process, "poll", None)
+        if process is not None and callable(poll) and poll() is None:
+            pid = getattr(process, "pid", None)
+            for sig_name, method in (("SIGTERM", "terminate"), ("SIGKILL", "kill")):
+                if sys.platform != "win32" and isinstance(pid, int):
+                    with contextlib.suppress(OSError):
+                        os.killpg(pid, getattr(signal, sig_name))
+                else:
+                    with contextlib.suppress(OSError, AttributeError):
+                        getattr(process, method)()
+                with contextlib.suppress(subprocess.TimeoutExpired, OSError, AttributeError):
+                    process.wait(timeout=1.0)
+                    break
+        for sig, handler in prev_handlers.items():
+            with contextlib.suppress(ValueError, OSError):
+                signal.signal(sig, handler)
         _write_runner_status(
             status_path,
             {

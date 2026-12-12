@@ -1392,18 +1392,20 @@ async def resume_generation(request: Request):
 
 
 async def shutdown_generations() -> None:
+    from .subagent_task_host import shutdown_subagent_tasks
+
     async with _TASK_GUARD:
         _prune_stale_task_handles()
         tasks = list(_TASKS.values())
         for task in tasks:
             _SHUTDOWN_TASKS.add(task)
             task.cancel()
-    if tasks:
-        with contextlib.suppress(asyncio.TimeoutError):
-            await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=10)
-    from .subagent_task_host import shutdown_subagent_tasks
-
-    await shutdown_subagent_tasks()
+    try:
+        if tasks:
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=2.5)
+    finally:
+        await shutdown_subagent_tasks()
 
 
 def generation_routes() -> list[Route]:

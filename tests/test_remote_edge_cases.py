@@ -247,3 +247,61 @@ def test_remote_small_validation_branches(monkeypatch: pytest.MonkeyPatch, tmp_p
     directory.mkdir()
     with pytest.raises(IsADirectoryError):
         remote_module._worker_gui_temp_stat(str(directory))
+
+
+@pytest.mark.asyncio
+async def test_poll_supersedes_zombie_waiter_on_reconnect_without_stealing_job(tmp_path, monkeypatch):
+    import asyncio
+
+    from local_shell_mcp.remote import RemoteManager, RemoteWorker
+    from local_shell_mcp.settings import get_settings
+
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    mgr = RemoteManager()
+    worker = RemoteWorker(name="w1", token="tok-w1")
+    mgr.workers[worker.name] = worker
+    mgr.tokens[worker.token] = worker.name
+    token = worker.token
+
+    zombie_poll = asyncio.create_task(mgr.poll(token, {"poll_timeout_s": 25}))
+    await asyncio.sleep(0.05)
+
+    fresh_poll = asyncio.create_task(mgr.poll(token, {"poll_timeout_s": 25}))
+    zombie_res = await asyncio.wait_for(zombie_poll, timeout=2.0)
+    assert zombie_res["job"] is None
+    assert zombie_res["heartbeat"] is True
+
+    mgr.workers["w1"].queue.put_nowait({"id": "job-fresh-1", "tool": "run_shell"})
+    fresh_res = await asyncio.wait_for(fresh_poll, timeout=2.0)
+    assert fresh_res["job"]["id"] == "job-fresh-1"
+
+
+@pytest.mark.asyncio
+async def test_poll_aborts_when_client_disconnects_and_preserves_queue(tmp_path, monkeypatch):
+    import asyncio
+
+    from local_shell_mcp.remote import RemoteManager, RemoteWorker
+    from local_shell_mcp.settings import get_settings
+
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    mgr = RemoteManager()
+    worker = RemoteWorker(name="w2", token="tok-w2")
+    mgr.workers[worker.name] = worker
+    mgr.tokens[worker.token] = worker.name
+    token = worker.token
+
+    disconnected = False
+
+    async def is_disconnected() -> bool:
+        return disconnected
+
+    poll_task = asyncio.create_task(
+        mgr.poll(token, {"poll_timeout_s": 25}, is_disconnected=is_disconnected)
+    )
+    await asyncio.sleep(0.05)
+    disconnected = True
+    res = await asyncio.wait_for(poll_task, timeout=2.0)
+    assert res["job"] is None
+    assert "job-after-disconnect" not in mgr.claimed_jobs

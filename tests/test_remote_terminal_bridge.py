@@ -320,3 +320,35 @@ async def test_worker_token_lookup_stays_stable_after_rename(tmp_path, monkeypat
             manager._worker_by_token("stable-token")
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_remote_terminal_websocket_handles_already_cancelled_future(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from local_shell_mcp import remote_terminal_stream as rts
+
+    fut = asyncio.get_running_loop().create_future()
+    fut.cancel()
+    pending = rts._PendingTerminal("tok-x", fut)
+    ticket = "t" * 32
+    rts._PENDING[ticket] = pending
+
+    closed_codes = []
+
+    class FakeWS:
+        query_params = {"ticket": ticket}
+        headers = {"authorization": "Bearer tok-x"}
+
+        async def accept(self):
+            raise AssertionError("should not accept already-timed-out ticket")
+
+        async def close(self, code=1000):
+            closed_codes.append(code)
+
+    fake_mgr = SimpleNamespace(_worker_by_token=lambda tok: SimpleNamespace(token=tok))
+    monkeypatch.setattr(rts, "remote_manager", lambda: fake_mgr)
+
+    await rts.remote_terminal_websocket(FakeWS())  # type: ignore[arg-type]
+    assert closed_codes == [4408]

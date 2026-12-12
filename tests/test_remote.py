@@ -2090,3 +2090,111 @@ def test_remote_cancelled_job_tombstones_are_pruned_and_bounded(tmp_path, monkey
     assert "new-job" in manager.cancelled_jobs
     assert all(not job_id.startswith("old-") for job_id in manager.cancelled_jobs)
     assert len(manager.cancelled_jobs) <= 64
+
+
+@pytest.mark.asyncio
+async def test_preserved_claimed_mutation_expires_after_ttl_and_releases_slot(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_REMOTE_MAX_PENDING_JOBS", "1")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_REMOTE_CANCELLED_JOB_TTL_S", "1")
+    get_settings.cache_clear()
+    settings = get_settings()
+    monkeypatch.setattr(settings, "remote_cancelled_job_ttl_s", 0.05)
+    monkeypatch.setattr(remote, "REMOTE_RESULT_GRACE_S", 0.05)
+
+    manager = remote.RemoteManager()
+    manager._registry_loaded = True
+    worker = remote.RemoteWorker(name="worker-a", token="token-a", last_seen=100.0)
+    manager.workers[worker.name] = worker
+    manager.tokens[worker.token] = worker.name
+    monkeypatch.setattr(remote, "_utc", lambda: 100.0)
+
+    call_task = asyncio.create_task(
+        manager.call("worker-a", "write_file", {"path": "a.txt", "content": "x"}, rpc_timeout_s=0.1)
+    )
+    polled = await manager.poll("token-a", {"timeout_s": 1})
+    job = polled["job"]
+    assert job is not None
+    job_id = job["id"]
+
+    with pytest.raises(TimeoutError):
+        await call_task
+
+    assert job_id in manager.pending
+    assert job_id in manager.pending_machines
+    with pytest.raises(RuntimeError, match="queue is full"):
+        await manager.call("worker-a", "list_files", {"path": "."}, rpc_timeout_s=0.2)
+
+    await asyncio.sleep(0.1)
+
+    assert job_id not in manager.pending
+    assert job_id not in manager.pending_machines
+    assert job_id not in manager.claimed_jobs
+    assert job_id not in manager.pending_tools
+
+    next_call = asyncio.create_task(
+        manager.call("worker-a", "list_files", {"path": "."}, rpc_timeout_s=1.0)
+    )
+    next_polled = await manager.poll("token-a", {"timeout_s": 1})
+    next_job = next_polled["job"]
+    assert next_job is not None
+    await manager.submit_result(
+        "token-a",
+        {"job_id": next_job["id"], "ok": True, "data": {"entries": []}},
+    )
+    assert (await next_call)["ok"] is True
+
+
+@pytest.mark.asyncio
+async def test_preserved_claimed_mutation_normal_result_cancels_ttl_timer(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_REMOTE_CANCELLED_JOB_TTL_S", "10")
+    get_settings.cache_clear()
+    monkeypatch.setattr(remote, "REMOTE_RESULT_GRACE_S", 10.0)
+
+    loop = asyncio.get_running_loop()
+    handles: list[asyncio.TimerHandle] = []
+    real_call_later = loop.call_later
+
+    def spy_call_later(delay, callback, *args, **kwargs):
+        handle = real_call_later(delay, callback, *args, **kwargs)
+        if delay == 10.0:
+            handles.append(handle)
+        return handle
+
+    monkeypatch.setattr(loop, "call_later", spy_call_later)
+
+    manager = remote.RemoteManager()
+    manager._registry_loaded = True
+    worker = remote.RemoteWorker(name="worker-a", token="token-a", last_seen=100.0)
+    manager.workers[worker.name] = worker
+    manager.tokens[worker.token] = worker.name
+    monkeypatch.setattr(remote, "_utc", lambda: 100.0)
+
+    call_task = asyncio.create_task(
+        manager.call("worker-a", "write_file", {"path": "b.txt", "content": "y"}, rpc_timeout_s=0.1)
+    )
+    polled = await manager.poll("token-a", {"timeout_s": 1})
+    job = polled["job"]
+    assert job is not None
+    job_id = job["id"]
+
+    with pytest.raises(TimeoutError):
+        await call_task
+
+    assert len(handles) == 1
+    assert not handles[0].cancelled()
+
+    await manager.submit_result(
+        "token-a",
+        {"job_id": job_id, "ok": True, "data": {"written": True}},
+    )
+    await asyncio.sleep(0)
+
+    assert handles[0].cancelled()
+    assert job_id not in manager.pending
+    assert job_id not in manager.pending_machines

@@ -198,3 +198,82 @@ async def test_external_service_forwards_cancel(tmp_path: Path, monkeypatch: pyt
         input_stream.lines.put(b"")
         await asyncio.wait_for(service, timeout=3)
     assert not output_stream.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_external_service_cancels_pending_tasks_on_eof(tmp_path, monkeypatch):
+    import io
+    import time
+
+    from local_shell_mcp import browser_external_service as svc
+
+    cancelled = False
+    cleaned_up = False
+
+    class SlowManager:
+        def __init__(self, _state_dir):
+            pass
+
+        async def start(self, *args, **kwargs):
+            nonlocal cancelled
+            try:
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                cancelled = True
+                raise
+
+        async def manage(self, action="cleanup"):
+            nonlocal cleaned_up
+            if action == "cleanup":
+                cleaned_up = True
+            return {"ok": True}
+
+    monkeypatch.setattr(svc, "BrowserSessionManager", SlowManager)
+    inp = io.BytesIO(b'{"id":1,"method":"start","args":[],"kwargs":{}}\n')
+    out = io.StringIO()
+    started = time.monotonic()
+    await svc._serve(tmp_path, input_stream=inp, output_stream=out)
+    elapsed = time.monotonic() - started
+    assert cancelled is True
+    assert cleaned_up is True
+    assert elapsed < 2.0
+
+
+@pytest.mark.asyncio
+async def test_external_client_terminate_process_reaps_process_group(tmp_path):
+    import os
+    import sys
+
+    if os.name == "nt":
+        pytest.skip("POSIX process group test")
+
+    from local_shell_mcp.browser_external_client import ExternalBrowserSessionManager
+
+    pid_file = tmp_path / "child.pid"
+    script = (
+        "import pathlib, subprocess, sys, time\n"
+        f"p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(p.pid), encoding='utf-8')\n"
+        "time.sleep(60)\n"
+    )
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        script,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    for _ in range(50):
+        if pid_file.exists():
+            break
+        await asyncio.sleep(0.05)
+    assert pid_file.exists()
+    child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+
+    await ExternalBrowserSessionManager._terminate_process(proc, grace_seconds=0.2)
+    assert proc.returncode is not None
+    await asyncio.sleep(0.1)
+    with pytest.raises(ProcessLookupError):
+        os.kill(child_pid, 0)

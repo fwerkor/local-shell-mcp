@@ -1652,3 +1652,36 @@ def test_worker_download_resume_uses_continue_at_offset(tmp_path, monkeypatch):
     command = commands[0]
     assert command[command.index("-C") + 1] == "-"
     assert command[-1] == "http://example.test/file"
+
+
+def test_stream_download_concurrent_409_does_not_release_active_ticket(tmp_path, monkeypatch):
+    import local_shell_mcp.remote_transfer as remote_transfer
+
+    client = _client(tmp_path, monkeypatch)
+    data = b"concurrent-download-guard" * 1024
+    source = tmp_path / "source.bin"
+    source.write_bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    ticket_info = create_download_ticket("source.bin", len(data), digest)
+    token = ticket_info["token"]
+
+    ticket = remote_transfer._claim_ticket(token, "download")
+    _, handle = remote_transfer._open_download(ticket)
+    iterator = remote_transfer._download_iterator(token, ticket, handle)
+    try:
+        first_chunk = next(iterator)
+        assert first_chunk
+
+        first_conflict = client.get(ticket_info["url"])
+        assert first_conflict.status_code == 409
+        assert ticket.claimed is True
+
+        second_conflict = client.get(ticket_info["url"])
+        assert second_conflict.status_code == 409
+        assert ticket.claimed is True
+
+        remaining = b"".join(iterator)
+        assert first_chunk + remaining == data
+        assert hashlib.sha256(first_chunk + remaining).hexdigest() == digest
+    finally:
+        iterator.close()

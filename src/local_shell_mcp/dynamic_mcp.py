@@ -8,7 +8,7 @@ import os
 import re
 import shlex
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -41,6 +41,7 @@ def _server_allowed(name: str) -> bool:
 _REGISTRY_VERSION = 1
 _REFRESH_INTERVAL_S = 60
 _REGISTRY_CHECK_INTERVAL_S = 2
+_WATCHER_CANCEL_TIMEOUT_S = 5.0
 _MAX_RETRY_INTERVAL_S = 300
 logger = logging.getLogger(__name__)
 _MAX_TOOLS_PER_SERVER = 512
@@ -647,6 +648,34 @@ class DynamicMCPManager:
                 await asyncio.sleep(retry)
                 retry = min(retry * 2, _MAX_RETRY_INTERVAL_S)
 
+    @staticmethod
+    async def _cancel_watcher_tasks(
+        tasks: Iterable[asyncio.Task[None]], *, timeout_s: float = 5.0
+    ) -> None:
+        task_list = list(tasks)
+        if not task_list:
+            return
+        for task in task_list:
+            task.cancel()
+        done, pending = await asyncio.wait(task_list, timeout=timeout_s)
+        for task in done:
+            if not task.cancelled():
+                with contextlib.suppress(BaseException):
+                    task.exception()
+        if pending:
+            def _consume_exception(finished: asyncio.Task[None]) -> None:
+                if not finished.cancelled():
+                    with contextlib.suppress(BaseException):
+                        finished.exception()
+
+            for task in pending:
+                task.add_done_callback(_consume_exception)
+            logger.warning(
+                "Timed out waiting %.1fs for %d MCP watcher task(s) to cancel",
+                timeout_s,
+                len(pending),
+            )
+
     async def serve_refresh(self) -> None:
         """Own one discovery watcher per enabled registration until shutdown."""
         watchers: dict[str, tuple[DynamicMCPServer, asyncio.Task[None]]] = {}
@@ -670,18 +699,19 @@ class DynamicMCPManager:
                     if (current is None or task.done()
                             or current.updated_at != config.updated_at
                             or _config_key(current) != _config_key(config)):
-                        task.cancel()
-                        await asyncio.gather(task, return_exceptions=True)
+                        await self._cancel_watcher_tasks(
+                            [task], timeout_s=_WATCHER_CANCEL_TIMEOUT_S
+                        )
                         del watchers[name]
                 for name, server in eligible.items():
                     if name not in watchers:
                         watchers[name] = (server, asyncio.create_task(self._watch_server(server)))
                 await asyncio.sleep(_REGISTRY_CHECK_INTERVAL_S)
         finally:
-            tasks = [task for _, task in watchers.values()]
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            await self._cancel_watcher_tasks(
+                [task for _, task in watchers.values()],
+                timeout_s=_WATCHER_CANCEL_TIMEOUT_S,
+            )
 
     async def search(
         self, query: str = "", *, server: str | None = None, limit: int = 20

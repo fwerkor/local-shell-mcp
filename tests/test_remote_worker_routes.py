@@ -194,7 +194,7 @@ async def test_join_script_caches_bundle_and_removes_invite_from_worker_process(
     assert "install-launcher" in script
     assert 'export PATH="$HOME/.local/bin:$PATH"' in script
     assert "--invite-stdin" in script
-    assert "exec python3 -m local_shell_mcp.remote_worker run" in script
+    assert 'exec "$PYTHON_BIN" -m local_shell_mcp.remote_worker run' in script
     assert "remote_worker run --invite" not in script
 
 
@@ -270,3 +270,25 @@ def test_remote_routes_replace_worker_bootstrap_endpoints():
     ]
     assert "/remote/register" in paths
     assert "/remote/resume" in paths
+
+
+@pytest.mark.asyncio
+async def test_join_script_is_posix_sh_valid_and_probes_python_versions(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    if os.name == "nt":
+        pytest.skip("POSIX sh syntax check")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_PUBLIC_BASE_URL", "https://example.test")
+    get_settings.cache_clear()
+    response = await routes.join_script(None)  # type: ignore[arg-type]
+    script = response.body.decode("utf-8")
+    assert script.startswith("#!/bin/sh\nset -eu\n")
+    assert "pipefail" not in script
+    assert "ENROLL_ARGS=(" not in script
+    assert "python3.11" in script
+    script_path = tmp_path / "join.sh"
+    script_path.write_text(script, encoding="utf-8")
+    proc = subprocess.run(["/bin/sh", "-n", str(script_path)], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr

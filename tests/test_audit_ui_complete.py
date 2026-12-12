@@ -396,10 +396,14 @@ def test_payload_pruning_defers_when_the_log_cannot_be_read(tmp_path, monkeypatc
     log_path = get_settings().audit_log_path
     log_path.write_text("{}\n", encoding="utf-8")
 
-    def fail_read_text(self: Path, *args, **kwargs):
-        raise OSError("temporary read failure")
+    original_open = Path.open
 
-    monkeypatch.setattr(Path, "read_text", fail_read_text)
+    def fail_open(self: Path, *args, **kwargs):
+        if self == log_path:
+            raise OSError("temporary read failure")
+        return original_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", fail_open)
 
     assert audit_module._prune_payload_store(log_path) is False
     assert payload.exists()

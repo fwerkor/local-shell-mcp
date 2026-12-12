@@ -358,3 +358,21 @@ async def test_pty_close_falls_back_when_process_group_signal_is_forbidden(monke
         assert signals == [signal.SIGTERM]
     finally:
         os.close(read_fd)
+
+
+@pytest.mark.asyncio
+async def test_tmux_pty_write_aborts_on_timeout_and_closed_flag(monkeypatch):
+    from local_shell_mcp import remote_terminal_worker as rtw
+
+    att = object.__new__(rtw._TmuxPtyAttachment)
+    att.fd = 999999
+    att._closed = True
+    att.process = None
+    with pytest.raises(OSError, match="PTY closed"):
+        await att.write(b"hello")
+
+    att._closed = False
+    monkeypatch.setattr(rtw.os, "write", lambda fd, buf: (_ for _ in ()).throw(BlockingIOError()))
+    monkeypatch.setattr(rtw.select, "select", lambda r, w, x, t: ([], [], []))
+    with pytest.raises(TimeoutError, match="PTY write timed out"):
+        await att.write(b"hello", timeout_s=0.15)
