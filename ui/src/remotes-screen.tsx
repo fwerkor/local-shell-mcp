@@ -98,6 +98,7 @@ export function parseRemoteInviteInput(value: string): {
       started = true
     }
   }
+  if (quote) throw new Error(`Close the ${quote} quote in the invite input`)
   if (started) tokens.push(token)
 
   const positionals: string[] = []

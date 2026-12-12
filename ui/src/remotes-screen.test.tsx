@@ -151,6 +151,14 @@ describe("RemotesScreen reset confirmation", () => {
 })
 
 describe("Remote invite input", () => {
+  test.each(["'", '"'])("requires a closing %s in a quoted workdir", quote => {
+    const input = `host --workdir ${quote}/srv/My  Projects`
+    expect(parseRemoteInviteInput(input + quote + " --ttl-s 7200")).toMatchObject({
+      workdir: "/srv/My  Projects", ttl_s: 7200,
+    })
+    expect(() => parseRemoteInviteInput(input + " --ttl-s 7200")).toThrow(/quote/i)
+  })
+
   test("preserves legacy names and workdirs while allowing batch use and TTL flags", () => {
     expect(parseRemoteInviteInput("")).toEqual({ name: undefined, workdir: undefined, max_uses: undefined, ttl_s: undefined })
     expect(parseRemoteInviteInput("host /srv/work")).toEqual({ name: "host", workdir: "/srv/work", max_uses: undefined, ttl_s: undefined })
