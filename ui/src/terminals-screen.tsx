@@ -420,6 +420,12 @@ export function TerminalsScreen({
     void send(value, true)
   }
 
+  useEffect(() => {
+    if (!commandHistoryKey) return
+    const history = commandHistoriesRef.current.get(commandHistoryKey)
+    if (history) commandHistoriesRef.current.set(commandHistoryKey, resetCommandHistoryNavigation(history))
+  }, [commandHistoryKey])
+
   const navigateCommandInputHistory = (direction: "previous" | "next") => {
     if (!commandHistoryKey || !commandInputRef.current) return
     const history = commandHistoriesRef.current.get(commandHistoryKey) || createCommandHistory()
