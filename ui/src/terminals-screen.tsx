@@ -449,12 +449,14 @@ export function TerminalsScreen({
       setDialog({ type: "none" })
       return
     }
-    const [namePart, ...cwdParts] = value.trim().split(/\s+/)
+    const input = value.trim()
+    const namePart = input.match(/^\S+/)?.[0] || ""
+    const cwd = input.slice(namePart.length).trimStart() || "."
     try {
       const created = await api.terminalAction<{ session_id: string }>("start", {
         machine: dialog.machine,
         name: namePart || undefined,
-        cwd: cwdParts.join(" ") || ".",
+        cwd,
       })
       setDialog({ type: "none" })
       selectedSessionIdRef.current = created.session_id
