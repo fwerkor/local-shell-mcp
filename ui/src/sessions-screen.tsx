@@ -75,7 +75,9 @@ export function SessionsScreen({
   const promptRef = useRef<TextareaRenderable>(null)
   const sessions = payload.sessions
   const summary = sessions[selected]
-  const current = detail?.session_id === summary?.session_id ? detail : summary
+  const current = detail && summary && detail.session_id === summary.session_id && detail.updated_at >= summary.updated_at
+    ? detail
+    : summary
   selectedIdRef.current = summary?.session_id || null
   const compact = width < 92
   const visibleCount = Math.max(3, Math.floor((height - (compact ? 23 : 12)) / 2))
@@ -144,8 +146,11 @@ export function SessionsScreen({
 
   useEffect(() => {
     detailsScrollRef.current?.scrollTo(0)
+  }, [summary?.session_id])
+
+  useEffect(() => {
     void loadDetail(summary?.session_id || null)
-  }, [loadDetail, summary?.session_id])
+  }, [loadDetail, summary?.session_id, summary?.updated_at])
 
   useEffect(() => {
     onInteractionLockChange(dialog.type !== "none")
