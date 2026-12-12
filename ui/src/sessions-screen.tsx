@@ -195,6 +195,11 @@ export function SessionsScreen({
     }
   }
 
+  const refreshScreen = () => {
+    void refresh(true)
+    if (summary) void loadDetail(summary.session_id)
+  }
+
   const activePlan = current?.plan && ["active", "blocked"].includes(current.plan.status)
   const footerLocked = !keyboardEnabled || dialog.type !== "none"
 
@@ -221,7 +226,7 @@ export function SessionsScreen({
     else if (key.name === "f" && current && current.status === "active" && !activePlan) setDialog({ type: "finish", session: current })
     else if (key.name === "c" && current && current.status === "active") setDialog({ type: "cancel", session: current })
     else if (key.name === "d" && current && current.status !== "active") setDialog({ type: "delete", session: current })
-    else if (key.name === "r") void refresh(true)
+    else if (key.name === "r") refreshScreen()
   })
 
   const details = current ? (
@@ -353,7 +358,7 @@ export function SessionsScreen({
           { key: "f", label: "finish", onPress: () => current && setDialog({ type: "finish", session: current }), disabled: footerLocked || !current || current.status !== "active" || Boolean(activePlan) },
           { key: "c", label: "cancel", onPress: () => current && setDialog({ type: "cancel", session: current }), disabled: footerLocked || !current || current.status !== "active" },
           { key: "d", label: "delete", onPress: () => current && setDialog({ type: "delete", session: current }), disabled: footerLocked || !current || current.status === "active" },
-          { key: "r", label: "refresh", onPress: () => void refresh(true), disabled: footerLocked || loading },
+          { key: "r", label: "refresh", onPress: refreshScreen, disabled: footerLocked || loading },
         ]}
       />
       {dialog.type === "new" && (
