@@ -473,7 +473,14 @@ export function FilesScreen({
       : null
     setPath(nextPath)
   }
-  const goToParent = () => navigateTo(activePayload?.parent || ".")
+  const goToParent = () => {
+    if (activePayload) return navigateTo(activePayload.parent)
+    // A failed or pending listing has no server-provided parent yet.
+    const previous = payload?.machine === machine && payload.entries.some((entry) => entry.path === path)
+      ? payload.path
+      : undefined
+    navigateTo(previous ?? breadcrumbs.at(-2)?.path ?? ".")
+  }
   const activateEntry = (entry: FileEntry) => {
     if (entry.type === "dir") navigateTo(entry.path)
     else void openEditor(entry)
