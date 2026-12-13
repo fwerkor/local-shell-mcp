@@ -312,3 +312,17 @@ test("recent activity keeps a wide title and its ellipsis inside the row", async
   await act(async () => setup.renderOnce())
   expect(setup.captureCharFrame()).toContain("--:-- ✓ " + "状态".repeat(8) + "…")
 })
+
+test("minimal dashboard counts standalone sessions beyond the preview", async () => {
+  const payload = {
+    alerts: [], system: {}, jobs: [], job_counts: { running: 2 },
+    sessions: Array.from({ length: 12 }, (_, i) => ({ session_id: `manual-${i}` })),
+    standalone_session_count: 15,
+  } as unknown as DashboardPayload
+  const setup = await testRender(<MinimalDashboard payload={payload} width={60} />, {
+    width: 60, height: 12,
+  })
+  renderers.push(setup.renderer)
+  await act(async () => setup.renderOnce())
+  expect(setup.captureCharFrame()).toContain("Active workloads · 17")
+})
