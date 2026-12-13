@@ -197,3 +197,29 @@ describe("AuditScreen pane navigation", () => {
     expect(scrolled).toContain("read")
   })
 })
+
+test("a failed node filter hides records from the previous query", async () => {
+  const entry = { id: "call:1", ts: 1, event: "tool_call", node: "other", operation: "files", tool: "old-record" }
+  let filteredRequests = 0
+  globalThis.fetch = (async (raw: RequestInfo | URL) => {
+    const url = new URL(String(raw))
+    if (url.pathname.endsWith("/audit/detail")) return success(entry)
+    if (url.searchParams.get("node") === "local") {
+      filteredRequests++
+      return new Response("unavailable", { status: 503 })
+    }
+    return success({ entries: [entry], count: 1, total_matched: 1 })
+  }) as typeof fetch
+  const setup = await testRender(
+    <AuditScreen machines={[{ name: "local", status: "online" }]} width={180} height={34}
+      setStatus={() => {}} keyboardEnabled onInteractionLockChange={() => {}} />,
+    { width: 180, height: 34 },
+  )
+  renderers.push(setup.renderer)
+  await renderUntil(setup, () => setup.captureCharFrame().includes("old-record"))
+  await act(async () => { setup.mockInput.pressKey("n") })
+  await renderUntil(setup, () => filteredRequests > 0)
+  const frame = setup.captureCharFrame()
+  expect(frame).not.toContain("old-record")
+  expect(frame).toContain("Audit unavailable")
+})
