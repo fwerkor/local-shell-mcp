@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { areaChart, dashboardLayout, formatDuration, formatRate, resample, sparkline, trendRangeLabel, truncate } from "./dashboard-utils"
+import { areaChart, clampPercent, dashboardLayout, formatDuration, formatRate, resample, sparkline, trendRangeLabel, truncate } from "./dashboard-utils"
 
 describe("dashboard responsive layout", () => {
   test("uses the rich wide layout only when both dimensions allow it", () => {
@@ -23,6 +23,12 @@ describe("dashboard trends", () => {
     expect(chart).toHaveLength(4)
     expect(chart.every((row) => row.length === 9)).toBe(true)
     expect(chart.join("")) .toContain("█")
+  })
+
+  test("keeps unavailable percent readings distinct from idle and recovered samples", () => {
+    const samples = [0, null, undefined, 100].map(clampPercent)
+    expect(sparkline(samples, 4)).toBe("▁··█")
+    expect(areaChart(samples, 7, 2)).toEqual(["      █", "      █"])
   })
 
   test("leaves a gap for a non-finite sample instead of a blank or full bar", () => {
