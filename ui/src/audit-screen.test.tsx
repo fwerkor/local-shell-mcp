@@ -6,6 +6,31 @@ import { AuditScreen } from "./audit-screen"
 const originalFetch = globalThis.fetch
 const renderers: Array<{ destroy: () => void }> = []
 
+test("a failed audit detail is distinguishable from an empty record", async () => {
+  const entries = ["first", "second"].map(id => ({
+    id, ts: 1, event: "tool_call", node: "local", operation: "files", tool: id,
+  }))
+  globalThis.fetch = (async (raw: RequestInfo | URL) => {
+    const url = new URL(String(raw))
+    if (url.pathname.endsWith("/audit/detail")) {
+      if (url.searchParams.get("id") === "first") return new Response("offline", { status: 503 })
+      return success({ ...entries[1], output: "Second result" })
+    }
+    return success({ entries, count: 2, total_matched: 2 })
+  }) as typeof fetch
+  const setup = await testRender(
+    <AuditScreen machines={[]} width={180} height={34} keyboardEnabled
+      setStatus={() => {}} onInteractionLockChange={() => {}} />,
+    { width: 180, height: 34 },
+  )
+  renderers.push(setup.renderer)
+  await renderUntil(setup, () => setup.captureCharFrame().includes("Call details unavailable"))
+  expect(setup.captureCharFrame()).not.toContain("No return value recorded")
+  await act(async () => { setup.mockInput.pressKey("j") })
+  await renderUntil(setup, () => setup.captureCharFrame().includes("Second result"))
+  expect(setup.captureCharFrame()).not.toContain("Call details unavailable")
+})
+
 function success(data: unknown): Response {
   return new Response(JSON.stringify({ ok: true, message: "", data }), {
     status: 200,
