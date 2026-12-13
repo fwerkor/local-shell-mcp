@@ -1,7 +1,7 @@
 import { createCliRenderer } from "@opentui/core"
 import { createRoot, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/react"
-import { useCallback, useEffect, useRef, useState } from "react"
-import { api, formatError } from "./api"
+import { useEffect, useState } from "react"
+import { useTuiBootstrap } from "./use-tui-bootstrap"
 import { AuditScreen } from "./audit-screen"
 import { DashboardScreen } from "./dashboard-screen"
 import { Modal, SCREENS, TopNav } from "./components"
@@ -75,44 +75,14 @@ function StatusLine({
   )
 }
 
-export function App() {
+function App() {
   const renderer = useRenderer()
   const { width, height } = useTerminalDimensions()
   const [screen, setScreen] = useState<ScreenName>("Dashboard")
-  const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null)
-  const [machine, setMachine] = useState("local")
-  const [status, setStatus] = useState("")
-  const [connectionError, setConnectionError] = useState("")
+  const { bootstrap, machine, setMachine, loadBootstrap, status, setStatus } = useTuiBootstrap()
   const [help, setHelp] = useState(false)
   const [terminalRawMode, setTerminalRawMode] = useState(false)
   const [interactionLocked, setInteractionLocked] = useState(false)
-  const bootstrapRequest = useRef(0)
-
-  const loadBootstrap = useCallback(async () => {
-    const requestId = ++bootstrapRequest.current
-    try {
-      const payload = await api.bootstrap()
-      if (requestId !== bootstrapRequest.current) return
-      setBootstrap(payload)
-      setMachine((current) =>
-        payload.machines.machines.some((item) => item.name === current) ? current : "local",
-      )
-      setConnectionError("")
-    } catch (error) {
-      if (requestId === bootstrapRequest.current) {
-        setConnectionError(`Connection failed: ${formatError(error)}`)
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    void loadBootstrap()
-    const timer = setInterval(() => void loadBootstrap(), 8_000)
-    return () => {
-      bootstrapRequest.current += 1
-      clearInterval(timer)
-    }
-  }, [loadBootstrap])
 
   useEffect(() => {
     forceFullRepaint(renderer)
@@ -134,9 +104,6 @@ export function App() {
   const machines: Machine[] = bootstrap?.machines.machines || [
     { name: "local", status: "online", capabilities: ["files", "terminals"] },
   ]
-  const connectionStatus = bootstrap
-    ? `Ready · ${bootstrap.machines.counts.total || bootstrap.machines.machines.length} machines`
-    : "Connecting to local-shell-mcp…"
   const contentWidth = appContentWidth(width)
   const contentHeight = appContentHeight(height)
 
@@ -226,25 +193,23 @@ export function App() {
       >
         {content}
       </box>
-      <StatusLine status={connectionError || status || connectionStatus} bootstrap={bootstrap} width={contentWidth} />
+      <StatusLine status={status} bootstrap={bootstrap} width={contentWidth} />
       {help && <Help close={() => setHelp(false)} />}
     </box>
   )
 }
 
-if (import.meta.main) {
-  if (process.argv.includes("--version") || process.argv.includes("-V")) {
-    console.log("local-shell-mcp OpenTUI")
-    process.exit(0)
-  }
-  if (process.argv.includes("--help") || process.argv.includes("-h")) {
-    console.log("Usage: local-shell-mcp-tui [--help] [--version]")
-    process.exit(0)
-  }
-
-  const renderer = await createCliRenderer({
-    exitOnCtrlC: false,
-    targetFps: 30,
-  })
-  createRoot(renderer).render(<App />)
+if (process.argv.includes("--version") || process.argv.includes("-V")) {
+  console.log("local-shell-mcp OpenTUI")
+  process.exit(0)
 }
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  console.log("Usage: local-shell-mcp-tui [--help] [--version]")
+  process.exit(0)
+}
+
+const renderer = await createCliRenderer({
+  exitOnCtrlC: false,
+  targetFps: 30,
+})
+createRoot(renderer).render(<App />)
