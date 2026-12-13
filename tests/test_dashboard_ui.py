@@ -450,3 +450,20 @@ def test_remote_dashboard_requests_bounded_failure_summaries(tmp_path, monkeypat
         alert["title"] == "Job failed failed" and alert["detail"] == "OOM"
         for alert in payload["alerts"]
     )
+
+
+def test_dashboard_job_alert_age_uses_the_same_timestamp_as_the_recent_filter(monkeypatch):
+    now = 200_000
+    monkeypatch.setattr(ui.time, "time", lambda: now)
+    jobs = [
+        {"name": "old", "status": "failed", "created_at": now - 86_401},
+        {"name": "boundary", "status": "lost", "created_at": now - 86_400, "updated_at": None},
+        {"name": "updated", "status": "failed", "created_at": now - 90_000, "updated_at": now - 15},
+        {"name": "fresh", "status": "failed", "created_at": now},
+    ]
+    alerts = ui._dashboard_alerts([], {}, jobs, [], "test")
+    assert [(alert["title"], alert["age_s"]) for alert in alerts] == [
+        ("Job boundary lost", 86_400),
+        ("Job updated failed", 15),
+        ("Job fresh failed", 0),
+    ]
