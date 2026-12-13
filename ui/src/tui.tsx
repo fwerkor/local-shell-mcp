@@ -75,13 +75,14 @@ function StatusLine({
   )
 }
 
-function App() {
+export function App() {
   const renderer = useRenderer()
   const { width, height } = useTerminalDimensions()
   const [screen, setScreen] = useState<ScreenName>("Dashboard")
   const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null)
   const [machine, setMachine] = useState("local")
-  const [status, setStatus] = useState("Connecting to local-shell-mcp…")
+  const [status, setStatus] = useState("")
+  const [connectionError, setConnectionError] = useState("")
   const [help, setHelp] = useState(false)
   const [terminalRawMode, setTerminalRawMode] = useState(false)
   const [interactionLocked, setInteractionLocked] = useState(false)
@@ -96,10 +97,10 @@ function App() {
       setMachine((current) =>
         payload.machines.machines.some((item) => item.name === current) ? current : "local",
       )
-      setStatus(`Ready · ${payload.machines.counts.total || payload.machines.machines.length} machines`)
+      setConnectionError("")
     } catch (error) {
       if (requestId === bootstrapRequest.current) {
-        setStatus(`Connection failed: ${formatError(error)}`)
+        setConnectionError(`Connection failed: ${formatError(error)}`)
       }
     }
   }, [])
@@ -133,6 +134,9 @@ function App() {
   const machines: Machine[] = bootstrap?.machines.machines || [
     { name: "local", status: "online", capabilities: ["files", "terminals"] },
   ]
+  const connectionStatus = bootstrap
+    ? `Ready · ${bootstrap.machines.counts.total || bootstrap.machines.machines.length} machines`
+    : "Connecting to local-shell-mcp…"
   const contentWidth = appContentWidth(width)
   const contentHeight = appContentHeight(height)
 
@@ -222,23 +226,25 @@ function App() {
       >
         {content}
       </box>
-      <StatusLine status={status} bootstrap={bootstrap} width={contentWidth} />
+      <StatusLine status={connectionError || status || connectionStatus} bootstrap={bootstrap} width={contentWidth} />
       {help && <Help close={() => setHelp(false)} />}
     </box>
   )
 }
 
-if (process.argv.includes("--version") || process.argv.includes("-V")) {
-  console.log("local-shell-mcp OpenTUI")
-  process.exit(0)
-}
-if (process.argv.includes("--help") || process.argv.includes("-h")) {
-  console.log("Usage: local-shell-mcp-tui [--help] [--version]")
-  process.exit(0)
-}
+if (import.meta.main) {
+  if (process.argv.includes("--version") || process.argv.includes("-V")) {
+    console.log("local-shell-mcp OpenTUI")
+    process.exit(0)
+  }
+  if (process.argv.includes("--help") || process.argv.includes("-h")) {
+    console.log("Usage: local-shell-mcp-tui [--help] [--version]")
+    process.exit(0)
+  }
 
-const renderer = await createCliRenderer({
-  exitOnCtrlC: false,
-  targetFps: 30,
-})
-createRoot(renderer).render(<App />)
+  const renderer = await createCliRenderer({
+    exitOnCtrlC: false,
+    targetFps: 30,
+  })
+  createRoot(renderer).render(<App />)
+}
