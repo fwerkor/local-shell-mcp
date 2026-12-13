@@ -106,11 +106,17 @@ export function parseRemoteInviteInput(value: string): {
   for (let i = 0; i < tokens.length; i += 1) {
     const part = tokens[i]
     if (part === "--max-uses" || part === "--ttl-s") {
-      opts[part === "--max-uses" ? "max_uses" : "ttl_s"] = Number(tokens[++i])
+      const value = tokens[++i]
+      const number = Number(value)
+      if (!value?.trim() || !Number.isFinite(number)) {
+        throw new Error(`${part} requires a numeric value`)
+      }
+      opts[part === "--max-uses" ? "max_uses" : "ttl_s"] = number
     } else if (part === "--workdir") {
       const path: string[] = []
       while (i + 1 < tokens.length && !flags.has(tokens[i + 1])) path.push(tokens[++i])
       opts.workdir = path.join(" ")
+      if (!opts.workdir) throw new Error("--workdir requires a path")
     } else {
       positionals.push(part)
     }
