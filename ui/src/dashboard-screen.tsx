@@ -450,7 +450,7 @@ export function SystemTrends({
   )
 }
 
-function RecentActivity({ activity, width, rows }: { activity: DashboardActivity[]; width: number; rows: number }) {
+export function RecentActivity({ activity, width, rows }: { activity: DashboardActivity[]; width: number; rows: number }) {
   const visible = activity.slice(0, rows)
   return (
     <Panel title="Recent activity" style={{ flexGrow: 1, padding: 1 }}>
@@ -461,7 +461,7 @@ function RecentActivity({ activity, width, rows }: { activity: DashboardActivity
           <box key={`${entry.timestamp}-${entry.title}-${index}`} style={{ height: 1, flexDirection: "row", alignItems: "center" }}>
             <text fg={theme.faint} content={`${formatActivityTime(entry.timestamp)} `} />
             <text fg={activityColor(entry.kind)} content={entry.kind === "failed" ? "× " : entry.kind === "running" ? "◌ " : "✓ "} />
-            <text fg={theme.muted} content={truncate(`${entry.title} · ${entry.node}`, Math.max(8, width - 10))} />
+            <text fg={theme.muted} content={truncate(`${entry.title} · ${entry.node}`, Math.max(0, width - 12))} />
           </box>
         ))
       )}

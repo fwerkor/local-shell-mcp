@@ -39,6 +39,18 @@ export function terminalCellWidth(grapheme: string): number {
   return hasVisible ? 1 : 0
 }
 
+export function truncateTerminalText(value: string, width: number): string {
+  if (width <= 0) return ""
+  let columns = 0
+  let prefixEnd = 0
+  for (const { segment, index } of GRAPHEME_SEGMENTER.segment(value)) {
+    columns += terminalCellWidth(segment)
+    if (columns > width) return value.slice(0, prefixEnd) + "…"
+    if (columns < width) prefixEnd = index + segment.length
+  }
+  return value
+}
+
 function sgrResetIndex(parameters: number[]): number {
   let lastReset = -1
   for (let index = 0; index < parameters.length; index += 1) {
