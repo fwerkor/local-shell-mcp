@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { areaChart, clampPercent, dashboardLayout, formatDuration, formatRate, resample, sparkline, trendRangeLabel, truncate } from "./dashboard-utils"
+import { areaChart, clampPercent, dashboardLayout, formatActivityTime, formatDuration, formatRate, resample, sparkline, trendRangeLabel, truncate } from "./dashboard-utils"
 
 describe("dashboard responsive layout", () => {
   test("uses the rich wide layout only when both dimensions allow it", () => {
@@ -42,6 +42,16 @@ describe("dashboard trends", () => {
 })
 
 describe("dashboard formatting", () => {
+  test("shows local activity times in a five-column 24-hour clock", () => {
+    for (const [hour, expected] of [[0, "00:05"], [9, "09:05"], [13, "13:05"]] as const) {
+      const timestamp = new Date(2026, 11, 13, hour, 5, 30).getTime() / 1000
+      expect(formatActivityTime(timestamp)).toBe(expected)
+    }
+    expect(formatActivityTime(Number.NaN)).toBe("--:--")
+    expect(formatActivityTime(null)).toBe("--:--")
+    expect(formatActivityTime(undefined)).toBe("--:--")
+  })
+
   test("formats time and transfer rates compactly", () => {
     expect(formatDuration(65)).toBe("1m 5s")
     expect(formatDuration(90_000)).toBe("1d 1h")

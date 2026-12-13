@@ -6,6 +6,7 @@ import {
   areaChart,
   clampPercent,
   dashboardLayout,
+  formatActivityTime,
   formatDuration,
   formatRate,
   sparkline,
@@ -458,7 +459,7 @@ export function RecentActivity({ activity, width, rows }: { activity: DashboardA
       ) : (
         visible.map((entry, index) => (
           <box key={`${entry.timestamp}-${entry.title}-${index}`} style={{ height: 1, flexDirection: "row", alignItems: "center" }}>
-            <text fg={theme.faint} content={`${entry.timestamp ? new Date(entry.timestamp * 1000).toLocaleTimeString().slice(0, 5) : "--:--"} `} />
+            <text fg={theme.faint} content={`${formatActivityTime(entry.timestamp)} `} />
             <text fg={activityColor(entry.kind)} content={entry.kind === "failed" ? "× " : entry.kind === "running" ? "◌ " : "✓ "} />
             <text fg={theme.muted} content={truncate(`${entry.title} · ${entry.node}`, Math.max(0, width - 12))} />
           </box>
