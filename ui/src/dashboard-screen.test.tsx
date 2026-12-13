@@ -289,6 +289,20 @@ describe("Dashboard alerts", () => {
   })
 })
 
+test("compact network throughput distinguishes missing counters from idle traffic", async () => {
+  for (const rate of [null, 0]) {
+    const payload = { system: { timestamp: 1, network_rx_bps: rate, network_tx_bps: 0 } }
+    const setup = await testRender(
+      <SystemTrends payload={payload} history={[]} width={64} height={10} large={false} />,
+      { width: 64, height: 10 },
+    )
+    renderers.push(setup.renderer)
+    await act(async () => setup.renderOnce())
+    const row = setup.captureCharFrame().split("\n").find(line => line.includes("Network"))
+    expect(row).toContain(rate === null ? "—" : "0 B/s")
+  }
+})
+
 test("compact system trends show combined receive and transmit throughput", async () => {
   const payload = { system: { timestamp: 1, network_rx_bps: 1024, network_tx_bps: 2048 } }
   const setup = await testRender(

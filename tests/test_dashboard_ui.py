@@ -50,9 +50,9 @@ def test_local_dashboard_snapshot_calculates_rates_and_percentages(tmp_path, mon
     monkeypatch.setattr(ui, "_CPU_SAMPLE", None)
     monkeypatch.setattr(ui, "_NETWORK_SAMPLE", None)
     cpu = iter([(1000, 200), (1200, 250)])
-    network = iter([(100, 50), (300, 150)])
-    monotonic = iter([10.0, 12.0])
-    monkeypatch.setattr(ui, "_read_worker_cpu_times", lambda: next(cpu))
+    network = iter([(100, 50), (300, 150), None, (300, 150)])
+    monotonic = iter([10.0, 12.0, 14.0, 16.0])
+    monkeypatch.setattr(ui, "_read_worker_cpu_times", lambda: next(cpu, None))
     monkeypatch.setattr(ui, "_read_worker_memory", lambda: (1000, 500))
     monkeypatch.setattr(ui, "_read_linux_network", lambda: next(network))
     monkeypatch.setattr(ui.os, "getloadavg", lambda: (2.0, 1.0, 0.5), raising=False)
@@ -65,7 +65,16 @@ def test_local_dashboard_snapshot_calculates_rates_and_percentages(tmp_path, mon
 
     first = ui._local_system_snapshot()
     second = ui._local_system_snapshot()
+    unavailable = ui._local_system_snapshot()
+    idle = ui._local_system_snapshot()
 
+    assert unavailable["network_rx_bps"] is None
+    assert unavailable["network_tx_bps"] is None
+    assert idle["network_rx_bps"] == 0.0
+    assert idle["network_tx_bps"] == 0.0
+
+    assert first["network_rx_bps"] is None
+    assert first["network_tx_bps"] is None
     assert first["cpu_percent"] == 50.0
     assert second["cpu_percent"] == 75.0
     assert second["memory_percent"] == 50.0
@@ -90,6 +99,8 @@ def test_local_dashboard_snapshot_uses_cross_platform_memory_reader(tmp_path, mo
 
     snapshot = ui._local_system_snapshot()
 
+    assert snapshot["network_rx_bps"] is None
+    assert snapshot["network_tx_bps"] is None
     assert snapshot["memory_percent"] == 25.0
     assert snapshot["memory_used_bytes"] == 250
     assert snapshot["memory_total_bytes"] == 1_000
