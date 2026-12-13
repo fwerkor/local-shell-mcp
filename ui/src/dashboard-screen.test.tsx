@@ -50,6 +50,24 @@ afterEach(() => {
 })
 
 describe("Dashboard alerts", () => {
+  test("shows a zero-second age and omits missing ages", async () => {
+    const alerts = [
+      { severity: "warning", title: "Fresh", detail: "just seen", age_s: 0 },
+      { severity: "warning", title: "Unknown", detail: "never seen", age_s: null },
+      { severity: "warning", title: "Other", detail: "no age" },
+    ]
+    const setup = await testRender(<Alerts alerts={alerts} width={48} rows={3} />, {
+      width: 48,
+      height: 12,
+    })
+    renderers.push(setup.renderer)
+    await act(async () => setup.renderOnce())
+    const lines = populatedPanelLines(setup.captureCharFrame())
+    expect(lines).toContain("just seen · 0s")
+    expect(lines).toContain("never seen")
+    expect(lines).toContain("no age")
+  })
+
   test("renders titles and details on separate terminal rows", async () => {
     const alerts: DashboardAlert[] = [
       {

@@ -284,7 +284,7 @@ export function Alerts({ alerts, width, rows }: { alerts: DashboardAlert[]; widt
           const severity = alertText(alert.severity) || "info"
           const title = alertText(alert.title) || "Untitled alert"
           const detail = alertText(alert.detail)
-          const detailLine = `${detail}${alert.age_s ? `${detail ? " · " : ""}${formatDuration(alert.age_s)}` : ""}`
+          const detailLine = `${detail}${alert.age_s != null ? `${detail ? " · " : ""}${formatDuration(alert.age_s)}` : ""}`
           return (
             <box
               key={`${severity}-${title}-${detail}-${index}`}
@@ -567,7 +567,7 @@ export function DashboardScreen({
       alert.severity,
       alert.title,
       alert.detail || "",
-      alert.age_s ? formatDuration(alert.age_s) : "",
+      alert.age_s != null ? formatDuration(alert.age_s) : "",
     ]))
 
   useEffect(() => {
