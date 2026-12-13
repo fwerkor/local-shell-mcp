@@ -10,6 +10,7 @@ import { appContentHeight, appContentWidth } from "./layout"
 import { forceFullRepaint } from "./repaint"
 import { RemotesScreen } from "./remotes-screen"
 import { SessionsScreen } from "./sessions-screen"
+import { StatusBar } from "./status-bar"
 import { TerminalsScreen } from "./terminals-screen"
 import { theme } from "./theme"
 import type { BootstrapPayload, Machine, ScreenName } from "./types"
@@ -50,29 +51,7 @@ function StatusLine({
   width: number
 }) {
   const online = bootstrap?.machines.machines.filter((machine) => machine.status === "online").length || 0
-  const narrow = width < 60
-  const compact = width < 90
-  const statusBudget = Math.max(8, width - (compact ? 14 : 30))
-  const visibleStatus = status.length > statusBudget ? `${status.slice(0, Math.max(1, statusBudget - 1))}…` : status
-  return (
-    <box
-      style={{
-        height: 2,
-        flexDirection: "row",
-        alignItems: "center",
-        paddingLeft: 1,
-        paddingRight: 1,
-        backgroundColor: theme.canvas,
-      }}
-    >
-      <text fg={theme.green} content="● " />
-      <text fg={theme.muted} content={`${online} online`} />
-      <text fg={theme.faint} content={narrow ? "  " : "  │  "} />
-      <text fg={theme.muted} content={visibleStatus} />
-      <box style={{ flexGrow: 1 }} />
-      {!compact && <text fg={theme.cyan} content="local-shell-mcp" />}
-    </box>
-  )
+  return <StatusBar status={status} online={online} width={width} />
 }
 
 function App() {
