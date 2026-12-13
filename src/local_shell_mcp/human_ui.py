@@ -294,7 +294,9 @@ def _dashboard_activity(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     rows = []
     for entry in entries[:12]:
         failed = entry.get("ok") is False or entry.get("status") == "failed" or entry.get("error")
-        running = entry.get("paired") is False or entry.get("status") in {"running", "unpaired"}
+        # An unpaired end is complete even though its start is missing.
+        status = entry.get("status")
+        running = status == "running" or (not status and entry.get("paired") is False)
         rows.append(
             {
                 "timestamp": entry.get("ts"),
