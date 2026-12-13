@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { testRender } from "@opentui/react/test-utils"
 import { act, useState } from "react"
-import { Alerts, MinimalDashboard, SystemTrends } from "./dashboard-screen"
+import { Alerts, MinimalDashboard, RecentActivity, SystemTrends } from "./dashboard-screen"
 import type { DashboardAlert, DashboardPayload } from "./types"
 
 const renderers: Array<{ destroy: () => void }> = []
@@ -300,4 +300,15 @@ test("compact system trends show combined receive and transmit throughput", asyn
   await act(async () => setup.renderOnce())
   const networkRow = setup.captureCharFrame().split("\n").find((row) => row.includes("Network"))
   expect(networkRow).toContain("3.0 KiB/s")
+})
+
+test("recent activity keeps a wide title and its ellipsis inside the row", async () => {
+  const activity = [{ node: "local", title: "状态".repeat(20), kind: "success" }]
+  const setup = await testRender(<RecentActivity activity={activity} width={46} rows={1} />, {
+    width: 46,
+    height: 6,
+  })
+  renderers.push(setup.renderer)
+  await act(async () => setup.renderOnce())
+  expect(setup.captureCharFrame()).toContain("--:-- ✓ " + "状态".repeat(8) + "…")
 })

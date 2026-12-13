@@ -1,3 +1,5 @@
+import { truncateTerminalText } from "./terminal-output"
+
 export type DashboardLayout = "wide" | "desktop" | "compact" | "minimal"
 
 export interface TrendSample {
@@ -103,8 +105,5 @@ export function formatRate(bytesPerSecond?: number | null): string {
 }
 
 export function truncate(value: string, width: number): string {
-  if (width <= 0) return ""
-  if (value.length <= width) return value
-  if (width === 1) return "…"
-  return `${value.slice(0, width - 1)}…`
+  return truncateTerminalText(value, width)
 }

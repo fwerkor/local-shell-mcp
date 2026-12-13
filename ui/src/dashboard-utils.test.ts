@@ -54,5 +54,9 @@ describe("dashboard formatting", () => {
   test("truncates without exceeding the available width", () => {
     expect(truncate("dashboard", 6)).toBe("dashb…")
     expect(truncate("ok", 6)).toBe("ok")
+    expect(truncate("状态", 4)).toBe("状态")
+    expect(truncate("状态栏", 4)).toBe("状…")
+    expect(truncate("A👩‍💻BC", 4)).toBe("A👩‍💻…")
+    expect(truncate("e\u0301ab", 2)).toBe("e\u0301…")
   })
 })
