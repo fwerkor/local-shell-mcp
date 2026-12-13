@@ -29,6 +29,31 @@ async function renderUntil(
   throw new Error("Timed out waiting for OpenTUI state")
 }
 
+test("manual refresh recovers detail for the same audit revision", async () => {
+  const entry = { id: "call:1", ts: 1, event: "tool_call", node: "local",
+    operation: "files", tool: "read", detail_revision: 1 }
+  let available = false
+  let status = ""
+  globalThis.fetch = (async (raw: RequestInfo | URL) => {
+    if (new URL(String(raw)).pathname.endsWith("/audit/detail")) {
+      return available
+        ? success({ ...entry, output: { message: "Recovered output" } })
+        : new Response("unavailable", { status: 503 })
+    }
+    return success({ entries: [entry], count: 1, total_matched: 1 })
+  }) as typeof fetch
+  const setup = await testRender(
+    <AuditScreen machines={[]} width={180} height={34} keyboardEnabled
+      setStatus={message => { status = message }} onInteractionLockChange={() => {}} />,
+    { width: 180, height: 34 },
+  )
+  renderers.push(setup.renderer)
+  await renderUntil(setup, () => status.startsWith("Audit detail:"))
+  available = true
+  await act(async () => { setup.mockInput.pressKey("r") })
+  await renderUntil(setup, () => setup.captureCharFrame().includes("Recovered output"))
+})
+
 afterEach(() => {
   globalThis.fetch = originalFetch
   const reactTestGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -121,29 +146,4 @@ describe("AuditScreen pane navigation", () => {
     expect(scrolled).toContain("result_12")
     expect(scrolled).toContain("read")
   })
-})
-
-test("manual refresh recovers detail for the same audit revision", async () => {
-  const entry = { id: "call:1", ts: 1, event: "tool_call", node: "local",
-    operation: "files", tool: "read", detail_revision: 1 }
-  let available = false
-  let status = ""
-  globalThis.fetch = (async (raw: RequestInfo | URL) => {
-    if (new URL(String(raw)).pathname.endsWith("/audit/detail")) {
-      return available
-        ? success({ ...entry, output: { message: "Recovered output" } })
-        : new Response("unavailable", { status: 503 })
-    }
-    return success({ entries: [entry], count: 1, total_matched: 1 })
-  }) as typeof fetch
-  const setup = await testRender(
-    <AuditScreen machines={[]} width={180} height={34} keyboardEnabled
-      setStatus={message => { status = message }} onInteractionLockChange={() => {}} />,
-    { width: 180, height: 34 },
-  )
-  renderers.push(setup.renderer)
-  await renderUntil(setup, () => status.startsWith("Audit detail:"))
-  available = true
-  await act(async () => { setup.mockInput.pressKey("r") })
-  await renderUntil(setup, () => setup.captureCharFrame().includes("Recovered output"))
 })
