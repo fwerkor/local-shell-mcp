@@ -90,8 +90,10 @@ export function formatDuration(milliseconds: unknown): string {
   const value = Number(milliseconds)
   if (!Number.isFinite(value) || value < 0) return ""
   if (value < 1000) return `${Math.round(value)} ms`
-  if (value < 60_000) return `${(value / 1000).toFixed(value < 10_000 ? 1 : 0)} s`
-  return `${Math.floor(value / 60_000)}m ${Math.round((value % 60_000) / 1000)}s`
+  if (value < 10_000) return `${(value / 1000).toFixed(1)} s`
+  const seconds = Math.round(value / 1000)
+  if (seconds < 60) return `${seconds} s`
+  return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
 
 export function formatBytes(bytes: unknown): string {
