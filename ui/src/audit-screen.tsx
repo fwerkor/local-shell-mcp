@@ -90,6 +90,7 @@ export function AuditScreen({
   const [previewBounds, setPreviewBounds] = useState({ columns: 8, rows: 4 })
   const refreshRequest = useRef(0)
   const refreshController = useRef<AbortController | null>(null)
+  const [detailRefresh, setDetailRefresh] = useState(0)
   const detailRequest = useRef(0)
   const detailController = useRef<AbortController | null>(null)
   const entriesRef = useRef<AuditEntry[]>([])
@@ -163,6 +164,7 @@ export function AuditScreen({
       setEntries(payload.entries)
       setSelected(nextSelected)
       setLoaded(true)
+      if (force) setDetailRefresh(value => value + 1)
       setStatus(`Audit: ${payload.total_matched} matching calls and events`)
     } catch (error) {
       if (requestId === refreshRequest.current && !controller.signal.aborted) {
@@ -217,6 +219,7 @@ export function AuditScreen({
     current?.paired,
     current?.status,
     current?.detail_revision,
+    detailRefresh,
     previewBounds.columns,
     previewBounds.rows,
     setStatus,
