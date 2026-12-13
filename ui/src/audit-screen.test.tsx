@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { testRender } from "@opentui/react/test-utils"
-import { act } from "react"
+import { act, useState } from "react"
 import { AuditScreen } from "./audit-screen"
 
 const originalFetch = globalThis.fetch
@@ -84,6 +84,31 @@ afterEach(() => {
   const reactTestGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
   reactTestGlobal.IS_REACT_ACT_ENVIRONMENT = false
   for (const renderer of renderers.splice(0)) renderer.destroy()
+})
+
+test("machine list updates preserve the selected audit node", async () => {
+  const requestedNodes: string[] = []
+  globalThis.fetch = (async (raw: RequestInfo | URL) => {
+    requestedNodes.push(new URL(String(raw)).searchParams.get("node") || "")
+    return success({ entries: [], count: 0, total_matched: 0 })
+  }) as typeof fetch
+
+  let updateMachines!: (names: string[]) => void
+  function Screen() {
+    const [names, setNames] = useState(["worker-b"])
+    updateMachines = setNames
+    return <AuditScreen machines={names.map(name => ({ name, status: "online" }))}
+      width={120} height={34} keyboardEnabled setStatus={() => {}} onInteractionLockChange={() => {}} />
+  }
+  const setup = await testRender(<Screen />, { width: 120, height: 34 })
+  renderers.push(setup.renderer)
+  await act(async () => { setup.mockInput.pressKey("n") })
+  await renderUntil(setup, () => requestedNodes.at(-1) === "worker-b")
+  await act(async () => { updateMachines(["worker-a", "worker-b"]) })
+  await act(async () => { setup.mockInput.pressKey("r") })
+  expect(requestedNodes.at(-1)).toBe("worker-b")
+  await act(async () => { setup.mockInput.pressKey("n") })
+  expect(requestedNodes.at(-1)).toBe("")
 })
 
 describe("AuditScreen pane navigation", () => {

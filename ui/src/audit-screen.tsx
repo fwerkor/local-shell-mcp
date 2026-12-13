@@ -75,7 +75,7 @@ export function AuditScreen({
 }) {
   const [entries, setEntries] = useState<AuditEntry[]>([])
   const [selected, setSelected] = useState(0)
-  const [nodeIndex, setNodeIndex] = useState(0)
+  const [selectedNode, setSelectedNode] = useState("")
   const [operationIndex, setOperationIndex] = useState(0)
   const [timeIndex, setTimeIndex] = useState(2)
   const [sort, setSort] = useState<"asc" | "desc">("desc")
@@ -101,7 +101,6 @@ export function AuditScreen({
   const inputScrollRef = useRef<ScrollBoxRenderable | null>(null)
 
   const nodes = useMemo(() => ["", ...machines.map((machine) => machine.name)], [machines])
-  const selectedNode = nodes[nodeIndex] || ""
   const selectedOperation = AUDIT_OPERATIONS[operationIndex] || ""
   const timeRange = TIME_RANGES[timeIndex] || TIME_RANGES[2]!
   const current = entries[selected]
@@ -123,7 +122,7 @@ export function AuditScreen({
     setSelected(resolved)
   }, [])
 
-  const cycleNode = () => setNodeIndex((value) => (value + 1) % nodes.length)
+  const cycleNode = () => setSelectedNode((name) => nodes[(nodes.indexOf(name) + 1) % nodes.length]!)
   const cycleOperation = () => setOperationIndex((value) => (value + 1) % AUDIT_OPERATIONS.length)
   const cycleTime = () => setTimeIndex((value) => (value + 1) % TIME_RANGES.length)
   const toggleSort = () => setSort((value) => (value === "desc" ? "asc" : "desc"))
@@ -131,7 +130,7 @@ export function AuditScreen({
     setSearch("")
     setEvent("")
     setSession("")
-    setNodeIndex(0)
+    setSelectedNode("")
     setOperationIndex(0)
     setTimeIndex(2)
   }
