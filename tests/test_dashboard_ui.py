@@ -4,6 +4,7 @@ import base64
 from collections import namedtuple
 from types import SimpleNamespace
 
+import pytest
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
@@ -328,7 +329,7 @@ def test_dashboard_api_alerts_include_failures_outside_active_job_page(tmp_path,
     )
 
     async def fake_shells():
-        return {"sessions": [{"session_id": row["session_id"]} for row in active]}
+        return {"sessions": [{"session_id": row["session_id"]} for row in active] + [{"session_id": "manual"}]}
 
     monkeypatch.setattr(jobs, "list_shells", fake_shells)
     monkeypatch.setattr(ui, "list_shells", fake_shells)
@@ -339,6 +340,7 @@ def test_dashboard_api_alerts_include_failures_outside_active_job_page(tmp_path,
     payload = TestClient(Starlette(routes=ui.ui_routes())).get("/api/ui/dashboard").json()["data"]
     assert payload["job_counts"]["running"] == 30
     assert payload["job_counts"]["failed"] == 1
+    assert [row["session_id"] for row in payload["sessions"]] == ["manual"]
     assert len(payload["jobs"]) == 12
     assert all(row["status"] == "running" for row in payload["jobs"])
     assert payload["health"] == "attention"
@@ -348,7 +350,8 @@ def test_dashboard_api_alerts_include_failures_outside_active_job_page(tmp_path,
     )
 
 
-def test_remote_dashboard_requests_bounded_failure_summaries(tmp_path, monkeypatch):
+@pytest.mark.parametrize("page_fails", [False, True])
+def test_remote_dashboard_requests_bounded_failure_summaries(tmp_path, monkeypatch, page_fails):
     _configure(tmp_path, monkeypatch)
     monkeypatch.setenv("LOCAL_SHELL_MCP_REMOTE_ENABLED", "true")
     get_settings.cache_clear()
@@ -359,6 +362,10 @@ def test_remote_dashboard_requests_bounded_failure_summaries(tmp_path, monkeypat
 
     async def dispatch(machine, local_call, remote_tool, remote_args):  # noqa: ARG001
         seen.append((machine, remote_tool, remote_args))
+        if remote_tool == "job_list" and remote_args.get("offset") == 1:
+            if page_fails:
+                raise RuntimeError("worker offline")
+            return {"jobs": [{"session_id": "job-session", "status": "running"}]}
         if remote_tool == "job_list":
             return {
                 "jobs": [{"job_id": "active", "status": "running"}],
@@ -370,9 +377,10 @@ def test_remote_dashboard_requests_bounded_failure_summaries(tmp_path, monkeypat
                         "updated_at": ui.time.time(),
                     }
                 ],
-                "counts": {"running": 30, "failed": 1},
+                "counts": {"running": 2, "failed": 1},
+                "next_offset": 1,
             }
-        return {"sessions": []}
+        return {"sessions": [{"session_id": "job-session"}, {"session_id": "manual"}]}
 
     monkeypatch.setattr(ui, "_machine_dispatch", dispatch)
     payload = (
@@ -385,6 +393,9 @@ def test_remote_dashboard_requests_bounded_failure_summaries(tmp_path, monkeypat
         "job_list",
         {"include_finished": True, "include_recent_failures": True},
     ) in seen
+    assert ("node1", "job_list", {"include_finished": False, "offset": 1}) in seen
+    assert [row["session_id"] for row in payload["sessions"]] == ([] if page_fails else ["manual"])
+    assert any(alert["title"] == "Standalone sessions unavailable" for alert in payload["alerts"]) == page_fails
     assert any(
         alert["title"] == "Job failed failed" and alert["detail"] == "OOM"
         for alert in payload["alerts"]
