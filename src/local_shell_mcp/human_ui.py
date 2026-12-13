@@ -802,6 +802,38 @@ async def api_bootstrap(request: Request) -> Response:
     )
 
 
+_DASHBOARD_ACTIVE_STATUSES = {"starting", "running", "stopping", "retrying"}
+
+
+async def _dashboard_standalone_sessions(
+    machine: str, sessions: list[dict[str, Any]], first_page: dict[str, Any]
+) -> list[dict[str, Any]]:
+    unmatched = {row["session_id"] for row in sessions if row.get("session_id")}
+    counts = first_page.get("counts") or {}
+    active_count = sum(counts.get(status, 0) for status in _DASHBOARD_ACTIVE_STATUSES)
+    page = first_page
+    offset = 0
+    while unmatched:
+        unmatched.difference_update(
+            job.get("session_id") for job in page.get("jobs", [])
+            if job.get("status") in _DASHBOARD_ACTIVE_STATUSES
+        )
+        next_offset = page.get("next_offset")
+        if not unmatched or next_offset is None or next_offset >= active_count:
+            break
+        if next_offset <= offset:
+            raise RuntimeError("Job pagination did not advance")
+        offset = next_offset
+        with suppress_audit():
+            page = await _machine_dispatch(
+                machine,
+                lambda start=offset: list_jobs(include_finished=False, offset=start),
+                "job_list",
+                {"include_finished": False, "offset": offset},
+            )
+    return [session for session in sessions if session.get("session_id") in unmatched]
+
+
 async def api_dashboard(request: Request) -> Response:
     settings = get_settings()
     machine = str(request.query_params.get("machine") or "local")
@@ -885,12 +917,18 @@ async def api_dashboard(request: Request) -> Response:
         *_dashboard_alerts(machine_rows, system, alert_jobs, audit_entries, current_version),
         *source_alerts,
     ]
-    active_statuses = {"starting", "running", "stopping", "retrying"}
-    active_jobs = [job for job in jobs if job.get("status") in active_statuses]
-    job_session_ids = {str(job.get("session_id") or "") for job in active_jobs}
-    standalone_sessions = [
-        session for session in sessions if str(session.get("session_id") or "") not in job_session_ids
-    ]
+    active_jobs = [job for job in jobs if job.get("status") in _DASHBOARD_ACTIVE_STATUSES]
+    try:
+        standalone_sessions = await _dashboard_standalone_sessions(machine, sessions, jobs_payload)
+    except Exception as exc:
+        _LOGGER.debug("Dashboard session classification failed", exc_info=True)
+        standalone_sessions = []
+        alerts.append({
+            "severity": "warning",
+            "title": "Standalone sessions unavailable",
+            "detail": f"{type(exc).__name__}: {exc}",
+            "node": machine,
+        })
     severity_rank = {"info": 0, "warning": 1, "critical": 2}
     alerts.sort(
         key=lambda alert: severity_rank.get(str(alert.get("severity")), 0),
