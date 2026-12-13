@@ -85,6 +85,7 @@ export function AuditScreen({
   const [dialog, setDialog] = useState<AuditDialog>({ type: "none" })
   const [loading, setLoading] = useState(true)
   const [loaded, setLoaded] = useState(false)
+  const [detailError, setDetailError] = useState<{ id: string; message: string } | null>(null)
   const [detail, setDetail] = useState<AuditEntry | null>(null)
   const [activePane, setActivePane] = useState<AuditPane>("list")
   const [previewBounds, setPreviewBounds] = useState({ columns: 8, rows: 4 })
@@ -190,6 +191,7 @@ export function AuditScreen({
     detailController.current = controller
     const requestId = ++detailRequest.current
     setDetail(null)
+    setDetailError(null)
     if (!current?.id) return () => controller.abort()
     void api
       .auditDetail(
@@ -204,7 +206,9 @@ export function AuditScreen({
       })
       .catch((error) => {
         if (requestId === detailRequest.current && !controller.signal.aborted) {
-          setStatus(`Audit detail: ${formatError(error)}`)
+          const message = formatError(error)
+          setDetailError({ id: current.id!, message })
+          setStatus(`Audit detail: ${message}`)
         }
       })
     return () => {
@@ -395,7 +399,9 @@ export function AuditScreen({
             gap: 1,
           }}
         >
-          {displayed ? (
+          {detailError && detailError.id === current?.id ? (
+            <EmptyState title="Call details unavailable" detail={detailError.message} />
+          ) : displayed ? (
             <>
               <box style={{ height: 1, flexDirection: "row" }}>
                 <text fg={colors.accent} attributes={1} content={displayed.tool || displayed.event} />
