@@ -180,35 +180,45 @@ function ResourceBars({ system, width }: { system: DashboardSystem; width: numbe
 }
 
 function NodeFleet({ payload, width, rows }: { payload: DashboardPayload; width: number; rows: number }) {
-  const machines = payload.machines.machines.slice(0, Math.max(2, rows))
+  const [height, setHeight] = useState(0)
+  const fleet = payload.machines.machines
+  const rowHeight = width >= 44 && (height >= 3 || fleet.length === 1) ? 2 : 1
+  const overflow = fleet.length > rows || fleet.length * rowHeight > height
+  const capacity = Math.floor((height - (overflow ? 1 : 0)) / rowHeight)
+  const machines = fleet.slice(0, Math.max(0, Math.min(rows, capacity)))
   return (
-    <Panel title={`Node fleet · ${payload.machines.counts.online || 0}/${payload.machines.counts.total || machines.length} online`} active accent={colors.accent} activeBackground={colors.panel} style={{ flexGrow: 1, padding: 1 }}>
-      {machines.map((machine) => {
-        const online = machine.status === "online"
-        const info = machine.info || {}
-        const queue = typeof info.queue_depth === "number" ? info.queue_depth : (machine as Machine & { queue_depth?: number }).queue_depth
-        const age = machine.name === "local" || online ? "now" : formatAge(machine.last_seen)
-        return (
-          <box key={machine.name} style={{ height: width >= 44 ? 3 : 2, flexDirection: "column", marginBottom: 1 }}>
-            <box style={{ flexDirection: "row" }}>
-              <text fg={online ? theme.green : theme.red} content={online ? "● " : "○ "} />
-              <text fg={theme.text} attributes={1} content={truncate(machine.name, Math.max(8, width - 26))} />
-              <box style={{ flexGrow: 1 }} />
-              <text fg={theme.faint} content={`${machineVersion(machine)}  ${age}`} />
+    <Panel title={`Node fleet · ${payload.machines.counts.online || 0}/${payload.machines.counts.total || fleet.length} online`} active accent={colors.accent} activeBackground={colors.panel} style={{ flexGrow: 1, paddingLeft: 1, paddingRight: 1 }}>
+      <box
+        style={{ flexGrow: 1, flexBasis: 0, overflow: "hidden" }}
+        onSizeChange={function (this: { height: number }) { setHeight(this.height) }}
+      >
+        {machines.map((machine) => {
+          const online = machine.status === "online"
+          const info = machine.info || {}
+          const queue = typeof info.queue_depth === "number" ? info.queue_depth : (machine as Machine & { queue_depth?: number }).queue_depth
+          const age = machine.name === "local" || online ? "now" : formatAge(machine.last_seen)
+          return (
+            <box key={machine.name} style={{ height: rowHeight, flexDirection: "column" }}>
+              <box style={{ flexDirection: "row", height: 1, overflow: "hidden" }}>
+                <text fg={online ? theme.green : theme.red} content={online ? "● " : "○ "} />
+                <text fg={theme.text} attributes={1} content={truncate(machine.name, Math.max(8, width - 26))} />
+                <box style={{ flexGrow: 1 }} />
+                <text fg={theme.faint} content={`${machineVersion(machine)}  ${age}`} />
+              </box>
+              {rowHeight === 2 && (
+                <text
+                  wrapMode="none"
+                  fg={theme.faint}
+                  content={`${truncate(machine.workdir || "—", Math.max(12, width - 24))}${queue ? `  queue ${queue}` : ""}`}
+                />
+              )}
             </box>
-            {width >= 44 && (
-              <text
-                fg={theme.faint}
-                content={`${truncate(machine.workdir || "—", Math.max(12, width - 24))}${queue ? `  queue ${queue}` : ""}`}
-              />
-            )}
-          </box>
-        )
-      })}
-      {payload.machines.machines.length > machines.length && (
-        <text fg={theme.blue} content={`+${payload.machines.machines.length - machines.length} more nodes`} />
-      )}
-      <box style={{ flexGrow: 1 }} />
+          )
+        })}
+        {payload.machines.machines.length > machines.length && (
+          <text fg={theme.blue} content={`+${payload.machines.machines.length - machines.length} more nodes`} />
+        )}
+      </box>
       <ResourceBars system={payload.system} width={width} />
     </Panel>
   )
