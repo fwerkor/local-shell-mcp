@@ -950,6 +950,7 @@ async def api_dashboard(request: Request) -> Response:
             "jobs": active_jobs[:12],
             "job_counts": jobs_payload.get("counts") or {},
             "sessions": standalone_sessions[:12],
+            "standalone_session_count": len(standalone_sessions),
             "session_count": len(sessions),
             "alerts": alerts[:12],
             "activity": _dashboard_activity(audit_entries),

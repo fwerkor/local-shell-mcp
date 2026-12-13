@@ -239,6 +239,7 @@ export interface DashboardPayload {
   jobs: DashboardJob[]
   job_counts: Record<string, number>
   sessions: TerminalSession[]
+  standalone_session_count?: number
   session_count: number
   alerts: DashboardAlert[]
   activity: DashboardActivity[]

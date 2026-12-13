@@ -158,7 +158,7 @@ def test_dashboard_api_returns_macro_snapshot(tmp_path, monkeypatch):
         return {
             "sessions": [
                 {"session_id": "job-session", "backend": "tmux"},
-                {"session_id": "manual", "backend": "tmux"},
+                *({"session_id": f"manual-{i}", "backend": "tmux"} for i in range(15)),
             ]
         }
 
@@ -204,8 +204,9 @@ def test_dashboard_api_returns_macro_snapshot(tmp_path, monkeypatch):
     assert payload["health"] == "attention"
     assert payload["machines"]["counts"]["total"] == 2
     assert [job["job_id"] for job in payload["jobs"]] == ["job-1"]
-    assert [session["session_id"] for session in payload["sessions"]] == ["manual"]
-    assert payload["session_count"] == 2
+    assert [session["session_id"] for session in payload["sessions"]] == [f"manual-{i}" for i in range(12)]
+    assert payload["session_count"] == 16
+    assert payload["standalone_session_count"] == 15
     assert payload["audit_total_24h"] == 2
     assert any(alert["title"] == "remote-a is offline" for alert in payload["alerts"])
     assert any("MCP call failure" in alert["title"] for alert in payload["alerts"])

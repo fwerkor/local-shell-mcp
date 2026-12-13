@@ -93,6 +93,10 @@ function activeJobCount(payload: DashboardPayload): number {
   return [...ACTIVE_JOB_STATUSES].reduce((total, status) => total + (payload.job_counts[status] || 0), 0)
 }
 
+function activeWorkloadCount(payload: DashboardPayload): number {
+  return activeJobCount(payload) + (payload.standalone_session_count ?? payload.sessions.length)
+}
+
 function MetricCard({
   title,
   value,
@@ -252,7 +256,7 @@ function ActiveWorkloads({ payload, width, rows }: { payload: DashboardPayload; 
   const remaining = Math.max(0, rows - jobRows.length)
   const sessions = payload.sessions.slice(0, remaining)
   return (
-    <Panel title={`Active workloads · ${activeJobCount(payload) + payload.sessions.length}`} style={{ flexGrow: 1, paddingTop: 1 }}>
+    <Panel title={`Active workloads · ${activeWorkloadCount(payload)}`} style={{ flexGrow: 1, paddingTop: 1 }}>
       {jobRows.length === 0 && sessions.length === 0 ? (
         <EmptyState title="No active workloads" detail="Jobs and sessions will appear here" />
       ) : (
@@ -512,7 +516,7 @@ export function MinimalDashboard({ payload, width }: { payload: DashboardPayload
   const alert = payload.alerts[0]
   const workload = payload.jobs[0]
   const session = payload.sessions[0]
-  const workloadCount = activeJobCount(payload) + payload.sessions.length
+  const workloadCount = activeWorkloadCount(payload)
   return (
     <box style={{ flexGrow: 1, flexDirection: "column", gap: 1 }}>
       <Panel title="System overview" active accent={colors.accent} activeBackground={colors.panel} style={{ height: 4, paddingLeft: 1, paddingRight: 1 }}>
