@@ -9,6 +9,7 @@ from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
 import local_shell_mcp.human_ui as ui
+from local_shell_mcp.audit import _audit_summary_entry, _coalesce_audit_records
 from local_shell_mcp.settings import get_settings
 
 
@@ -123,6 +124,22 @@ def test_dashboard_helpers_build_alerts_and_activity(tmp_path, monkeypatch):
         ]
     )
     assert [item["kind"] for item in activity] == ["success", "failed", "running"]
+
+
+def test_dashboard_activity_distinguishes_unpaired_ends_from_pending_starts():
+    entries = _coalesce_audit_records(
+        [
+            {"event": "mcp_tool_call_end", "call_id": "a", "tool": "file_read", "ok": True, "duration_ms": 0},
+            {"event": "mcp_tool_call_end", "call_id": "b", "tool": "file_write", "ok": False},
+            {"event": "mcp_tool_call_start", "call_id": "c", "tool": "run_shell"},
+        ]
+    )
+    activity = ui._dashboard_activity([_audit_summary_entry(entry) for entry in entries])
+    assert {row["title"]: row["kind"] for row in activity} == {
+        "file_read": "success",
+        "file_write": "failed",
+        "run_shell": "running",
+    }
 
 
 def test_dashboard_api_returns_macro_snapshot(tmp_path, monkeypatch):
