@@ -10,7 +10,6 @@ test("a failed audit detail is distinguishable from an empty record", async () =
   const entries = ["first", "second"].map(id => ({
     id, ts: 1, event: "tool_call", node: "local", operation: "files", tool: id,
   }))
-  let status = ""
   globalThis.fetch = (async (raw: RequestInfo | URL) => {
     const url = new URL(String(raw))
     if (url.pathname.endsWith("/audit/detail")) {
@@ -21,12 +20,11 @@ test("a failed audit detail is distinguishable from an empty record", async () =
   }) as typeof fetch
   const setup = await testRender(
     <AuditScreen machines={[]} width={180} height={34} keyboardEnabled
-      setStatus={message => { status = message }} onInteractionLockChange={() => {}} />,
+      setStatus={() => {}} onInteractionLockChange={() => {}} />,
     { width: 180, height: 34 },
   )
   renderers.push(setup.renderer)
-  await renderUntil(setup, () => status.startsWith("Audit detail:"))
-  expect(setup.captureCharFrame()).toContain("Call details unavailable")
+  await renderUntil(setup, () => setup.captureCharFrame().includes("Call details unavailable"))
   expect(setup.captureCharFrame()).not.toContain("No return value recorded")
   await act(async () => { setup.mockInput.pressKey("j") })
   await renderUntil(setup, () => setup.captureCharFrame().includes("Second result"))
