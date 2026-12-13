@@ -11,6 +11,7 @@ import {
   eventTitle,
   formatBytes,
   formatCountdown,
+  formatDuration,
   isOperationalActivityEvent,
   joinPath,
   mergeActivityEvents,
@@ -26,6 +27,16 @@ import {
 } from "./live-workspace-utils"
 
 describe("live workspace utilities", () => {
+  test("activity durations carry rounded seconds into the next minute", () => {
+    expect(formatDuration(0)).toBe("0 ms")
+    expect(formatDuration(undefined)).toBe("")
+    expect(formatDuration(59_499)).toBe("59 s")
+    expect(formatDuration(59_500)).toBe("1m 0s")
+    expect(formatDuration(119_499)).toBe("1m 59s")
+    expect(formatDuration(119_500)).toBe("2m 0s")
+    expect(formatDuration(120_000)).toBe("2m 0s")
+  })
+
   test("activity rerenders keep the newest edge pinned but preserve historical reading position", () => {
     const following = captureReverseFeedScrollState(0, 1_000, 300)
     expect(restoreReverseFeedScrollTop(following, 1_120, 300)).toBe(0)
