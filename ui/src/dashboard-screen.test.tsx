@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { testRender } from "@opentui/react/test-utils"
 import { act, useState } from "react"
-import { Alerts, MinimalDashboard } from "./dashboard-screen"
+import { Alerts, MinimalDashboard, SystemTrends } from "./dashboard-screen"
 import type { DashboardAlert, DashboardPayload } from "./types"
 
 const renderers: Array<{ destroy: () => void }> = []
@@ -287,4 +287,17 @@ describe("Dashboard alerts", () => {
       }
     }
   })
+})
+
+test("compact system trends show combined receive and transmit throughput", async () => {
+  const payload = { system: { timestamp: 1, network_rx_bps: 1024, network_tx_bps: 2048 } }
+  const setup = await testRender(
+    <SystemTrends payload={payload} history={[]} width={64} height={10} large={false} />,
+    { width: 64, height: 10 },
+  )
+  renderers.push(setup.renderer)
+
+  await act(async () => setup.renderOnce())
+  const networkRow = setup.captureCharFrame().split("\n").find((row) => row.includes("Network"))
+  expect(networkRow).toContain("3.0 KiB/s")
 })
