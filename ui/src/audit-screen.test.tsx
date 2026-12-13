@@ -6,6 +6,37 @@ import { AuditScreen } from "./audit-screen"
 const originalFetch = globalThis.fetch
 const renderers: Array<{ destroy: () => void }> = []
 
+test("unpaired audit ends keep their known outcomes and durations", async () => {
+  const entries = [
+    { id: "a", ok: false, status: "unpaired", duration_ms: 0 },
+    { id: "b", ok: true, status: "unpaired", duration_ms: 60_000 },
+    { id: "c", status: "running" },
+  ].map(entry => ({ ...entry, ts: 1, event: "mcp_tool_call", node: "local",
+    paired: false, operation: "files", tool: entry.id }))
+  globalThis.fetch = (async (raw: RequestInfo | URL) => {
+    const url = new URL(String(raw))
+    if (url.pathname.endsWith("/audit/detail")) {
+      return success(entries.find(entry => entry.id === url.searchParams.get("id")))
+    }
+    return success({ entries, count: entries.length, total_matched: entries.length })
+  }) as typeof fetch
+  const setup = await testRender(
+    <AuditScreen machines={[]} width={180} height={34} keyboardEnabled
+      setStatus={() => {}} onInteractionLockChange={() => {}} />,
+    { width: 180, height: 34 },
+  )
+  renderers.push(setup.renderer)
+  const frame = () => setup.captureCharFrame()
+  await renderUntil(setup, () => frame().includes("0 ms"))
+  expect(frame()).toContain("FAILED (UNPAIRED)")
+  await act(async () => { setup.mockInput.pressKey("j") })
+  await renderUntil(setup, () => frame().includes("60.00 s"))
+  expect(frame()).toContain("SUCCESS (UNPAIRED)")
+  await act(async () => { setup.mockInput.pressKey("j") })
+  await renderUntil(setup, () => frame().includes("RUNNING"))
+  expect(frame()).not.toContain("60.00 s")
+})
+
 test("a failed audit detail is distinguishable from an empty record", async () => {
   const entries = ["first", "second"].map(id => ({
     id, ts: 1, event: "tool_call", node: "local", operation: "files", tool: id,

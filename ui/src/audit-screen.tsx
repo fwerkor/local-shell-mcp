@@ -37,18 +37,23 @@ const TIME_RANGES = [
   { label: "All", seconds: 0 },
 ]
 
+function auditOutcome(entry: AuditEntry): "FAILED" | "SUCCESS" | undefined {
+  if (entry.ok === false || entry.error || entry.status === "failed") return "FAILED"
+  if (entry.ok === true || entry.status === "success") return "SUCCESS"
+}
+
 function entryColor(entry: AuditEntry): string {
-  if (entry.paired === false) return theme.yellow
-  if (entry.ok === false || entry.error || entry.status === "failed") return theme.red
-  if (entry.ok === true || entry.status === "success") return theme.green
-  if (entry.event.endsWith("_start")) return theme.yellow
+  const outcome = auditOutcome(entry)
+  if (outcome === "FAILED") return theme.red
+  if (outcome === "SUCCESS") return theme.green
+  if (entry.paired === false || entry.event.endsWith("_start")) return theme.yellow
   return theme.muted
 }
 
 function statusLabel(entry: AuditEntry): string {
+  const outcome = auditOutcome(entry)
+  if (outcome) return entry.paired === false ? `${outcome} (UNPAIRED)` : outcome
   if (entry.paired === false) return entry.status === "running" ? "RUNNING" : "UNPAIRED"
-  if (entry.ok === false || entry.error || entry.status === "failed") return "FAILED"
-  if (entry.ok === true || entry.status === "success") return "SUCCESS"
   return entry.status?.toUpperCase() || "EVENT"
 }
 
