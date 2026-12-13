@@ -395,7 +395,9 @@ def test_dashboard_api_alerts_include_failures_outside_active_job_page(tmp_path,
     assert all(row["status"] == "running" for row in payload["jobs"])
     assert payload["health"] == "attention"
     assert any(
-        alert["title"] == "Job failed-old-start failed" and alert["detail"] == "GPU out of memory"
+        alert["title"] == "Job failed-old-start failed"
+        and alert["detail"] == "GPU out of memory"
+        and alert["node"] == "local"
         for alert in payload["alerts"]
     )
 
@@ -446,10 +448,9 @@ def test_remote_dashboard_requests_bounded_failure_summaries(tmp_path, monkeypat
     assert ("node1", "job_list", {"include_finished": False, "offset": 1}) in seen
     assert [row["session_id"] for row in payload["sessions"]] == ([] if page_fails else ["manual"])
     assert any(alert["title"] == "Standalone sessions unavailable" for alert in payload["alerts"]) == page_fails
-    assert any(
-        alert["title"] == "Job failed failed" and alert["detail"] == "OOM"
-        for alert in payload["alerts"]
-    )
+    failure = next(alert for alert in payload["alerts"] if alert["title"] == "Job failed failed")
+    assert failure["detail"] == "OOM"
+    assert failure["node"] == "node1"
 
 
 def test_dashboard_job_alert_age_uses_the_same_timestamp_as_the_recent_filter(monkeypatch):

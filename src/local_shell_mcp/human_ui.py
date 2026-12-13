@@ -270,7 +270,7 @@ def _dashboard_alerts(
                 "severity": "warning",
                 "title": f"Job {job.get('name') or job.get('job_id')} {job.get('status')}",
                 "detail": str(job.get("error") or job.get("command") or "Tracked job needs attention"),
-                "node": "local",
+                "node": job.get("machine") or "local",
                 "age_s": age_s,
             }
         )
@@ -918,7 +918,10 @@ async def api_dashboard(request: Request) -> Response:
     version = version_info()
     current_version = str(version.get("version") or "unknown")
     # The first page is active-first; failed jobs may fall outside it entirely.
-    alert_jobs = jobs_payload.get("recent_failures", jobs)
+    alert_jobs = [
+        {**job, "machine": machine}
+        for job in jobs_payload.get("recent_failures", jobs)
+    ]
     # Stable severity sorting keeps missing data sources ahead of other warnings.
     alerts = [
         *source_alerts,
