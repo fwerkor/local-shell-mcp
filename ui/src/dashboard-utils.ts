@@ -17,7 +17,7 @@ export function dashboardLayout(width: number, height: number): DashboardLayout 
 }
 
 export function clampPercent(value?: number | null): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) return 0
+  if (typeof value !== "number" || !Number.isFinite(value)) return Number.NaN
   return Math.max(0, Math.min(100, value))
 }
 
