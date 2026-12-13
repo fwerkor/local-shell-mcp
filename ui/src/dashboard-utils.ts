@@ -108,3 +108,10 @@ export function truncate(value: string, width: number): string {
   if (width === 1) return "…"
   return `${value.slice(0, width - 1)}…`
 }
+
+export function formatActivityTime(timestamp?: number | null): string {
+  if (timestamp == null) return "--:--"
+  const date = new Date(timestamp * 1000)
+  if (!Number.isFinite(date.getTime())) return "--:--"
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`
+}
