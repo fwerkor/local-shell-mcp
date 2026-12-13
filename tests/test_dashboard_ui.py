@@ -273,6 +273,38 @@ def test_dashboard_api_prioritizes_critical_alerts_before_truncation(tmp_path, m
     assert payload["alerts"][0]["title"] == "Workspace disk is 96% full"
 
 
+def test_dashboard_source_warnings_survive_offline_nodes_and_clear_on_recovery(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    nodes = [{"name": f"node-{index}", "status": "offline"} for index in range(15)]
+    monkeypatch.setattr(ui, "_machine_rows", lambda: {"machines": nodes, "counts": {"offline": 15}})
+    monkeypatch.setattr(ui, "_local_system_snapshot", lambda: {"disk_percent": 96})
+
+    async def shells():
+        return {"sessions": []}
+
+    async def jobs(**kwargs):
+        return {"jobs": [], "counts": {}}
+
+    def audit(**kwargs):
+        raise RuntimeError("audit unavailable")
+
+    monkeypatch.setattr(ui, "list_shells", shells)
+    monkeypatch.setattr(ui, "list_jobs", jobs)
+    monkeypatch.setattr(ui, "query_audit", audit)
+    client = TestClient(Starlette(routes=ui.ui_routes()))
+
+    alerts = client.get("/api/ui/dashboard").json()["data"]["alerts"]
+    assert len(alerts) == 12
+    assert alerts[0]["severity"] == "critical"
+    assert alerts[1]["title"] == "Audit activity unavailable"
+
+    monkeypatch.setattr(ui, "query_audit", lambda **kwargs: {"entries": []})
+    recovered = client.get("/api/ui/dashboard").json()["data"]["alerts"]
+    assert len(recovered) == 12
+    assert recovered[1]["title"] == "node-0 is offline"
+    assert all(alert["title"] != "Audit activity unavailable" for alert in recovered)
+
+
 def test_native_file_write_accepts_base64_uploads(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)
     client = TestClient(Starlette(routes=ui.ui_routes()))

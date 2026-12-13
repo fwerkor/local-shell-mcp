@@ -881,9 +881,10 @@ async def api_dashboard(request: Request) -> Response:
     current_version = str(version.get("version") or "unknown")
     # The first page is active-first; failed jobs may fall outside it entirely.
     alert_jobs = jobs_payload.get("recent_failures", jobs)
+    # Stable severity sorting keeps missing data sources ahead of other warnings.
     alerts = [
-        *_dashboard_alerts(machine_rows, system, alert_jobs, audit_entries, current_version),
         *source_alerts,
+        *_dashboard_alerts(machine_rows, system, alert_jobs, audit_entries, current_version),
     ]
     active_statuses = {"starting", "running", "stopping", "retrying"}
     active_jobs = [job for job in jobs if job.get("status") in active_statuses]
