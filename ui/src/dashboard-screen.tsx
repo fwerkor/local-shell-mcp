@@ -357,14 +357,18 @@ function LargeChart({
   )
 }
 
-function SystemTrends({
+function networkThroughput(system: DashboardPayload["system"]): number {
+  return (system.network_rx_bps ?? 0) + (system.network_tx_bps ?? 0)
+}
+
+export function SystemTrends({
   payload,
   history,
   width,
   height,
   large,
 }: {
-  payload: DashboardPayload
+  payload: Pick<DashboardPayload, "system">
   history: TrendSample[]
   width: number
   height: number
@@ -372,6 +376,7 @@ function SystemTrends({
 }) {
   const cpu = history.map((sample) => sample.cpu)
   const memory = history.map((sample) => sample.memory)
+  const currentNetwork = networkThroughput(payload.system)
   const networkRaw = history.map((sample) => sample.network)
   const networkPeak = Math.max(1, ...networkRaw)
   const network = networkRaw.map((value) => (value / networkPeak) * 100)
@@ -387,7 +392,7 @@ function SystemTrends({
           ["CPU", payload.system.cpu_percent, cpu, theme.green, "%"],
           ["Memory", payload.system.memory_percent, memory, theme.blue, "%"],
           ...(width >= 52 ? [["Disk", payload.system.disk_percent, history.map((sample) => sample.disk), theme.magenta, "%"]] : []),
-          ...(width >= 58 ? [["Network", payload.system.network_rx_bps || 0, network, theme.orange, ""]] : []),
+          ...(width >= 58 ? [["Network", currentNetwork, network, theme.orange, ""]] : []),
         ].map(([label, current, values, color, suffix]) => (
           <box key={String(label)} style={{ height: 1, flexDirection: "row", alignItems: "center" }}>
             <text fg={theme.faint} content={`${String(label).padEnd(9)} `} />
@@ -425,7 +430,7 @@ function SystemTrends({
         />
         <LargeChart
           title="Network throughput"
-          value={formatRate((payload.system.network_rx_bps || 0) + (payload.system.network_tx_bps || 0))}
+          value={formatRate(currentNetwork)}
           detail={`peak ${formatRate(networkPeak)}`}
           values={network}
           color={theme.orange}
@@ -575,7 +580,6 @@ export function DashboardScreen({
       const next = await api.dashboard(nextController.signal)
       if (nextController.signal.aborted || requestId !== request.current) return
       setPayload(next)
-      const network = (next.system.network_rx_bps || 0) + (next.system.network_tx_bps || 0)
       setHistory((current) => [
         ...current,
         {
@@ -583,7 +587,7 @@ export function DashboardScreen({
           cpu: clampPercent(next.system.cpu_percent),
           memory: clampPercent(next.system.memory_percent),
           disk: clampPercent(next.system.disk_percent),
-          network,
+          network: networkThroughput(next.system),
           load: clampPercent(((next.system.load_1m || 0) / Math.max(1, next.system.cpu_count || 1)) * 100),
         },
       ].slice(-72))
