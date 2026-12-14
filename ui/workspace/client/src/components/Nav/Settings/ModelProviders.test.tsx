@@ -490,6 +490,9 @@ it('opens a deletion confirmation dialog before issuing a delete', async () => {
 
 it('uses direct network mode for discovery and saving only when selected', async () => {
   await addChannel();
+  const advanced = screen.getByText('Advanced Settings');
+  expect(advanced.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(advanced);
   fireEvent.click(screen.getByLabelText('Connect directly (ignore environment proxies)'));
   await screen.findByText('Discovered 2 models');
   expect(post).toHaveBeenLastCalledWith(path + '/discover', expect.objectContaining({
