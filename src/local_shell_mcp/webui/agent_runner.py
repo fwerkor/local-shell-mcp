@@ -2136,13 +2136,20 @@ class AgentRunner:
                     raise RuntimeSafetyError('Assembled model context was blocked by content protection')
             return prepared
 
+        def buffer_root_stream(source):
+            # Graph/delegated nodes share cancellation and checkpoint ordering.
+            # Keep their original pull-based stream until coalescing is proven
+            # compatible with parallel graph suspension and recovery.
+            if topology is not None or self.graph_node or self.namespace:
+                return source
+            from .stream_deltas import coalesce_deltas
+
+            return coalesce_deltas(source)
+
         async def stream_tools_with_media(profile, messages, **kwargs):
             prepared = await prepared_provider_messages(messages)
             from contextlib import aclosing
-
-            from .stream_deltas import coalesce_deltas
-
-            async with aclosing(coalesce_deltas(
+            async with aclosing(buffer_root_stream(
                 self._stream_with_image_fallback(self.stream_tools, profile, prepared, **kwargs),
             )) as source:
                 async for event in source:
@@ -2151,10 +2158,7 @@ class AgentRunner:
         async def stream_text_with_media(profile, messages, **kwargs):
             prepared = await prepared_provider_messages(messages)
             from contextlib import aclosing
-
-            from .stream_deltas import coalesce_deltas
-
-            async with aclosing(coalesce_deltas(
+            async with aclosing(buffer_root_stream(
                 self._stream_with_image_fallback(self.stream_text, profile, prepared, **kwargs),
             )) as source:
                 async for event in source:
