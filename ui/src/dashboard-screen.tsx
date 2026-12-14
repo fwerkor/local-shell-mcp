@@ -383,8 +383,9 @@ export function SystemTrends({
   const memory = history.map((sample) => sample.memory)
   const currentNetwork = networkThroughput(payload.system)
   const networkRaw = history.map((sample) => sample.network)
-  const networkPeak = Math.max(1, ...networkRaw)
-  const network = networkRaw.map((value) => (value / networkPeak) * 100)
+  const networkPeak = Math.max(...networkRaw.filter(Number.isFinite))
+  const networkScale = networkPeak > 0 ? networkPeak : 1
+  const network = networkRaw.map((value) => (value / networkScale) * 100)
   const chartWidth = Math.max(10, Math.floor((width - 8) / 3))
   const chartHeight = Math.max(8, height - 6)
   const rangeLabel = trendRangeLabel(history.map((sample) => sample.timestamp))

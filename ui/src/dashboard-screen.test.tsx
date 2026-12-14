@@ -326,3 +326,15 @@ test("minimal dashboard counts standalone sessions beyond the preview", async ()
   await act(async () => setup.renderOnce())
   expect(setup.captureCharFrame()).toContain("Active workloads · 17")
 })
+
+test("idle network history shows a zero peak without a synthetic byte per second", async () => {
+  const payload = { system: { timestamp: 1, network_rx_bps: 0, network_tx_bps: 0 } }
+  const history = [{ timestamp: 1, cpu: 0, memory: 0, disk: 0, load: 0, network: 0 }]
+  const setup = await testRender(
+    <SystemTrends payload={payload} history={history} width={150} height={20} large />,
+    { width: 150, height: 20 },
+  )
+  renderers.push(setup.renderer)
+  await act(async () => setup.renderOnce())
+  expect(setup.captureCharFrame()).toContain("peak 0 B/s")
+})
