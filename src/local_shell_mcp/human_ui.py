@@ -258,22 +258,26 @@ def _dashboard_alerts(
         )
 
     now = time.time()
-    recent_failed_jobs = [
-        job
-        for job in jobs
-        if job.get("status") in {"failed", "lost"}
-        and now - float(job.get("updated_at") or job.get("created_at") or 0) <= 86_400
-    ]
-    for job in recent_failed_jobs[:3]:
+    job_alert_count = 0
+    for job in jobs:
+        if job.get("status") not in {"failed", "lost"}:
+            continue
+        timestamp = float(job.get("updated_at") or job.get("created_at") or 0)
+        age_s = max(0.0, now - timestamp)
+        if age_s > 86_400:
+            continue
         alerts.append(
             {
                 "severity": "warning",
                 "title": f"Job {job.get('name') or job.get('job_id')} {job.get('status')}",
                 "detail": str(job.get("error") or job.get("command") or "Tracked job needs attention"),
                 "node": "local",
-                "age_s": max(0.0, now - float(job.get("updated_at") or now)),
+                "age_s": age_s,
             }
         )
+        job_alert_count += 1
+        if job_alert_count == 3:
+            break
 
     failed_calls = [
         entry
