@@ -1,3 +1,4 @@
+import type { Renderable } from "@opentui/core"
 import { useKeyboard, useRenderer } from "@opentui/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { api, formatError } from "./api"
@@ -269,12 +270,30 @@ function ActiveWorkloads({ payload, width, rows }: { payload: DashboardPayload; 
   )
 }
 
+function DashboardAlerts({ alerts }: { alerts: DashboardAlert[] }) {
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const linesPerAlert = size.width >= 34 ? 2 : 1
+  const available = Math.max(0, size.height - 2)
+  const overflow = alerts.length * linesPerAlert > available
+  const rows = Math.max(1, Math.floor((overflow ? available - 1 : available) / linesPerAlert))
+  return (
+    <box
+      style={{ flexGrow: 1, overflow: "hidden" }}
+      onSizeChange={function (this: Renderable) {
+        setSize({ width: this.width, height: this.height })
+      }}
+    >
+      {size.width > 0 && <Alerts alerts={alerts} width={size.width} rows={rows} />}
+    </box>
+  )
+}
+
 export function Alerts({ alerts, width, rows }: { alerts: DashboardAlert[]; width: number; rows: number }) {
   const visible = alerts.slice(0, rows)
   const contentWidth = Math.max(1, width - 4)
   const titleWidth = Math.max(1, contentWidth - 6)
   return (
-    <Panel title={`Needs attention · ${alerts.length}`} style={{ flexGrow: 1, padding: 1 }}>
+    <Panel title={`Needs attention · ${alerts.length}`} style={{ flexGrow: 1, paddingLeft: 1, paddingRight: 1 }}>
       {visible.length === 0 ? (
         <box style={{ flexGrow: 1, alignItems: "center", justifyContent: "center" }}>
           <text fg={theme.green} content={width >= 44 ? "✓ No active alerts" : "✓ No issues"} />
@@ -508,7 +527,7 @@ function CompactDashboard({ payload, history, width, height }: { payload: Dashbo
       </box>
       <box style={{ flexGrow: 1, flexDirection: "row", gap: 1 }}>
         <box style={{ width: "58%" }}><SystemTrends payload={payload} history={history} width={Math.floor(width * 0.58)} height={panelHeight} large={false} /></box>
-        <box style={{ flexGrow: 1 }}><Alerts alerts={payload.alerts} width={Math.floor(width * 0.42)} rows={4} /></box>
+        <DashboardAlerts alerts={payload.alerts} />
       </box>
     </>
   )
@@ -646,7 +665,7 @@ export function DashboardScreen({
           <box style={{ height: Math.max(13, Math.floor((height - 10) * 0.43)), flexDirection: "row", gap: 1 }}>
             <box style={{ width: "31%" }}><NodeFleet payload={payload} width={Math.floor(width * 0.31)} rows={denseRows} /></box>
             <box style={{ flexGrow: 1 }}><ActiveWorkloads payload={payload} width={Math.floor(width * 0.39)} rows={denseRows + 1} /></box>
-            <box style={{ width: "29%" }}><Alerts alerts={payload.alerts} width={Math.floor(width * 0.29)} rows={denseRows} /></box>
+            <box style={{ width: "29%" }}><DashboardAlerts alerts={payload.alerts} /></box>
           </box>
           <box style={{ flexGrow: 1, flexDirection: "row", gap: 1 }}>
             <box style={{ width: "56%" }}><SystemTrends payload={payload} history={history} width={Math.floor(width * 0.56)} height={Math.max(12, Math.floor((height - 10) * 0.48))} large /></box>
