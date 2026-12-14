@@ -241,7 +241,7 @@ function WorkloadRow({
 }) {
   const name = job.name || job.job_id || job.command || "tracked job"
   return (
-    <box style={{ height: 2, flexDirection: "row", alignItems: "center", paddingLeft: 1, paddingRight: 1 }}>
+    <box style={{ height: 1, overflow: "hidden", flexDirection: "row", alignItems: "center", paddingLeft: 1, paddingRight: 1 }}>
       <text fg={statusColor(job.status)} content="● " />
       <text fg={theme.text} attributes={1} content={truncate(name, Math.max(8, width - 30))} />
       <box style={{ flexGrow: 1 }} />
@@ -252,7 +252,7 @@ function WorkloadRow({
 
 function SessionRow({ session, width }: { session: TerminalSession; width: number }) {
   return (
-    <box style={{ height: 2, flexDirection: "row", alignItems: "center", paddingLeft: 1, paddingRight: 1 }}>
+    <box style={{ height: 1, overflow: "hidden", flexDirection: "row", alignItems: "center", paddingLeft: 1, paddingRight: 1 }}>
       <text fg={theme.magenta} content="◆ " />
       <text fg={theme.muted} content={truncate(session.session_id, Math.max(8, width - 22))} />
       <box style={{ flexGrow: 1 }} />
@@ -271,7 +271,7 @@ function ActiveWorkloads({ payload, width, rows }: { payload: DashboardPayload; 
       {jobRows.length === 0 && sessions.length === 0 ? (
         <EmptyState title="No active workloads" detail="Jobs and sessions will appear here" />
       ) : (
-        <box style={{ flexDirection: "column", flexGrow: 1 }}>
+        <box style={{ flexDirection: "column", justifyContent: "space-evenly", flexGrow: 1 }}>
           {jobRows.map((job) => <WorkloadRow key={job.job_id || job.session_id || job.name} job={job} now={now} width={width} />)}
           {sessions.map((session) => <SessionRow key={session.session_id} session={session} width={width} />)}
         </box>
