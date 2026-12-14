@@ -2139,14 +2139,24 @@ class AgentRunner:
         async def stream_tools_with_media(profile, messages, **kwargs):
             prepared = await prepared_provider_messages(messages)
             from contextlib import aclosing
-            async with aclosing(self._stream_with_image_fallback(self.stream_tools, profile, prepared, **kwargs)) as source:
+
+            from .stream_deltas import coalesce_deltas
+
+            async with aclosing(coalesce_deltas(
+                self._stream_with_image_fallback(self.stream_tools, profile, prepared, **kwargs),
+            )) as source:
                 async for event in source:
                     yield event
 
         async def stream_text_with_media(profile, messages, **kwargs):
             prepared = await prepared_provider_messages(messages)
             from contextlib import aclosing
-            async with aclosing(self._stream_with_image_fallback(self.stream_text, profile, prepared, **kwargs)) as source:
+
+            from .stream_deltas import coalesce_deltas
+
+            async with aclosing(coalesce_deltas(
+                self._stream_with_image_fallback(self.stream_text, profile, prepared, **kwargs),
+            )) as source:
                 async for event in source:
                     yield event
 
