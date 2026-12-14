@@ -550,14 +550,6 @@ export default function ModelProviders() {
                 </div> : <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_key')}</span>
                   <input type="password" autoComplete="new-password" aria-label={localize('com_lsm_channel_model_key')} className={input} value={draft.apiKey} onChange={(event) => setDraft({ ...draft, apiKey: event.target.value })} placeholder={editor.original?.configured ? localize('com_lsm_channel_keep_key') : localize('com_lsm_channel_optional_key')} />
                 </label>}
-                {!original?.provider_plugin && !original?.auth_method && (
-                  <label className="flex items-center justify-between gap-3 text-sm font-medium text-text-primary sm:col-span-2">
-                    <span>{localize('com_lsm_channel_direct_network')}</span>
-                    <input type="checkbox" checked={draft.directNetwork}
-                      aria-label={localize('com_lsm_channel_direct_network')}
-                      onChange={(event) => setDraft({ ...draft, directNetwork: event.target.checked })} />
-                  </label>
-                )}
                 <div className="space-y-3 sm:col-span-2">
                   <label className="flex items-center justify-between gap-3 text-sm font-medium text-text-primary">
                     <span>{localize('com_lsm_channel_discover_toggle')}</span>
@@ -598,6 +590,17 @@ export default function ModelProviders() {
                     {draft.autoDiscover && <p className="text-xs text-text-tertiary">{localize('com_lsm_channel_discover_context_help')}</p>}
                   </div>}
                 </div>
+                {!original?.provider_plugin && !original?.auth_method && (
+                  <details className="space-y-3 rounded-lg border border-border-light p-3 sm:col-span-2">
+                    <summary className="cursor-pointer text-sm font-medium text-text-primary">{localize('com_ui_advanced_settings')}</summary>
+                    <label className="flex items-center justify-between gap-3 text-sm font-medium text-text-primary">
+                      <span>{localize('com_lsm_channel_direct_network')}</span>
+                      <input type="checkbox" checked={draft.directNetwork}
+                        aria-label={localize('com_lsm_channel_direct_network')}
+                        onChange={(event) => setDraft({ ...draft, directNetwork: event.target.checked })} />
+                    </label>
+                  </details>
+                )}
                 </>}
                 {draftModels.length > 0 && <details className="space-y-3 rounded-lg border border-border-light p-3 sm:col-span-2">
                   <summary className="cursor-pointer text-sm font-medium text-text-primary">{localize('com_lsm_channel_defaults')}</summary>
