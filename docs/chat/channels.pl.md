@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
+<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanały i modele
 
@@ -9,6 +9,8 @@ Otwórz moduł wyboru modeli w Chat i wpisz „Zarządzanie kanałami”. Wybier
 Kanale są własnością kontrolera, a nie osobistych użytkowników. W przypadku zautentowanej konfiguracji, zarządzanie kanalami wymaga dostępu do skopcji `admin:config`. Administrator może konfigurować wspólne kanale, bez konieczności dystrybucji kluczy API użytkownikom.
 
 W natywnych kanałach API włącz połączenie bezpośrednie (`network_mode: direct`), aby ignorować proxy HTTP środowiska podczas wykrywania modeli i generowania. Domyślny tryb (`network_mode: inherit`) zachowuje dotychczasowe działanie. Weryfikacja TLS, własne CA oraz zasada HTTPS/loopback nadal obowiązują. Kanały wirtualne dziedziczą zasady członków; wtyczki dostawców zarządzają własnymi połączeniami. Zmieniając endpoint kanału bezpośredniego, wprowadź ponownie klucz API.
+
+Jeśli resolver Controllera zwraca nieużyteczny adres prywatnego punktu końcowego HTTPS modeli, administrator Controllera może ustawić `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` jako mapę JSON nazw hostów na adresy IP, np. `{"models.internal.invalid":"192.0.2.42"}` (tylko przykład). Dotyczy to wyłącznie dokładnych nazw hostów natywnych kanałów HTTPS w trybie bezpośrednim. Gniazdo używa skonfigurowanego IP, zachowując oryginalny URL, port, nagłówek Host i weryfikację nazwy hosta TLS. Pozostałe punkty końcowe korzystają ze zwykłego rozwiązywania nazw. Nie zmienia to systemowego DNS, tras ani sieci wtyczek; używaj tylko znanych, zaufanych adresów.
 
 ![Dodanie modelu do kanala w dialogu konfiguracji kanala](../assets/chat/channel-settings.png)
 

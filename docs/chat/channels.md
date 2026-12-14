@@ -8,6 +8,8 @@ Channels are Controller-owned rather than personal chat settings. In authenticat
 
 For native API channels, enable **Connect directly** (`network_mode: direct`) to ignore environment-configured HTTP proxies for model discovery and generation. The default (`network_mode: inherit`) retains existing behavior. TLS verification, custom CA settings and the HTTPS/loopback URL policy still apply. Virtual channels inherit each member's policy; provider plugins manage their own connections. When changing the endpoint of a direct channel, re-enter its API key.
 
+If the Controller's resolver returns an unusable address for a private HTTPS model endpoint, a Controller administrator can set `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` to a JSON hostname-to-IP map, for example `{"models.internal.invalid":"192.0.2.42"}` (illustrative only). Only exact hostnames in native direct-mode HTTPS channels are affected. The socket uses the configured literal IP, while the original URL, port, Host header and TLS hostname verification remain intact. Other endpoints use normal resolution. This does not change system DNS, routes, or provider-plugin networking; use it only for known, trusted addresses.
+
 ![Add a model channel in the actual channel configuration dialog](../assets/chat/channel-settings.png)
 
 A normal API channel has a name, provider protocol, base URL, credentials and model identifiers. Use an API key issued for the selected endpoint, not the password of your LSM account. LSM makes requests from the Controller; a URL that works from your laptop may not work from the Controller.

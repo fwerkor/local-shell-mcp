@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
+<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canaux et modèles
 
@@ -9,6 +9,8 @@ Ouvrez le sélecteur de modèles dans Chat et entrez dans la section gestion des
 Les canaux sont gérés par le Controller, et non par les paramètres de chat personnels. Dans les déploiements authentifiés, la gestion des canaux nécessite le champ d’autorisation `admin:config`. Un administrateur peut configurer des canaux partagés sans avoir besoin de distribuer des clés API aux utilisateurs du chat.
 
 Pour les canaux API natifs, activez la connexion directe (`network_mode: direct`) pour ignorer les proxys HTTP de l’environnement lors de la découverte des modèles et de la génération. Le mode par défaut (`network_mode: inherit`) conserve le comportement existant. La vérification TLS, les autorités de certification personnalisées et la règle HTTPS/boucle locale restent applicables. Les canaux virtuels héritent de la politique de leurs membres et les plugins gèrent leurs connexions. Saisissez de nouveau la clé API lorsque vous changez le point de terminaison d’un canal direct.
+
+Si le résolveur du Controller renvoie une adresse inutilisable pour un point de terminaison HTTPS privé de modèles, un administrateur du Controller peut définir `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` comme une table JSON des noms d’hôtes vers les adresses IP, par exemple `{"models.internal.invalid":"192.0.2.42"}` (à titre illustratif uniquement). Seuls les noms d’hôtes exacts des canaux HTTPS natifs en mode direct sont concernés. Le socket utilise l’adresse IP configurée, sans modifier l’URL, le port, l’en-tête Host ni la vérification du nom TLS. Les autres points de terminaison sont résolus normalement. Le DNS système, les routes et le réseau des plugins ne changent pas ; utilisez uniquement des adresses connues et fiables.
 
 ![Ajouter un canal de modèle dans la boîte de dialogue de configuration du canal](../assets/chat/channel-settings.png)
 

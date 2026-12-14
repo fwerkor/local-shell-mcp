@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
+<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanäle und Modelle
 
@@ -9,6 +9,8 @@
 Die Kanäle werden von den Kontrolleuren verwaltet – nicht von den Nutzern selbst. Bei autorisierten Installationen erfordert die Verwaltung der Kanäle das Bereichsrecht `admin:config`. Ein Administrator kann gemeinsame Kanäle konfigurieren, ohne dabei API-Schlüssel an die Chat-Nutzer verteilen zu müssen.
 
 Aktiviere für native API-Kanäle die Direktverbindung (`network_mode: direct`), um Umgebungs-HTTP-Proxys bei Modellerkennung und Generierung zu ignorieren. Der Standard (`network_mode: inherit`) behält das bisherige Verhalten bei. TLS-Prüfung, eigene CA-Einstellungen und die HTTPS-/Loopback-Regel gelten weiterhin. Virtuelle Kanäle erben die Richtlinie ihrer Mitglieder; Provider-Plugins verwalten ihre Verbindungen selbst. Beim Ändern des Endpunkts eines direkten Kanals muss der API-Schlüssel erneut eingegeben werden.
+
+Wenn der Resolver des Controllers eine unbrauchbare Adresse für einen privaten HTTPS-Modellendpunkt liefert, kann ein Controller-Administrator `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` als JSON-Zuordnung von Hostnamen zu IP-Adressen setzen, etwa `{"models.internal.invalid":"192.0.2.42"}` (nur ein Beispiel). Betroffen sind ausschließlich exakt passende Hostnamen nativer HTTPS-Kanäle im Direktmodus. Der Socket verwendet die konfigurierte IP-Adresse; URL, Port, Host-Header und TLS-Hostnamenprüfung bleiben unverändert. Andere Endpunkte werden normal aufgelöst. System-DNS, Routen und Provider-Plugin-Netzwerk bleiben unverändert; verwende nur bekannte, vertrauenswürdige Adressen.
 
 ![Fügen Sie ein Modellkanal in das Dialogfeld zur Konfiguration des eigentlichen Kanals hinzu.](../assets/chat/channel-settings.png)
 

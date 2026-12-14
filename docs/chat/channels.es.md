@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
+<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canales y modelos
 
@@ -9,6 +9,8 @@ Abra el selector de modelos en Chat y ingrese a la sección de gestión de canal
 Los canales están controlados por el Controller, no son configuraciones de chat personales. En implementaciones autenticadas, la gestión de canales requiere el ámbito de acceso `admin:config`. Un administrador puede configurar canales compartidos sin necesidad de distribuir claves de API a los usuarios del chat.
 
 En los canales API nativos, activa la conexión directa (`network_mode: direct`) para omitir los proxies HTTP del entorno durante el descubrimiento y la generación. El valor predeterminado (`network_mode: inherit`) conserva el comportamiento anterior. Se mantienen la verificación TLS, las CA personalizadas y la política HTTPS o loopback. Los canales virtuales heredan la política de sus miembros y los complementos gestionan sus conexiones. Al cambiar el endpoint de un canal directo, vuelve a introducir su clave API.
+
+Si el resolvedor del Controller devuelve una dirección inutilizable para un endpoint HTTPS privado de modelos, un administrador del Controller puede definir `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` como un mapa JSON de nombres de host a direcciones IP, por ejemplo `{"models.internal.invalid":"192.0.2.42"}` (solo ilustrativo). Solo afecta a nombres de host exactos de canales HTTPS nativos en modo directo. El socket usa la IP configurada, sin alterar la URL, el puerto, la cabecera Host ni la verificación del nombre TLS. Los demás endpoints se resuelven normalmente. No modifica el DNS del sistema, las rutas ni la red de los complementos; úsalo solo con direcciones conocidas y de confianza.
 
 ![Añadir un canal de modelo en el diálogo de configuración del canal](../assets/chat/channel-settings.png)
 

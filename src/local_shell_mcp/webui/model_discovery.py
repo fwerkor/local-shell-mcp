@@ -191,7 +191,7 @@ async def _fetch_models(kind: str, base: str, token: str, *, allow_empty: bool =
     seen: set[tuple] = set()
     # Do not follow redirects, expose upstream errors, or send saved keys to an
     # edited URL. Bound the entire discovery, including paginated responses.
-    async with asyncio.timeout(15), httpx.AsyncClient(timeout=10, follow_redirects=False, **network_client_options(mode)) as client:
+    async with asyncio.timeout(15), httpx.AsyncClient(timeout=10, follow_redirects=False, **network_client_options(mode, base)) as client:
         for _ in range(16):
             async with client.stream('GET', base + '/models', headers=headers, params=params) as response:
                 response.raise_for_status()

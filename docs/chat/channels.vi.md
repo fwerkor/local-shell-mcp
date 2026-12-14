@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
+<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kênh truyền và các mô hình
 
@@ -9,6 +9,8 @@ Hãy mở công cụ chọn mô hình trong Chat, sau đó nhập thông tin li�
 Các kênh chat này thuộc sở hữu của người quản trị, chứ không phải là thiết lập cá nhân của từng người dùng. Trong các môi trường có xác thực, việc quản lý các kênh chat cần sử dụng quyền truy cập `admin:config`. Người quản trị có thể thiết lập các kênh chat chung mà không cần phân phát chìa khóa API cho các người dùng.
 
 Với kênh API gốc, bật kết nối trực tiếp (`network_mode: direct`) để bỏ qua proxy HTTP môi trường khi khám phá mô hình và tạo nội dung. Mặc định (`network_mode: inherit`) giữ hành vi cũ. Xác minh TLS, CA tùy chỉnh và quy tắc HTTPS/loopback vẫn áp dụng. Kênh ảo kế thừa chính sách của thành viên; plugin nhà cung cấp quản lý kết nối riêng. Nhập lại khóa API khi đổi điểm cuối của kênh trực tiếp.
+
+Nếu trình phân giải của Controller trả về địa chỉ không dùng được cho điểm cuối mô hình HTTPS riêng tư, quản trị viên Controller có thể đặt `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` thành ánh xạ JSON từ tên máy chủ đến IP, ví dụ `{"models.internal.invalid":"192.0.2.42"}` (chỉ minh họa). Chỉ áp dụng cho tên máy chủ khớp chính xác của kênh HTTPS gốc ở chế độ trực tiếp. Socket dùng IP cấu hình nhưng giữ nguyên URL, cổng, tiêu đề Host và xác minh tên máy chủ TLS. Các điểm cuối khác dùng phân giải thông thường. Không thay đổi DNS hệ thống, tuyến đường hoặc mạng của plugin; chỉ dùng với địa chỉ đã biết và đáng tin cậy.
 
 ![Hãy thêm một kênh mẫu vào trong hộp thoại thiết lập kênh thực tế.](../assets/chat/channel-settings.png)
 

@@ -219,4 +219,4 @@ def client_options(config):
         return {"transport": PluginTransport({**config.plugin, "session_id": config.session_id}, config.provider, config.timeout_s)}
     from ..provider_network import network_client_options
 
-    return network_client_options(config.network_mode)
+    return network_client_options(config.network_mode, config.url)
