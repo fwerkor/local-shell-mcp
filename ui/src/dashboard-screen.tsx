@@ -117,6 +117,10 @@ function MetricCard({
   )
 }
 
+function summaryHeight(width: number): number {
+  return width < 82 ? 4 : 5
+}
+
 function SummaryStrip({ payload, width }: { payload: DashboardPayload; width: number }) {
   const online = payload.machines.counts.online || 0
   const total = payload.machines.counts.total || payload.machines.machines.length
@@ -132,7 +136,7 @@ function SummaryStrip({ payload, width }: { payload: DashboardPayload; width: nu
   }
   const full = width >= 145
   return (
-    <box style={{ height: width < 82 ? 4 : 5, flexDirection: "row", gap: 1 }}>
+    <box style={{ height: summaryHeight(width), flexDirection: "row", gap: 1 }}>
       <Panel
         title="System health"
         active
@@ -552,14 +556,14 @@ function CompactDashboard({ payload, history, width, height }: { payload: Dashbo
   )
 }
 
-export function MinimalDashboard({ payload, width }: { payload: DashboardPayload; width: number }) {
+export function MinimalDashboard({ payload, width, flat = false }: { payload: DashboardPayload; width: number; flat?: boolean }) {
   const alert = payload.alerts[0]
   const workload = payload.jobs[0]
   const session = payload.sessions[0]
   const workloadCount = activeWorkloadCount(payload)
   return (
-    <box style={{ flexGrow: 1, flexDirection: "column", gap: 1 }}>
-      <Panel title="System overview" active accent={colors.accent} activeBackground={colors.panel} style={{ height: 4, paddingLeft: 1, paddingRight: 1 }}>
+    <box style={{ flexGrow: 1, flexDirection: "column", gap: flat ? 0 : 1 }}>
+      <Panel title="System overview" active accent={colors.accent} activeBackground={colors.panel} style={{ border: !flat, height: flat ? 2 : 4, paddingLeft: 1, paddingRight: 1 }}>
         <text
           fg={alert ? severityColor(alertText(alert.severity) || "info") : theme.green}
           attributes={1}
@@ -570,7 +574,7 @@ export function MinimalDashboard({ payload, width }: { payload: DashboardPayload
           content={`CPU ${formatPercent(payload.system.cpu_percent)}  MEM ${formatPercent(payload.system.memory_percent)}  DISK ${formatPercent(payload.system.disk_percent)}`}
         />
       </Panel>
-      <Panel title={`Active workloads · ${workloadCount}`} style={{ flexGrow: 1, paddingLeft: 1, paddingRight: 1 }}>
+      <Panel title={`Active workloads · ${workloadCount}`} style={{ border: !flat, flexGrow: 1, paddingLeft: 1, paddingRight: 1 }}>
         {workload ? (
           <text fg={statusColor(workload.status)} content={truncate(`● ${workload.name || workload.job_id || workload.command || "tracked job"}`, Math.max(10, width - 5))} />
         ) : session ? (
@@ -676,9 +680,21 @@ export function DashboardScreen({
     )
   }
 
+  // Overview (4), inner gap (1), workload (3) and key hints (2).
+  const minimalHeight = 10
+  const short = layout === "minimal" && height < summaryHeight(width) + minimalHeight + 2
+  const { counts, machines } = payload.machines
   return (
-    <box style={{ flexGrow: 1, flexDirection: "column", gap: 1 }}>
-      <SummaryStrip payload={payload} width={width} />
+    <box style={{ flexGrow: 1, flexDirection: "column", gap: short ? 0 : 1 }}>
+      {short ? (
+        <text
+          fg={healthColor(payload.health)}
+          attributes={1}
+          content={truncate(`● ${payload.health.toUpperCase()}  Nodes ${counts.online || 0}/${counts.total || machines.length}  Jobs ${activeJobCount(payload)}`, width)}
+        />
+      ) : (
+        <SummaryStrip payload={payload} width={width} />
+      )}
       {layout === "wide" ? (
         <>
           <box style={{ height: Math.max(13, Math.floor((height - 10) * 0.43)), flexDirection: "row", gap: 1 }}>
@@ -695,7 +711,7 @@ export function DashboardScreen({
       ) : layout === "desktop" || layout === "compact" ? (
         <CompactDashboard payload={payload} history={history} width={width} height={height} />
       ) : (
-        <MinimalDashboard payload={payload} width={width} />
+        <MinimalDashboard payload={payload} width={width} flat={height < minimalHeight + 1} />
       )}
       <KeyHint
         accent={colors.accent}
