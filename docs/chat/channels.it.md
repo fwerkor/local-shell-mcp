@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canali e modelli
 
@@ -7,6 +7,10 @@
 Apri il menu di selezione dei modelli in Chat e seleziona “Gestione canali”. Clicca su **Aggiungi canale**, scegli il tipo di connessione desiderata, inserisci le informazioni necessarie e salva il tutto. Seguire le istruzioni per selezionare un modello per il nuovo chat. Per creare un Agente personalizzato, invece, seleziona il canale e il modello nella configurazione dell’Agente.
 
 I canali sono di proprietà del controller, e non rappresentano configurazioni di chat personali. Nelle implementazioni autenticate, la gestione dei canali richiede l’uso dello scope `admin:config`. Un amministratore può configurare i canali condivisi, senza dover distribuire chiavi API agli utenti che utilizzano il servizio di chat.
+
+Nei canali API nativi, abilita la connessione diretta (`network_mode: direct`) per ignorare i proxy HTTP dell’ambiente durante il rilevamento dei modelli e la generazione. Il valore predefinito (`network_mode: inherit`) mantiene il comportamento esistente. Restano validi la verifica TLS, le CA personalizzate e la regola HTTPS/loopback. I canali virtuali ereditano le impostazioni dei membri e i plugin gestiscono le proprie connessioni. Reinserisci la chiave API quando modifichi l’endpoint di un canale diretto.
+
+Nelle **Impostazioni avanzate** del canale, abilita la connessione diretta e imposta facoltativamente `dns_override` su un indirizzo IPv4 o IPv6 attendibile. Vale solo per questo canale HTTPS nativo; lascia vuoto per il DNS normale. Il socket usa l'IP configurato, mantenendo URL, porta, header Host e verifica del nome TLS originali. Gli altri endpoint usano la normale risoluzione. Non modifica DNS di sistema, percorsi o rete dei plugin; usa solo indirizzi noti e affidabili.
 
 ![Aggiungere un canale modello nella finestra di configurazione del canale](../assets/chat/channel-settings.png)
 

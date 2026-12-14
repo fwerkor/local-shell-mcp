@@ -16,6 +16,7 @@ from urllib.parse import urlsplit, urlunsplit
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
+from .provider_network import network_mode, validate_dns_override
 from .routes import _body, _owner, _repo
 from .sampling import validate_sampling
 
@@ -112,6 +113,8 @@ def _redact(value: dict) -> dict:
             "models": value["models"], "model_contexts": value.get("model_contexts", {}),
             "model_sampling": value.get("model_sampling") or {},
             "auto_discover": value.get("auto_discover") is True,
+            "network_mode": network_mode(value),
+            "dns_override": value.get("dns_override", ""),
             "discovered_model_contexts": value.get("discovered_model_contexts") or {},
             "model_context_overrides": value.get("model_context_overrides") or {},
             "model_sync_at": value.get("model_sync_at"),
@@ -157,6 +160,7 @@ def validate_connection(body: dict) -> tuple[str, str, str | None]:
     if not isinstance(base, str) or not base.strip() or len(base) > 2048:
         raise ValueError("A model provider base URL is required")
     base = base.strip().rstrip("/")
+    validate_dns_override(body.get("dns_override"), network_mode(body), base)
     _require_https_or_loopback(base)
     parsed = urlsplit(base)
     try:
@@ -258,6 +262,8 @@ def _validate_virtual(body: dict, *, lookup=None) -> dict:
 
 def _validate(body: dict) -> dict:
     if body.get("provider") == "virtual":
+        if network_mode(body) != "inherit" or body.get("dns_override"):
+            raise ValueError("Virtual channels inherit the network settings of their members")
         return _validate_virtual(body)
     kind, base, key = validate_connection(body)
     name = body.get("name")
@@ -292,6 +298,8 @@ def _validate(body: dict) -> dict:
             "models": models, "api_key": key,
             "model_contexts": model_contexts,
             "auto_discover": auto_discover,
+            "network_mode": network_mode(body),
+            "dns_override": validate_dns_override(body.get("dns_override"), network_mode(body), base),
             "model_sampling": model_sampling}
 
 
@@ -430,6 +438,7 @@ async def provider_profiles(request):
         if isinstance(saved, dict) and saved.get("provider_plugin") and (
                 value["api_key"] is not None or value["base_url"] != saved["base_url"]
                 or value["provider"] != saved["provider"] or value["auto_discover"]
+                or network_mode(value) != "inherit"
                 or set(value["models"]) - set(saved["provider_plugin"]["models"])):
             raise HTTPException(400, detail="Plugin channel authentication, endpoint and model source cannot be changed")
         if value["auto_discover"]:
@@ -473,11 +482,16 @@ async def provider_profiles(request):
             if previous.get("provider_plugin"):
                 if (value["api_key"] is not None or value["base_url"] != previous["base_url"]
                         or value["provider"] != previous["provider"] or value["auto_discover"]
+                        or network_mode(value) != "inherit"
                         or set(value["models"]) - set(previous["provider_plugin"]["models"])):
                     raise HTTPException(400, detail="Plugin channel authentication, endpoint and model source cannot be changed")
                 value["provider_plugin"] = previous["provider_plugin"]
                 value["model_output_limits"] = previous.get("model_output_limits", {})
             if value["api_key"] is None:
+                if (previous.get("api_key")
+                        and "direct" in (network_mode(previous), network_mode(value))
+                        and previous.get("base_url", "").rstrip("/") != value["base_url"].rstrip("/")):
+                    raise HTTPException(400, detail="Enter an API key when changing a direct channel endpoint")
                 value["api_key"] = previous.get("api_key", "")
             if value["model_sampling"] is None:
                 value["model_sampling"] = {model: sampling for model, sampling in

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanal-kanal dan model-modelnya
 
@@ -7,6 +7,10 @@
 Buka alat pilihan model di Chat, lalu masuk ke halaman pengelolaan saluran. Pilih opsi **Menambahkan saluran**, pilih jenis koneksi yang diinginkan, masukkan informasi yang diperlukan, lalu simpan. Pilih model yang sesuai untuk digunakan dalam chat baru. Untuk agen khusus, pilih saluran dan model yang diinginkan dalam pengaturan agen tersebut.
 
 Kanal-kanal tersebut dimiliki oleh Controller, bukan oleh pengguna individu. Pada implementasi yang telah diverifikasi, manajemen kanal memerlukan akses berdasarkan scope `admin:config`. Administrator dapat mengonfigurasi kanal-kanal bersamaan, tanpa perlu mendistribusikan kunci API kepada pengguna chat.
+
+Pada kanal API native, aktifkan koneksi langsung (`network_mode: direct`) untuk mengabaikan proksi HTTP lingkungan saat penemuan model dan generasi. Default (`network_mode: inherit`) mempertahankan perilaku lama. Verifikasi TLS, CA kustom, dan kebijakan HTTPS/loopback tetap berlaku. Kanal virtual mewarisi kebijakan anggota; plugin penyedia mengelola koneksinya sendiri. Masukkan kembali kunci API saat mengubah endpoint kanal langsung.
+
+Di **Pengaturan lanjutan** kanal, aktifkan koneksi langsung dan isi `dns_override` secara opsional dengan alamat IPv4 atau IPv6 tepercaya. Ini hanya berlaku untuk kanal HTTPS native tersebut; kosongkan untuk DNS normal. Soket memakai IP yang dikonfigurasi tanpa mengubah URL, port, header Host, dan verifikasi nama host TLS. Endpoint lain memakai resolusi normal. DNS sistem, rute, dan jaringan plugin tidak berubah; gunakan hanya alamat yang dikenal dan tepercaya.
 
 ![Tambahkan saluran model ke dalam konfigurasi saluran yang sebenarnya](../assets/chat/channel-settings.png)
 

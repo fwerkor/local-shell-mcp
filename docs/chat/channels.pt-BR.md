@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canais e modelos
 
@@ -7,6 +7,10 @@
 Abra o selecionador de modelos no Chat e vá até a seção de gerenciamento de canais. Selecione **Adicionar canal**, escolha o tipo de conexão desejada, insira as informações necessárias e salve. Para criar um novo chat, selecione um modelo desse canal. Para criar um Agente personalizado, selecione o canal e o modelo na configuração do agente.
 
 Os canais são de propriedade do Controller, e não configurações de chat pessoais. Em implantações autenticadas, o gerenciamento de canais requer o escopo `admin:config`. Um administrador pode configurar canais compartilhados sem precisar distribuir chaves de API aos usuários do Chat.
+
+Em canais de API nativos, habilite a conexão direta (`network_mode: direct`) para ignorar proxies HTTP do ambiente na descoberta de modelos e geração. O padrão (`network_mode: inherit`) mantém o comportamento anterior. A verificação TLS, as CAs personalizadas e a política HTTPS/loopback continuam válidas. Canais virtuais herdam a política dos membros e plugins gerenciam suas conexões. Ao alterar o endpoint de um canal direto, insira novamente a chave API.
+
+Nas **Configurações avançadas** do canal, ative a conexão direta e, opcionalmente, defina `dns_override` como um endereço IPv4 ou IPv6 confiável. Aplica-se somente a esse canal HTTPS nativo; deixe em branco para usar o DNS normal. O socket usa o IP configurado, preservando URL, porta, cabeçalho Host e verificação do nome TLS. Outros endpoints usam a resolução normal. Não altera o DNS do sistema, rotas ou a rede dos plugins; use somente endereços conhecidos e confiáveis.
 
 ![Adicionar um canal de modelo na caixa de diálogo de configuração do canal](../assets/chat/channel-settings.png)
 

@@ -486,3 +486,20 @@ it('opens a deletion confirmation dialog before issuing a delete', async () => {
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirm delete: DeepSeek' }));
   await waitFor(() => expect(request.delete).toHaveBeenCalledWith(path + '?name=DeepSeek'));
 });
+
+
+it('uses direct network mode for discovery and saving only when selected', async () => {
+  await addChannel();
+  const advanced = screen.getByText('Advanced Settings');
+  expect(advanced.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(advanced);
+  fireEvent.click(screen.getByLabelText('Connect directly (ignore environment proxies)'));
+  fireEvent.change(screen.getByLabelText('DNS override (optional)'), { target: { value: '192.0.2.42' } });
+  await screen.findByText('Discovered 2 models');
+  expect(post).toHaveBeenLastCalledWith(path + '/discover', expect.objectContaining({
+    network_mode: 'direct', dns_override: '192.0.2.42',
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save model channel' }));
+  await screen.findByText('Channel saved.');
+  expect(put).toHaveBeenCalledWith(path, expect.objectContaining({ network_mode: 'direct', dns_override: '192.0.2.42' }));
+});

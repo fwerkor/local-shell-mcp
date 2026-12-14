@@ -27,6 +27,8 @@ type Profile = {
   model_contexts?: Record<string, number>;
   model_sampling?: Record<string, Sampling>;
   auto_discover?: boolean;
+  network_mode?: 'inherit' | 'direct';
+  dns_override?: string;
   discovered_model_contexts?: Record<string, number>;
   model_context_overrides?: Record<string, number>;
   model_sync_at?: number | null;
@@ -44,7 +46,7 @@ type Profile = {
 type Profiles = { providers: Profile[] };
 type DiscoveredModels = { models: string[]; model_contexts: Record<string, number> };
 type Draft = { name: string; provider: Kind; base: string; models: string;
-  autoDiscover: boolean; reportedContexts: Record<string, number>;
+  autoDiscover: boolean; directNetwork: boolean; dnsOverride: string; reportedContexts: Record<string, number>;
   contexts: Record<string, string>; sampling: Record<string, SamplingDraft>; apiKey: string;
   strategy: string; affinity: boolean; virtualModels: VirtualModel[] };
 type Editor = { original: Profile | null };
@@ -60,7 +62,7 @@ const kinds: { value: Kind; label: TranslationKeys; defaultUrl: string }[] = [
 ];
 const channelId = (profile: Profile) => profile.name ?? 'legacy:' + profile.provider;
 const newDraft = (): Draft => ({ name: '', provider: 'openai', base: kinds[0].defaultUrl,
-  autoDiscover: true, reportedContexts: {},
+  autoDiscover: true, directNetwork: false, dnsOverride: '', reportedContexts: {},
   models: '', contexts: {}, sampling: {}, apiKey: '', strategy: 'priority', affinity: true, virtualModels: [] });
 const errorMessage = (reason: unknown) => {
   const error = reason as { response?: { data?: { detail?: string; message?: string } | string }; message?: string };
@@ -155,6 +157,8 @@ export default function ModelProviders() {
       base: profile.base_url,
       models: profile.models.join('\n'),
       autoDiscover: profile.auto_discover === true,
+      directNetwork: profile.network_mode === 'direct',
+      dnsOverride: profile.dns_override ?? '',
       reportedContexts: profile.discovered_model_contexts ?? {},
       contexts: Object.fromEntries(Object.entries(
         profile.auto_discover ? (profile.model_context_overrides ?? {}) : (profile.model_contexts ?? {}),
@@ -204,6 +208,8 @@ export default function ModelProviders() {
       request.post(url + '/discover', {
         provider: draft.provider,
         base_url: base,
+        ...(draft.directNetwork || original?.network_mode === 'direct' ? { network_mode: draft.directNetwork ? 'direct' : 'inherit' } : {}),
+        ...(draft.dnsOverride || original?.dns_override ? { dns_override: draft.directNetwork ? draft.dnsOverride.trim() : '' } : {}),
         ...(apiKey ? { api_key: apiKey } : {}),
         ...(savedConnection && original ? { existing_channel: original.name ?? original.provider } : {}),
       }).then((found: DiscoveredModels) => {
@@ -221,7 +227,7 @@ export default function ModelProviders() {
       });
     }, 450);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [editor, original, draft.autoDiscover, draft.provider, base, apiKey, url, previewRevision]);
+  }, [editor, original, draft.autoDiscover, draft.directNetwork, draft.dnsOverride, draft.provider, base, apiKey, url, previewRevision]);
 
   const toggleDiscovery = (enabled: boolean) => {
     setDraft((previous) => ({
@@ -302,6 +308,8 @@ export default function ModelProviders() {
         base_url: draft.base.trim(),
         models,
         auto_discover: draft.autoDiscover,
+        ...(draft.directNetwork || original?.network_mode === 'direct' ? { network_mode: draft.directNetwork ? 'direct' : 'inherit' } : {}),
+        ...(draft.dnsOverride || original?.dns_override ? { dns_override: draft.directNetwork ? draft.dnsOverride.trim() : '' } : {}),
         model_contexts: modelContexts,
         model_sampling: modelSampling,
         ...(original?.name || !original ? { name } : {}),
@@ -586,6 +594,25 @@ export default function ModelProviders() {
                     {draft.autoDiscover && <p className="text-xs text-text-tertiary">{localize('com_lsm_channel_discover_context_help')}</p>}
                   </div>}
                 </div>
+                {!original?.provider_plugin && !original?.auth_method && (
+                  <details className="space-y-3 rounded-lg border border-border-light p-3 sm:col-span-2">
+                    <summary className="cursor-pointer text-sm font-medium text-text-primary">{localize('com_ui_advanced_settings')}</summary>
+                    <label className="flex items-center justify-between gap-3 text-sm font-medium text-text-primary">
+                      <span>{localize('com_lsm_channel_direct_network')}</span>
+                      <input type="checkbox" checked={draft.directNetwork}
+                        aria-label={localize('com_lsm_channel_direct_network')}
+                        onChange={(event) => setDraft({ ...draft, directNetwork: event.target.checked,
+                          dnsOverride: event.target.checked ? draft.dnsOverride : '' })} />
+                    </label>
+                    {draft.directNetwork && <label className="block space-y-1 text-sm text-text-primary">
+                      <span>{localize('com_lsm_channel_dns_override')}</span>
+                      <input className={input} value={draft.dnsOverride} placeholder="IPv4 / IPv6"
+                        aria-label={localize('com_lsm_channel_dns_override')}
+                        onChange={(event) => setDraft({ ...draft, dnsOverride: event.target.value })} />
+                      <span className="block text-xs text-text-secondary">{localize('com_lsm_channel_dns_override_help')}</span>
+                    </label>}
+                  </details>
+                )}
                 </>}
                 {draftModels.length > 0 && <details className="space-y-3 rounded-lg border border-border-light p-3 sm:col-span-2">
                   <summary className="cursor-pointer text-sm font-medium text-text-primary">{localize('com_lsm_channel_defaults')}</summary>

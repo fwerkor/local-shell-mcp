@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanallar ve modeller
 
@@ -7,6 +7,10 @@
 Chat uygulamasındaki model seçiciyi açın ve “Kanal Yönetimi” bölümüne gidin. **Yeni kanal ekle** seçeneğini seçin, bağlantı türünü belirleyin, gerekli bilgileri girin ve kaydedin. Yeni bir sohbet için o kanaldan bir model seçin. Özel bir ajan kullanacaksanız, bunun yerine Ajan yapılandırmasında ilgili kanalı ve modeli seçin.
 
 Kanallar kişisel sohbet ayarlarından ziyade Controller tarafından yönetilir. Kimlik doğrulaması yapılan ortamlarda, kanal yönetimi `admin:config` yetkisi gerektirir. Yöneticiler, API anahtarlarını sohbet kullanıcılarına dağıtmadan paylaşılan kanalları yapılandırabilirler.
+
+Yerel API kanallarında doğrudan bağlantıyı (`network_mode: direct`) etkinleştirerek model keşfi ve üretimde ortam HTTP proxy'lerini yoksayabilirsiniz. Varsayılan (`network_mode: inherit`) önceki davranışı korur. TLS doğrulaması, özel CA ve HTTPS/loopback ilkesi geçerlidir. Sanal kanallar üyelerinin ilkesini devralır; sağlayıcı eklentileri bağlantılarını yönetir. Doğrudan kanalın uç noktasını değiştirirken API anahtarını yeniden girin.
+
+Kanalın **Gelişmiş ayarlarında** doğrudan bağlantıyı etkinleştirin ve isteğe bağlı olarak `dns_override` alanına güvenilir bir IPv4 veya IPv6 adresi girin. Yalnızca bu yerel HTTPS kanalı için geçerlidir; normal DNS için boş bırakın. Soket yapılandırılmış IP'yi kullanır; özgün URL, bağlantı noktası, Host başlığı ve TLS ana makine adı doğrulaması korunur. Diğer uç noktalar normal çözümlemeyi kullanır. Sistem DNS'sini, rotaları veya sağlayıcı eklentilerinin ağını değiştirmez; yalnızca bilinen güvenilir adresler için kullanın.
 
 ![Gerçek kanal yapılandırma dialogında model kanalını ekleyin](../assets/chat/channel-settings.png)
 

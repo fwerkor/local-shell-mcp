@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanäle und Modelle
 
@@ -7,6 +7,10 @@
 Öffnen Sie den Modellauswahlmodus in Chat und gehen Sie zu „Kanalverwaltung“. Wählen Sie **Neuen Kanal hinzufügen**, wählen Sie den gewünschten Verbindungstyp aus, geben Sie die erforderlichen Informationen ein und speichern Sie das Ergebnis. Wählen Sie anschließend ein Modell aus diesem Kanal für eine neue Chatsitzung aus. Für einen benutzerdefinierten Agenten können Sie das Kanal- und Modellprofil in der Agentkonfiguration auswählen.
 
 Die Kanäle werden von den Kontrolleuren verwaltet – nicht von den Nutzern selbst. Bei autorisierten Installationen erfordert die Verwaltung der Kanäle das Bereichsrecht `admin:config`. Ein Administrator kann gemeinsame Kanäle konfigurieren, ohne dabei API-Schlüssel an die Chat-Nutzer verteilen zu müssen.
+
+Aktiviere für native API-Kanäle die Direktverbindung (`network_mode: direct`), um Umgebungs-HTTP-Proxys bei Modellerkennung und Generierung zu ignorieren. Der Standard (`network_mode: inherit`) behält das bisherige Verhalten bei. TLS-Prüfung, eigene CA-Einstellungen und die HTTPS-/Loopback-Regel gelten weiterhin. Virtuelle Kanäle erben die Richtlinie ihrer Mitglieder; Provider-Plugins verwalten ihre Verbindungen selbst. Beim Ändern des Endpunkts eines direkten Kanals muss der API-Schlüssel erneut eingegeben werden.
+
+Aktiviere in den **Erweiterten Einstellungen** des Kanals den Direktmodus und setze optional `dns_override` auf eine vertrauenswürdige IPv4- oder IPv6-Adresse. Dies gilt nur für diesen nativen HTTPS-Kanal; leer lassen für normales DNS. Der Socket verwendet die konfigurierte IP-Adresse; URL, Port, Host-Header und TLS-Hostnamenprüfung bleiben unverändert. Andere Endpunkte werden normal aufgelöst. System-DNS, Routen und Provider-Plugin-Netzwerk bleiben unverändert; verwende nur bekannte, vertrauenswürdige Adressen.
 
 ![Fügen Sie ein Modellkanal in das Dialogfeld zur Konfiguration des eigentlichen Kanals hinzu.](../assets/chat/channel-settings.png)
 

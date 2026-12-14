@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanały i modele
 
@@ -7,6 +7,10 @@
 Otwórz moduł wyboru modeli w Chat i wpisz „Zarządzanie kanałami”. Wybierz opcję **Dodaj kanał**, wybierz typ połączenia, wpisz wymagane dane i zachowaj je. Następnie wybierz model odpowiedni dla tego kanału, aby utworzyć nowy czat. Jeśli chcesz użyć specjalnego agenta, wybierz kanał oraz model w konfiguracji agenta.
 
 Kanale są własnością kontrolera, a nie osobistych użytkowników. W przypadku zautentowanej konfiguracji, zarządzanie kanalami wymaga dostępu do skopcji `admin:config`. Administrator może konfigurować wspólne kanale, bez konieczności dystrybucji kluczy API użytkownikom.
+
+W natywnych kanałach API włącz połączenie bezpośrednie (`network_mode: direct`), aby ignorować proxy HTTP środowiska podczas wykrywania modeli i generowania. Domyślny tryb (`network_mode: inherit`) zachowuje dotychczasowe działanie. Weryfikacja TLS, własne CA oraz zasada HTTPS/loopback nadal obowiązują. Kanały wirtualne dziedziczą zasady członków; wtyczki dostawców zarządzają własnymi połączeniami. Zmieniając endpoint kanału bezpośredniego, wprowadź ponownie klucz API.
+
+W **ustawieniach zaawansowanych** kanału włącz połączenie bezpośrednie i opcjonalnie ustaw `dns_override` na zaufany adres IPv4 lub IPv6. Dotyczy tylko tego natywnego kanału HTTPS; pozostaw puste dla zwykłego DNS. Gniazdo używa skonfigurowanego IP, zachowując oryginalny URL, port, nagłówek Host i weryfikację nazwy hosta TLS. Pozostałe punkty końcowe korzystają ze zwykłego rozwiązywania nazw. Nie zmienia to systemowego DNS, tras ani sieci wtyczek; używaj tylko znanych, zaufanych adresów.
 
 ![Dodanie modelu do kanala w dialogu konfiguracji kanala](../assets/chat/channel-settings.png)
 
