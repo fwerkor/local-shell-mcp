@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanały i modele
 
@@ -10,7 +10,7 @@ Kanale są własnością kontrolera, a nie osobistych użytkowników. W przypadk
 
 W natywnych kanałach API włącz połączenie bezpośrednie (`network_mode: direct`), aby ignorować proxy HTTP środowiska podczas wykrywania modeli i generowania. Domyślny tryb (`network_mode: inherit`) zachowuje dotychczasowe działanie. Weryfikacja TLS, własne CA oraz zasada HTTPS/loopback nadal obowiązują. Kanały wirtualne dziedziczą zasady członków; wtyczki dostawców zarządzają własnymi połączeniami. Zmieniając endpoint kanału bezpośredniego, wprowadź ponownie klucz API.
 
-Jeśli resolver Controllera zwraca nieużyteczny adres prywatnego punktu końcowego HTTPS modeli, administrator Controllera może ustawić `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` jako mapę JSON nazw hostów na adresy IP, np. `{"models.internal.invalid":"192.0.2.42"}` (tylko przykład). Dotyczy to wyłącznie dokładnych nazw hostów natywnych kanałów HTTPS w trybie bezpośrednim. Gniazdo używa skonfigurowanego IP, zachowując oryginalny URL, port, nagłówek Host i weryfikację nazwy hosta TLS. Pozostałe punkty końcowe korzystają ze zwykłego rozwiązywania nazw. Nie zmienia to systemowego DNS, tras ani sieci wtyczek; używaj tylko znanych, zaufanych adresów.
+W **ustawieniach zaawansowanych** kanału włącz połączenie bezpośrednie i opcjonalnie ustaw `dns_override` na zaufany adres IPv4 lub IPv6. Dotyczy tylko tego natywnego kanału HTTPS; pozostaw puste dla zwykłego DNS. Gniazdo używa skonfigurowanego IP, zachowując oryginalny URL, port, nagłówek Host i weryfikację nazwy hosta TLS. Pozostałe punkty końcowe korzystają ze zwykłego rozwiązywania nazw. Nie zmienia to systemowego DNS, tras ani sieci wtyczek; używaj tylko znanych, zaufanych adresów.
 
 ![Dodanie modelu do kanala w dialogu konfiguracji kanala](../assets/chat/channel-settings.png)
 

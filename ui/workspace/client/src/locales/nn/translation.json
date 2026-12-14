@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "Tilkopla · påloggingsopplysningane blir oppdaterte automatisk",
   "com_lsm_channel_discover_toggle": "Oppdag modellinformasjon automatisk",
   "com_lsm_channel_direct_network": "Kople til direkte (ignorer miljøproxyar)",
+  "com_lsm_channel_dns_override": "DNS-overstyring (valfritt)",
+  "com_lsm_channel_dns_override_help": "Lat feltet stå tomt for vanleg DNS. TLS-verifisering er uendra.",
   "com_lsm_channel_discover_loading": "Oppdagar modellar…",
   "com_lsm_channel_discover_ready": "Oppdaga {{count}} modellar",
   "com_lsm_channel_discover_failed": "Oppdaginga mislukkast · beheld dei noverande modellane",

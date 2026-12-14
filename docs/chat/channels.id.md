@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanal-kanal dan model-modelnya
 
@@ -10,7 +10,7 @@ Kanal-kanal tersebut dimiliki oleh Controller, bukan oleh pengguna individu. Pad
 
 Pada kanal API native, aktifkan koneksi langsung (`network_mode: direct`) untuk mengabaikan proksi HTTP lingkungan saat penemuan model dan generasi. Default (`network_mode: inherit`) mempertahankan perilaku lama. Verifikasi TLS, CA kustom, dan kebijakan HTTPS/loopback tetap berlaku. Kanal virtual mewarisi kebijakan anggota; plugin penyedia mengelola koneksinya sendiri. Masukkan kembali kunci API saat mengubah endpoint kanal langsung.
 
-Jika resolver Controller mengembalikan alamat yang tidak dapat digunakan untuk endpoint model HTTPS privat, administrator Controller dapat mengatur `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` sebagai peta JSON nama host ke IP, misalnya `{"models.internal.invalid":"192.0.2.42"}` (hanya ilustrasi). Ini hanya berlaku untuk nama host yang cocok persis pada kanal HTTPS native mode langsung. Soket memakai IP yang dikonfigurasi tanpa mengubah URL, port, header Host, dan verifikasi nama host TLS. Endpoint lain memakai resolusi normal. DNS sistem, rute, dan jaringan plugin tidak berubah; gunakan hanya alamat yang dikenal dan tepercaya.
+Di **Pengaturan lanjutan** kanal, aktifkan koneksi langsung dan isi `dns_override` secara opsional dengan alamat IPv4 atau IPv6 tepercaya. Ini hanya berlaku untuk kanal HTTPS native tersebut; kosongkan untuk DNS normal. Soket memakai IP yang dikonfigurasi tanpa mengubah URL, port, header Host, dan verifikasi nama host TLS. Endpoint lain memakai resolusi normal. DNS sistem, rute, dan jaringan plugin tidak berubah; gunakan hanya alamat yang dikenal dan tepercaya.
 
 ![Tambahkan saluran model ke dalam konfigurasi saluran yang sebenarnya](../assets/chat/channel-settings.png)
 

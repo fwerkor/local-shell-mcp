@@ -3105,6 +3105,8 @@
   "com_lsm_channel_oauth_auto_refresh": "མཐུད་ཡོད། · ཡིག་ཆ་རང་འགུལ་གྱིས་གསར་བརྗེ་བྱེད།",
   "com_lsm_channel_discover_toggle": "དཔེ་མཚོན་ཆ་འཕྲིན་རང་འགུལ་གྱིས་རྙེད་པ།",
   "com_lsm_channel_direct_network": "ཐད་ཀར་མཐུད་པ། (ཁོར་ཡུག་གི་ངོ་ཚབ་སྣང་མེད་བྱེད།)",
+  "com_lsm_channel_dns_override": "DNS བརྗེ་བ། (གདམ་ག)",
+  "com_lsm_channel_dns_override_help": "སྟོང་པར་བཞག་ན་ DNS རྒྱུན་ལྡན་དང་ TLS ཞིབ་བཤེར་བེད་སྤྱོད་བྱེད།",
   "com_lsm_channel_discover_loading": "དཔེ་སྟོན་གསར་རྙེད།",
   "com_lsm_channel_discover_ready": "{{count}}དཔེ་གཟུགས་གསར་རྙེད་བྱུང་།",
   "com_lsm_channel_discover_failed": "གསར་རྙེད་ཕམ་སོང · ད་ལྟའི་དཔེ་གཟུགས་ཉར་ཚགས་བྱས།",

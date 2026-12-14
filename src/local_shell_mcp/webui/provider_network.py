@@ -1,16 +1,10 @@
 """Network policy for controller-owned native model channels."""
 
 import ipaddress
-import json
-import os
-import re
 from urllib.parse import urlsplit
 
 import httpcore
 import httpx
-
-_DNS_ENV = "LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES"
-_DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
 def network_mode(value: dict) -> str:
@@ -20,35 +14,21 @@ def network_mode(value: dict) -> str:
     return mode
 
 
-def _dns_overrides() -> dict[str, str]:
-    """Read trusted Controller configuration, not channel/user-supplied data."""
-    raw = os.getenv(_DNS_ENV, "")
-    if not raw:
-        return {}
+def validate_dns_override(value, mode: str, url: str) -> str:
+    """Validate an optional literal address for a native direct HTTPS channel."""
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str) or len(value) > 64 or "%" in value:
+        raise ValueError("DNS override must be a literal IPv4 or IPv6 address")
+    if mode != "direct" or urlsplit(url).scheme != "https" or not urlsplit(url).hostname:
+        raise ValueError("DNS override requires a direct HTTPS model channel")
     try:
-        if len(raw) > 16384:
+        address = ipaddress.ip_address(value.strip())
+        if address.is_unspecified or address.is_multicast:
             raise ValueError
-        values = json.loads(raw)
-        if not isinstance(values, dict) or len(values) > 64:
-            raise ValueError
-        overrides = {}
-        for name, value in values.items():
-            name = name.lower()
-            if (len(name) > 253 or not all(_DNS_LABEL.fullmatch(label) for label in name.split("."))
-                    or name in overrides or not isinstance(value, str) or "%" in value):
-                raise ValueError
-            # Only exact DNS hostnames and literal addresses. No URLs, wildcards,
-            # port overrides, or system resolver changes.
-            if all(label.isdigit() for label in name.split(".")):
-                raise ValueError
-            ip = ipaddress.ip_address(value)
-            if ip.is_unspecified or ip.is_multicast:
-                raise ValueError
-            overrides[name] = str(ip)
-        return overrides
-    except (ValueError, TypeError):
-        # This configuration may reveal private network topology.
-        raise ValueError("Invalid Controller model DNS override configuration") from None
+    except ValueError:
+        raise ValueError("DNS override must be a literal IPv4 or IPv6 address") from None
+    return str(address)
 
 
 class _PinnedModelBackend(httpcore.AsyncNetworkBackend):
@@ -87,19 +67,19 @@ class _PinnedModelTransport(httpx.AsyncHTTPTransport):
         )
 
 
-def network_client_options(mode: str, url: str = "") -> dict:
+def network_client_options(mode: str, url: str = "", dns_override: str = "") -> dict:
+    address = validate_dns_override(dns_override, mode, url)
     if mode == "direct":
         # Disable environment proxy discovery, not HTTPS verification.
         # Retain a deployment's SSL_CERT_FILE/SSL_CERT_DIR.
         ssl_context = httpx.create_ssl_context(trust_env=True)
         options = {"trust_env": False, "verify": ssl_context}
-        parsed = urlsplit(url)
-        if parsed.scheme == "https" and parsed.hostname:
-            address = _dns_overrides().get(parsed.hostname)
-            if address:
-                options["transport"] = _PinnedModelTransport(
-                    parsed.hostname, address, parsed.port or 443, ssl_context,
-                )
+        if address:
+            # HTTPX normalizes IDNA hostnames before opening the connection.
+            origin = httpx.URL(url)
+            options["transport"] = _PinnedModelTransport(
+                origin.raw_host.decode("ascii"), address, origin.port or 443, ssl_context,
+            )
         return options
     if mode != "inherit":
         raise ValueError("Invalid model network mode")

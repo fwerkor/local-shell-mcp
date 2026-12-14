@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canales y modelos
 
@@ -10,7 +10,7 @@ Los canales están controlados por el Controller, no son configuraciones de chat
 
 En los canales API nativos, activa la conexión directa (`network_mode: direct`) para omitir los proxies HTTP del entorno durante el descubrimiento y la generación. El valor predeterminado (`network_mode: inherit`) conserva el comportamiento anterior. Se mantienen la verificación TLS, las CA personalizadas y la política HTTPS o loopback. Los canales virtuales heredan la política de sus miembros y los complementos gestionan sus conexiones. Al cambiar el endpoint de un canal directo, vuelve a introducir su clave API.
 
-Si el resolvedor del Controller devuelve una dirección inutilizable para un endpoint HTTPS privado de modelos, un administrador del Controller puede definir `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` como un mapa JSON de nombres de host a direcciones IP, por ejemplo `{"models.internal.invalid":"192.0.2.42"}` (solo ilustrativo). Solo afecta a nombres de host exactos de canales HTTPS nativos en modo directo. El socket usa la IP configurada, sin alterar la URL, el puerto, la cabecera Host ni la verificación del nombre TLS. Los demás endpoints se resuelven normalmente. No modifica el DNS del sistema, las rutas ni la red de los complementos; úsalo solo con direcciones conocidas y de confianza.
+En los **Ajustes avanzados** del canal, activa la conexión directa y configura opcionalmente `dns_override` con una dirección IPv4 o IPv6 de confianza. Solo se aplica a este canal HTTPS nativo; déjalo vacío para usar el DNS normal. El socket usa la IP configurada, sin alterar la URL, el puerto, la cabecera Host ni la verificación del nombre TLS. Los demás endpoints se resuelven normalmente. No modifica el DNS del sistema, las rutas ni la red de los complementos; úsalo solo con direcciones conocidas y de confianza.
 
 ![Añadir un canal de modelo en el diálogo de configuración del canal](../assets/chat/channel-settings.png)
 

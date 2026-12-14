@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 # 渠道與模型
 
 ## 設定渠道
@@ -9,7 +9,7 @@
 
 對於原生 API 渠道，開啟**直接連線**（`network_mode: direct`）可在模型探索與生成時忽略環境 HTTP 代理。預設模式（`network_mode: inherit`）維持原有行為。TLS 驗證、自訂 CA 以及 HTTPS/回環位址策略仍然有效。虛擬渠道繼承各成員的網路策略，供應商外掛自行管理連線。更改直連渠道的端點時，請重新輸入 API Key。
 
-如果 Controller 的解析器為私有 HTTPS 模型端點傳回無法使用的位址，Controller 管理員可以將 `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` 設為網域名稱到 IP 的 JSON 對應，例如 `{"models.internal.invalid":"192.0.2.42"}`（僅為示例）。此設定僅影響原生直連 HTTPS 渠道中完全符合的網域名稱。通訊端使用設定的 IP，但保留原始 URL、連接埠、Host 標頭及 TLS 網域名稱驗證。其他端點仍使用正常解析。這不會修改系統 DNS、路由或供應商外掛的網路連線，僅應用於已知且可信的位址。
+在渠道編輯頁的**進階設定**中啟用直接連線，並可選擇將 `dns_override` 設為可信任的 IPv4 或 IPv6 位址。僅對此原生 HTTPS 渠道生效；留空則使用正常 DNS。 通訊端使用設定的 IP，但保留原始 URL、連接埠、Host 標頭及 TLS 網域名稱驗證。其他端點仍使用正常解析。這不會修改系統 DNS、路由或供應商外掛的網路連線，僅應用於已知且可信的位址。
 
 ![實際渠道設定對話方塊中的新增渠道介面](../assets/chat/channel-settings.png)
 

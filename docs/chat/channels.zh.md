@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 # 渠道与模型
 
 ## 配置渠道
@@ -9,7 +9,7 @@
 
 对于原生 API 渠道，开启**直接连接**（`network_mode: direct`）可在模型发现和生成时忽略环境 HTTP 代理。默认模式（`network_mode: inherit`）保持原有行为。TLS 校验、自定义 CA 以及 HTTPS/回环地址策略仍然有效。虚拟渠道继承各成员的网络策略，供应商插件自行管理连接。更改直连渠道的端点时，请重新输入 API Key。
 
-如果 Controller 的解析器为私有 HTTPS 模型端点返回无法使用的地址，Controller 管理员可以将 `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` 设置为域名到 IP 的 JSON 映射，例如 `{"models.internal.invalid":"192.0.2.42"}`（仅为示例）。该设置仅影响原生直连 HTTPS 渠道中精确匹配的域名。套接字使用配置的 IP，但保留原始 URL、端口、Host 请求头及 TLS 域名校验。其他端点仍使用正常解析。这不会修改系统 DNS、路由或供应商插件的网络连接，仅应对已知且可信的地址使用。
+在渠道编辑页的**高级设置**中启用直接连接，并可选将 `dns_override` 设置为可信的 IPv4 或 IPv6 地址。仅对此原生 HTTPS 渠道生效；留空则使用正常 DNS。 套接字使用配置的 IP，但保留原始 URL、端口、Host 请求头及 TLS 域名校验。其他端点仍使用正常解析。这不会修改系统 DNS、路由或供应商插件的网络连接，仅应对已知且可信的地址使用。
 
 ![实际渠道配置对话框中的添加渠道界面](../assets/chat/channel-settings.png)
 

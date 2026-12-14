@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanäle und Modelle
 
@@ -10,7 +10,7 @@ Die Kanäle werden von den Kontrolleuren verwaltet – nicht von den Nutzern sel
 
 Aktiviere für native API-Kanäle die Direktverbindung (`network_mode: direct`), um Umgebungs-HTTP-Proxys bei Modellerkennung und Generierung zu ignorieren. Der Standard (`network_mode: inherit`) behält das bisherige Verhalten bei. TLS-Prüfung, eigene CA-Einstellungen und die HTTPS-/Loopback-Regel gelten weiterhin. Virtuelle Kanäle erben die Richtlinie ihrer Mitglieder; Provider-Plugins verwalten ihre Verbindungen selbst. Beim Ändern des Endpunkts eines direkten Kanals muss der API-Schlüssel erneut eingegeben werden.
 
-Wenn der Resolver des Controllers eine unbrauchbare Adresse für einen privaten HTTPS-Modellendpunkt liefert, kann ein Controller-Administrator `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` als JSON-Zuordnung von Hostnamen zu IP-Adressen setzen, etwa `{"models.internal.invalid":"192.0.2.42"}` (nur ein Beispiel). Betroffen sind ausschließlich exakt passende Hostnamen nativer HTTPS-Kanäle im Direktmodus. Der Socket verwendet die konfigurierte IP-Adresse; URL, Port, Host-Header und TLS-Hostnamenprüfung bleiben unverändert. Andere Endpunkte werden normal aufgelöst. System-DNS, Routen und Provider-Plugin-Netzwerk bleiben unverändert; verwende nur bekannte, vertrauenswürdige Adressen.
+Aktiviere in den **Erweiterten Einstellungen** des Kanals den Direktmodus und setze optional `dns_override` auf eine vertrauenswürdige IPv4- oder IPv6-Adresse. Dies gilt nur für diesen nativen HTTPS-Kanal; leer lassen für normales DNS. Der Socket verwendet die konfigurierte IP-Adresse; URL, Port, Host-Header und TLS-Hostnamenprüfung bleiben unverändert. Andere Endpunkte werden normal aufgelöst. System-DNS, Routen und Provider-Plugin-Netzwerk bleiben unverändert; verwende nur bekannte, vertrauenswürdige Adressen.
 
 ![Fügen Sie ein Modellkanal in das Dialogfeld zur Konfiguration des eigentlichen Kanals hinzu.](../assets/chat/channel-settings.png)
 

@@ -11,7 +11,7 @@ import httpx
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
-from .provider_network import network_client_options, network_mode
+from .provider_network import network_client_options, network_mode, validate_dns_override
 from .provider_profiles import (
     _CHANNEL_PREFIX,
     _DEFAULTS,
@@ -174,7 +174,7 @@ def _parse_page(kind: str, data: dict, models: dict[str, int | None],
 
 
 async def _fetch_models(kind: str, base: str, token: str, *, allow_empty: bool = False,
-                        mode: str = "inherit") -> dict:
+                        mode: str = "inherit", dns_override: str = "") -> dict:
     headers = {'accept': 'application/json', 'User-Agent': MODEL_USER_AGENT}
     if token:
         if kind == 'google':
@@ -191,7 +191,7 @@ async def _fetch_models(kind: str, base: str, token: str, *, allow_empty: bool =
     seen: set[tuple] = set()
     # Do not follow redirects, expose upstream errors, or send saved keys to an
     # edited URL. Bound the entire discovery, including paginated responses.
-    async with asyncio.timeout(15), httpx.AsyncClient(timeout=10, follow_redirects=False, **network_client_options(mode, base)) as client:
+    async with asyncio.timeout(15), httpx.AsyncClient(timeout=10, follow_redirects=False, **network_client_options(mode, base, dns_override)) as client:
         for _ in range(16):
             async with client.stream('GET', base + '/models', headers=headers, params=params) as response:
                 response.raise_for_status()
@@ -236,7 +236,8 @@ async def discover_models(request):
             token = saved.get('api_key')
             if token and (saved['provider'] != kind or saved['base_url'].rstrip('/') != base):
                 raise ValueError('Enter an API key to discover models at a changed endpoint')
-        result = await _fetch_models(kind, base, token or '', mode=network_mode(body))
+        result = await _fetch_models(kind, base, token or '', mode=network_mode(body),
+                                     dns_override=validate_dns_override(body.get('dns_override'), network_mode(body), base))
     except (httpx.HTTPError, TimeoutError, json.JSONDecodeError, UnicodeError):
         raise HTTPException(502, detail='Could not retrieve model list. Check the endpoint and API key, or enter models manually.') from None
     except ValueError as exc:
@@ -251,7 +252,7 @@ _SYNC_ERROR = 'Unable to refresh model information. Last successful data is reta
 
 
 def connection_identity(value: dict) -> tuple:
-    return (value.get('provider'), (value.get('base_url') or '').rstrip('/'), value.get('oauth_id') or value.get('api_key') or '', network_mode(value))
+    return (value.get('provider'), (value.get('base_url') or '').rstrip('/'), value.get('oauth_id') or value.get('api_key') or '', network_mode(value), value.get("dns_override", ""))
 
 
 def _apply_catalog(value: dict, catalog: dict, overrides: dict) -> None:
@@ -283,11 +284,11 @@ async def prepare_auto_save(value: dict, previous: dict) -> tuple[tuple, dict | 
     try:
         return identity, await _fetch_models(value['provider'], value['base_url'], token,
                                              allow_empty=previous.get('auto_discover') is True and same_endpoint,
-                                             mode=network_mode(value))
+                                             mode=network_mode(value), dns_override=value.get("dns_override", ""))
     except (httpx.HTTPError, TimeoutError, ValueError, UnicodeError):
         # A newly configured connection must have a verified catalog. An
         # existing connection may still be saved during a temporary outage.
-        if (same_endpoint and token == identity[2] and identity[3] == network_mode(value)
+        if (same_endpoint and token == identity[2] and identity[3:] == connection_identity(value)[3:]
                 and (previous.get('models') or previous.get('auto_discover') is True)):
             return identity, None
         raise HTTPException(502, detail='Unable to discover models. Check the connection or turn off automatic discovery.') from None
@@ -320,7 +321,7 @@ async def _refresh_snapshot(database, key: str, raw: str) -> bool:
             return False
         kind, base, token = validate_connection(value)
         catalog = await _fetch_models(kind, base, token or '', allow_empty=True,
-                                      mode=network_mode(value))
+                                      mode=network_mode(value), dns_override=value.get("dns_override", ""))
     except (httpx.HTTPError, TimeoutError, ValueError, UnicodeError):
         value['model_sync_error'] = _SYNC_ERROR
     else:

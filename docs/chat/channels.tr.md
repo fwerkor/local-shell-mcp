@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanallar ve modeller
 
@@ -10,7 +10,7 @@ Kanallar kişisel sohbet ayarlarından ziyade Controller tarafından yönetilir.
 
 Yerel API kanallarında doğrudan bağlantıyı (`network_mode: direct`) etkinleştirerek model keşfi ve üretimde ortam HTTP proxy'lerini yoksayabilirsiniz. Varsayılan (`network_mode: inherit`) önceki davranışı korur. TLS doğrulaması, özel CA ve HTTPS/loopback ilkesi geçerlidir. Sanal kanallar üyelerinin ilkesini devralır; sağlayıcı eklentileri bağlantılarını yönetir. Doğrudan kanalın uç noktasını değiştirirken API anahtarını yeniden girin.
 
-Controller çözümleyicisi özel bir HTTPS model uç noktası için kullanılamayan bir adres döndürürse Controller yöneticisi `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` değişkenini ana makine adlarını IP adreslerine eşleyen JSON olarak ayarlayabilir; örneğin `{"models.internal.invalid":"192.0.2.42"}` (yalnızca örnek). Yalnızca doğrudan moddaki yerel HTTPS kanallarının tam eşleşen ana makine adları etkilenir. Soket yapılandırılmış IP'yi kullanır; özgün URL, bağlantı noktası, Host başlığı ve TLS ana makine adı doğrulaması korunur. Diğer uç noktalar normal çözümlemeyi kullanır. Sistem DNS'sini, rotaları veya sağlayıcı eklentilerinin ağını değiştirmez; yalnızca bilinen güvenilir adresler için kullanın.
+Kanalın **Gelişmiş ayarlarında** doğrudan bağlantıyı etkinleştirin ve isteğe bağlı olarak `dns_override` alanına güvenilir bir IPv4 veya IPv6 adresi girin. Yalnızca bu yerel HTTPS kanalı için geçerlidir; normal DNS için boş bırakın. Soket yapılandırılmış IP'yi kullanır; özgün URL, bağlantı noktası, Host başlığı ve TLS ana makine adı doğrulaması korunur. Diğer uç noktalar normal çözümlemeyi kullanır. Sistem DNS'sini, rotaları veya sağlayıcı eklentilerinin ağını değiştirmez; yalnızca bilinen güvenilir adresler için kullanın.
 
 ![Gerçek kanal yapılandırma dialogında model kanalını ekleyin](../assets/chat/channel-settings.png)
 

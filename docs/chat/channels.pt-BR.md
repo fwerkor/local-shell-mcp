@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canais e modelos
 
@@ -10,7 +10,7 @@ Os canais são de propriedade do Controller, e não configurações de chat pess
 
 Em canais de API nativos, habilite a conexão direta (`network_mode: direct`) para ignorar proxies HTTP do ambiente na descoberta de modelos e geração. O padrão (`network_mode: inherit`) mantém o comportamento anterior. A verificação TLS, as CAs personalizadas e a política HTTPS/loopback continuam válidas. Canais virtuais herdam a política dos membros e plugins gerenciam suas conexões. Ao alterar o endpoint de um canal direto, insira novamente a chave API.
 
-Se o resolvedor do Controller retornar um endereço inutilizável para um endpoint HTTPS privado de modelos, um administrador do Controller pode definir `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` como um mapa JSON de nomes de host para IP, por exemplo `{"models.internal.invalid":"192.0.2.42"}` (apenas ilustrativo). Afeta apenas nomes de host exatos de canais HTTPS nativos em modo direto. O socket usa o IP configurado, preservando URL, porta, cabeçalho Host e verificação do nome TLS. Outros endpoints usam a resolução normal. Não altera o DNS do sistema, rotas ou a rede dos plugins; use somente endereços conhecidos e confiáveis.
+Nas **Configurações avançadas** do canal, ative a conexão direta e, opcionalmente, defina `dns_override` como um endereço IPv4 ou IPv6 confiável. Aplica-se somente a esse canal HTTPS nativo; deixe em branco para usar o DNS normal. O socket usa o IP configurado, preservando URL, porta, cabeçalho Host e verificação do nome TLS. Outros endpoints usam a resolução normal. Não altera o DNS do sistema, rotas ou a rede dos plugins; use somente endereços conhecidos e confiáveis.
 
 ![Adicionar um canal de modelo na caixa de diálogo de configuração do canal](../assets/chat/channel-settings.png)
 

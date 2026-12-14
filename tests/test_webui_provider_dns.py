@@ -1,7 +1,6 @@
 """Controller DNS overrides preserve the TLS and HTTP origin."""
 
 import asyncio
-import json
 import ssl
 from datetime import UTC, datetime, timedelta
 
@@ -13,36 +12,25 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
 from local_shell_mcp.webui.model_discovery import _fetch_models
-from local_shell_mcp.webui.provider_network import network_client_options
+from local_shell_mcp.webui.provider_network import network_client_options, validate_dns_override
 from local_shell_mcp.webui.provider_plugins.runtime import client_options
 from local_shell_mcp.webui.providers import ProviderConfig
 
-ENV = "LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES"
+
+@pytest.mark.parametrize("value", [42, {}, "host.invalid", "0.0.0.0", "224.0.0.1", "::1%eth0", "192.0.2.1:443"])
+def test_invalid_dns_override(value):
+    with pytest.raises(ValueError, match="DNS override must be a literal"):
+        validate_dns_override(value, "direct", "https://models.invalid/v1")
 
 
-@pytest.mark.parametrize("raw", [
-    "{", "[]", '{"*.invalid":"192.0.2.1"}',
-    '{"models.invalid":"not-an-ip"}',
-    '{"models.invalid":"0.0.0.0"}',
-    '{"models.invalid":"224.0.0.1"}',
-    '{"models.invalid":"::1%eth0"}',
-    '{"models.invalid:443":"192.0.2.1"}',
-    '{"192.0.2.2":"192.0.2.1"}',
-    '{"models.invalid":"192.0.2.1","MODELS.INVALID":"192.0.2.2"}',
-])
-def test_invalid_controller_dns_configuration_is_redacted(monkeypatch, raw):
-    monkeypatch.setenv(ENV, raw)
+def test_override_requires_direct_https():
     assert network_client_options("inherit", "https://models.invalid/v1") == {}
-    with pytest.raises(ValueError, match="Invalid Controller model DNS override configuration"):
-        network_client_options("direct", "https://models.invalid/v1")
-
-
-def test_override_only_applies_to_matching_direct_https_origin(monkeypatch):
-    monkeypatch.setenv(ENV, '{"MODELS.INVALID":"192.0.2.1"}')
-    assert network_client_options("inherit", "https://models.invalid/v1") == {}
-    assert "transport" not in network_client_options("direct", "https://other.invalid/v1")
-    assert "transport" not in network_client_options("direct", "http://localhost/v1")
-    assert "transport" in network_client_options("direct", "https://models.invalid/v1")
+    assert "transport" not in network_client_options("direct", "https://models.invalid/v1")
+    for mode, url in [("inherit", "https://models.invalid/v1"), ("direct", "http://localhost/v1")]:
+        with pytest.raises(ValueError, match="requires a direct HTTPS"):
+            network_client_options(mode, url, "127.0.0.1")
+    assert "transport" in network_client_options("direct", "https://models.invalid/v1", "127.0.0.1")
+    assert validate_dns_override("2001:0db8::1", "direct", "https://models.invalid/v1") == "2001:db8::1"
 
 
 def _server_context(tmp_path, monkeypatch):
@@ -69,9 +57,6 @@ def _server_context(tmp_path, monkeypatch):
 
 async def test_real_tls_discovery_and_provider_transport_keep_original_host(tmp_path, monkeypatch):
     context = _server_context(tmp_path, monkeypatch)
-    monkeypatch.setenv(ENV, json.dumps({
-        "models.invalid": "127.0.0.1", "wrong.invalid": "127.0.0.1",
-    }))
     monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:1")
     monkeypatch.setenv("ALL_PROXY", "http://127.0.0.1:1")
     monkeypatch.setenv("NO_PROXY", "")
@@ -96,15 +81,15 @@ async def test_real_tls_discovery_and_provider_transport_keep_original_host(tmp_
     async with server:
         port = server.sockets[0].getsockname()[1]
         base = f"https://models.invalid:{port}/v1"
-        result = await _fetch_models("openai", base, "test-key", mode="direct")
+        result = await _fetch_models("openai", base, "test-key", mode="direct", dns_override="127.0.0.1")
         assert result["models"] == ["test-model"]
         config = ProviderConfig("openai", "test-model", base + "/chat/completions", "test-key",
-                                network_mode="direct")
+                                network_mode="direct", dns_override="127.0.0.1")
         async with httpx.AsyncClient(**client_options(config)) as client:
             response = await client.get(base + "/chat/completions")
             assert response.status_code == 200
         wrong = f"https://wrong.invalid:{port}/v1"
-        async with httpx.AsyncClient(**network_client_options("direct", wrong)) as client:
+        async with httpx.AsyncClient(**network_client_options("direct", wrong, "127.0.0.1")) as client:
             with pytest.raises(httpx.ConnectError):
                 await client.get(wrong)
     assert sni[:2] == ["models.invalid", "models.invalid"]

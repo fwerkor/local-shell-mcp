@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "Bağlandı · kimlik bilgileri otomatik olarak yenilenir",
   "com_lsm_channel_discover_toggle": "Model bilgilerini otomatik olarak keşfedin",
   "com_lsm_channel_direct_network": "Doğrudan bağlan (ortam proxy'lerini yoksay)",
+  "com_lsm_channel_dns_override": "DNS geçersiz kılma (isteğe bağlı)",
+  "com_lsm_channel_dns_override_help": "Normal DNS için boş bırakın. TLS doğrulaması değişmez.",
   "com_lsm_channel_discover_loading": "Modelleri keşfetmek…",
   "com_lsm_channel_discover_ready": "{{count}} modellerini keşfetti",
   "com_lsm_channel_discover_failed": "Keşif başarısız oldu · mevcut modeller korunuyor",

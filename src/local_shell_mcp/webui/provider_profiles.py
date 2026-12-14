@@ -16,7 +16,7 @@ from urllib.parse import urlsplit, urlunsplit
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
-from .provider_network import network_mode
+from .provider_network import network_mode, validate_dns_override
 from .routes import _body, _owner, _repo
 from .sampling import validate_sampling
 
@@ -114,6 +114,7 @@ def _redact(value: dict) -> dict:
             "model_sampling": value.get("model_sampling") or {},
             "auto_discover": value.get("auto_discover") is True,
             "network_mode": network_mode(value),
+            "dns_override": value.get("dns_override", ""),
             "discovered_model_contexts": value.get("discovered_model_contexts") or {},
             "model_context_overrides": value.get("model_context_overrides") or {},
             "model_sync_at": value.get("model_sync_at"),
@@ -159,7 +160,7 @@ def validate_connection(body: dict) -> tuple[str, str, str | None]:
     if not isinstance(base, str) or not base.strip() or len(base) > 2048:
         raise ValueError("A model provider base URL is required")
     base = base.strip().rstrip("/")
-    network_mode(body)
+    validate_dns_override(body.get("dns_override"), network_mode(body), base)
     _require_https_or_loopback(base)
     parsed = urlsplit(base)
     try:
@@ -261,7 +262,7 @@ def _validate_virtual(body: dict, *, lookup=None) -> dict:
 
 def _validate(body: dict) -> dict:
     if body.get("provider") == "virtual":
-        if network_mode(body) != "inherit":
+        if network_mode(body) != "inherit" or body.get("dns_override"):
             raise ValueError("Virtual channels inherit the network settings of their members")
         return _validate_virtual(body)
     kind, base, key = validate_connection(body)
@@ -298,6 +299,7 @@ def _validate(body: dict) -> dict:
             "model_contexts": model_contexts,
             "auto_discover": auto_discover,
             "network_mode": network_mode(body),
+            "dns_override": validate_dns_override(body.get("dns_override"), network_mode(body), base),
             "model_sampling": model_sampling}
 
 

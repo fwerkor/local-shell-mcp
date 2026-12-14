@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # 채널과 모델들
 
@@ -10,7 +10,7 @@
 
 네이티브 API 채널에서 직접 연결(`network_mode: direct`)을 활성화하면 모델 검색 및 생성 시 환경 변수의 HTTP 프록시를 무시합니다. 기본값(`network_mode: inherit`)은 기존 동작을 유지합니다. TLS 검증, 사용자 지정 CA, HTTPS/루프백 URL 정책은 계속 적용됩니다. 가상 채널은 각 구성원의 정책을 상속하며 공급자 플러그인은 자체 연결을 관리합니다. 직접 연결 채널의 엔드포인트를 변경할 때 API 키를 다시 입력하세요.
 
-Controller의 DNS 리졸버가 비공개 HTTPS 모델 엔드포인트에 사용할 수 없는 주소를 반환하면 Controller 관리자가 `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES`를 호스트 이름과 IP의 JSON 매핑으로 설정할 수 있습니다. 예: `{"models.internal.invalid":"192.0.2.42"}` (설명용). 직접 모드의 네이티브 HTTPS 채널에서 정확히 일치하는 호스트 이름에만 적용됩니다. 소켓은 지정한 IP를 사용하지만 원래 URL, 포트, Host 헤더, TLS 호스트 이름 검증은 유지됩니다. 다른 엔드포인트에는 일반 DNS 조회를 사용합니다. 시스템 DNS, 경로 또는 공급자 플러그인의 네트워크를 변경하지 않으며 알려진 신뢰할 수 있는 주소에만 사용하세요.
+채널 편집기의 **고급 설정**에서 직접 연결을 활성화하고 선택적으로 `dns_override`에 신뢰할 수 있는 IPv4 또는 IPv6 주소를 지정하세요. 이 네이티브 HTTPS 채널에만 적용되며 비워 두면 일반 DNS를 사용합니다. 소켓은 지정한 IP를 사용하지만 원래 URL, 포트, Host 헤더, TLS 호스트 이름 검증은 유지됩니다. 다른 엔드포인트에는 일반 DNS 조회를 사용합니다. 시스템 DNS, 경로 또는 공급자 플러그인의 네트워크를 변경하지 않으며 알려진 신뢰할 수 있는 주소에만 사용하세요.
 
 ![실제 채널 구성 대화상자에 모델 채널을 추가하세요.](../assets/chat/channel-settings.png)
 

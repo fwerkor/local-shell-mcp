@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9363718e81b1d427d0ea4cbe5dd9606bd7b75fbf53e825d2964c0544d34117d7 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kênh truyền và các mô hình
 
@@ -10,7 +10,7 @@ Các kênh chat này thuộc sở hữu của người quản trị, chứ khôn
 
 Với kênh API gốc, bật kết nối trực tiếp (`network_mode: direct`) để bỏ qua proxy HTTP môi trường khi khám phá mô hình và tạo nội dung. Mặc định (`network_mode: inherit`) giữ hành vi cũ. Xác minh TLS, CA tùy chỉnh và quy tắc HTTPS/loopback vẫn áp dụng. Kênh ảo kế thừa chính sách của thành viên; plugin nhà cung cấp quản lý kết nối riêng. Nhập lại khóa API khi đổi điểm cuối của kênh trực tiếp.
 
-Nếu trình phân giải của Controller trả về địa chỉ không dùng được cho điểm cuối mô hình HTTPS riêng tư, quản trị viên Controller có thể đặt `LOCAL_SHELL_MCP_MODEL_DNS_OVERRIDES` thành ánh xạ JSON từ tên máy chủ đến IP, ví dụ `{"models.internal.invalid":"192.0.2.42"}` (chỉ minh họa). Chỉ áp dụng cho tên máy chủ khớp chính xác của kênh HTTPS gốc ở chế độ trực tiếp. Socket dùng IP cấu hình nhưng giữ nguyên URL, cổng, tiêu đề Host và xác minh tên máy chủ TLS. Các điểm cuối khác dùng phân giải thông thường. Không thay đổi DNS hệ thống, tuyến đường hoặc mạng của plugin; chỉ dùng với địa chỉ đã biết và đáng tin cậy.
+Trong **Cài đặt nâng cao** của kênh, bật kết nối trực tiếp và tùy chọn đặt `dns_override` thành địa chỉ IPv4 hoặc IPv6 đáng tin cậy. Chỉ áp dụng cho kênh HTTPS gốc này; để trống để dùng DNS thông thường. Socket dùng IP cấu hình nhưng giữ nguyên URL, cổng, tiêu đề Host và xác minh tên máy chủ TLS. Các điểm cuối khác dùng phân giải thông thường. Không thay đổi DNS hệ thống, tuyến đường hoặc mạng của plugin; chỉ dùng với địa chỉ đã biết và đáng tin cậy.
 
 ![Hãy thêm một kênh mẫu vào trong hộp thoại thiết lập kênh thực tế.](../assets/chat/channel-settings.png)
 

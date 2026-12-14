@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "Підключено · облікові дані оновлюються автоматично",
   "com_lsm_channel_discover_toggle": "Автоматично знаходити інформацію про модель",
   "com_lsm_channel_direct_network": "Пряме з’єднання (ігнорувати проксі середовища)",
+  "com_lsm_channel_dns_override": "Перевизначення DNS (необов’язково)",
+  "com_lsm_channel_dns_override_help": "Залиште порожнім для звичайного DNS. Перевірка TLS не змінюється.",
   "com_lsm_channel_discover_loading": "Пошук моделей…",
   "com_lsm_channel_discover_ready": "Виявлено {{count}} моделей",
   "com_lsm_channel_discover_failed": "Відкриття не вдалося · збереження поточних моделей",
