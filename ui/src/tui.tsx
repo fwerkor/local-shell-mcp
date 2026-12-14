@@ -1,7 +1,7 @@
 import { createCliRenderer } from "@opentui/core"
 import { createRoot, useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/react"
-import { useCallback, useEffect, useRef, useState } from "react"
-import { api, formatError } from "./api"
+import { useEffect, useState } from "react"
+import { useTuiBootstrap } from "./use-tui-bootstrap"
 import { AuditScreen } from "./audit-screen"
 import { DashboardScreen } from "./dashboard-screen"
 import { Modal, SCREENS, TopNav } from "./components"
@@ -79,39 +79,10 @@ function App() {
   const renderer = useRenderer()
   const { width, height } = useTerminalDimensions()
   const [screen, setScreen] = useState<ScreenName>("Dashboard")
-  const [bootstrap, setBootstrap] = useState<BootstrapPayload | null>(null)
-  const [machine, setMachine] = useState("local")
-  const [status, setStatus] = useState("Connecting to local-shell-mcp…")
+  const { bootstrap, machine, setMachine, loadBootstrap, status, setStatus } = useTuiBootstrap()
   const [help, setHelp] = useState(false)
   const [terminalRawMode, setTerminalRawMode] = useState(false)
   const [interactionLocked, setInteractionLocked] = useState(false)
-  const bootstrapRequest = useRef(0)
-
-  const loadBootstrap = useCallback(async () => {
-    const requestId = ++bootstrapRequest.current
-    try {
-      const payload = await api.bootstrap()
-      if (requestId !== bootstrapRequest.current) return
-      setBootstrap(payload)
-      setMachine((current) =>
-        payload.machines.machines.some((item) => item.name === current) ? current : "local",
-      )
-      setStatus(`Ready · ${payload.machines.counts.total || payload.machines.machines.length} machines`)
-    } catch (error) {
-      if (requestId === bootstrapRequest.current) {
-        setStatus(`Connection failed: ${formatError(error)}`)
-      }
-    }
-  }, [])
-
-  useEffect(() => {
-    void loadBootstrap()
-    const timer = setInterval(() => void loadBootstrap(), 8_000)
-    return () => {
-      bootstrapRequest.current += 1
-      clearInterval(timer)
-    }
-  }, [loadBootstrap])
 
   useEffect(() => {
     forceFullRepaint(renderer)
