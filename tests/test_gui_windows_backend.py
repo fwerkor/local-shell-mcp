@@ -1365,3 +1365,44 @@ def test_windows_invoke_is_semantic_only(monkeypatch, supported):
         with pytest.raises(GuiUnavailableError, match="no pointer input"):
             backend._perform_action_sync(*args)
         assert calls == []
+
+
+@pytest.mark.parametrize("frame_size,expected", [((4, 2), True), ((5, 2), False)])
+def test_wgc_capture_is_exact_window_and_preserves_coordinate_origin(monkeypatch, frame_size, expected):
+    import sys
+
+    import local_shell_mcp.gui.windows as windows
+
+    calls = []
+    class Capture:
+        def __init__(self, **kwargs):
+            calls.append(kwargs)
+            self.handlers = {}
+
+        def event(self, handler):
+            self.handlers[handler.__name__] = handler
+            return handler
+
+        def start_free_threaded(self):
+            width, height = frame_size
+            frame = SimpleNamespace(
+                width=width, height=height,
+                frame_buffer=SimpleNamespace(tobytes=lambda: bytes([3, 2, 1, 255]) * width * height),
+            )
+            self.handlers["on_frame_arrived"](frame, SimpleNamespace(stop=lambda: calls.append("stop")))
+            return SimpleNamespace(is_finished=lambda: True, wait=lambda: calls.append("wait"))
+
+    monkeypatch.setitem(sys.modules, "windows_capture", SimpleNamespace(WindowsCapture=Capture))
+    monkeypatch.setattr(windows, "_extended_frame_bounds", lambda hwnd: (11, 22, 15, 24))
+    monkeypatch.setattr(windows, "_native_window_bounds", lambda hwnd: {"x": 10, "y": 20, "width": 6, "height": 5})
+    rect = windows._WinRect(10, 20, 16, 25)
+    image = windows._capture_window_wgc(123, rect)
+    assert calls == [{"cursor_capture": False, "window_hwnd": 123}, "stop", "wait"]
+    if expected:
+        assert image is not None
+        with image:
+            assert image.size == (6, 5)
+            assert image.getpixel((1, 2)) == (1, 2, 3)
+            assert image.getpixel((0, 0)) == (0, 0, 0)
+    else:
+        assert image is None
