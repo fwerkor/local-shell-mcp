@@ -145,7 +145,8 @@ def _local_system_snapshot() -> dict[str, Any]:
     cpu_times = _read_worker_cpu_times()
     cpu_percent: float | None = None
     network = _read_linux_network()
-    network_rx_bps = network_tx_bps = 0.0
+    network_rx_bps: float | None = None
+    network_tx_bps: float | None = None
     with _SYSTEM_SAMPLE_LOCK:
         if cpu_times is not None:
             if _CPU_SAMPLE is not None:
@@ -195,8 +196,8 @@ def _local_system_snapshot() -> dict[str, Any]:
         "disk_used_bytes": disk.used if disk else None,
         "disk_total_bytes": disk.total if disk else None,
         "load_1m": load_1m,
-        "network_rx_bps": round(network_rx_bps, 1),
-        "network_tx_bps": round(network_tx_bps, 1),
+        "network_rx_bps": round(network_rx_bps, 1) if network_rx_bps is not None else None,
+        "network_tx_bps": round(network_tx_bps, 1) if network_tx_bps is not None else None,
         "uptime_s": round(uptime_s),
     }
 

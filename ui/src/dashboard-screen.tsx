@@ -363,7 +363,8 @@ function LargeChart({
 }
 
 function networkThroughput(system: DashboardPayload["system"]): number {
-  return (system.network_rx_bps ?? 0) + (system.network_tx_bps ?? 0)
+  const { network_rx_bps: rx, network_tx_bps: tx } = system
+  return rx == null || tx == null ? Number.NaN : rx + tx
 }
 
 export function SystemTrends({
@@ -404,7 +405,7 @@ export function SystemTrends({
             <text fg={theme.faint} content={`${String(label).padEnd(9)} `} />
             <text fg={String(color)} content={sparkline(values as number[], sparkWidth)} />
             <box style={{ flexGrow: 1 }} />
-            <text fg={theme.muted} content={label === "Network" ? formatRate(Number(current || 0)) : formatPercent(typeof current === "number" ? current : null)} />
+            <text fg={theme.muted} content={label === "Network" ? formatRate(currentNetwork) : formatPercent(typeof current === "number" ? current : null)} />
           </box>
         ))}
       </Panel>
