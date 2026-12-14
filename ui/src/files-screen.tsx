@@ -249,9 +249,16 @@ export function FilesScreen({
   const breadcrumbs = useMemo(() => pathBreadcrumbs(path), [path])
   const listHeight = Math.max(4, height - 10)
 
+  const previousEntries = useRef(entries)
   useEffect(() => {
-    setSelected((value) => clampIndex(value, entries.length))
-  }, [entries.length])
+    const before = previousEntries.current
+    previousEntries.current = entries
+    setSelected((index) => {
+      const prior = before[index]
+      const match = prior && selectionIndexForPath(entries, prior.path)
+      return match ?? clampIndex(index, entries.length)
+    })
+  }, [entries])
 
   useEffect(() => {
     const pending = pendingSelection.current
@@ -289,7 +296,6 @@ export function FilesScreen({
       if (requestId !== refreshRequest.current || controller.signal.aborted) return
       setPayload(next)
       setLoadError(null)
-      setSelected((value) => clampIndex(value, next.entries.length))
       setStatus(`${machine}:${path}`)
     } catch (error) {
       if (requestId === refreshRequest.current && !controller.signal.aborted) {
