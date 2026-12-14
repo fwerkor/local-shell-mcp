@@ -26,7 +26,9 @@ def _text(event):
 async def coalesce_deltas(
     source: AsyncIterator, *, interval: float = 0.04, max_bytes: int = 2048,
 ) -> AsyncIterator:
-    """Send the first delta immediately; bound subsequent latency and size.
+    """Send the first delta immediately; bound subsequent latency and aggregate size.
+
+    Oversized individual upstream events pass through unchanged.
 
     Non-delta events are ordering barriers. The single producer owns the
     upstream iterator for its entire lifetime (including cancellation).
@@ -34,15 +36,21 @@ async def coalesce_deltas(
     """
     queue: asyncio.Queue = asyncio.Queue(maxsize=1)
     done = object()
+    closing = False
 
     async def produce():
         try:
             async with aclosing(source):
                 async for event in source:
                     await queue.put(event)
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
+            # A downstream close must not enqueue into a queue nobody reads.
+            if closing:
+                raise
             await queue.put(exc)
-        await queue.put(done)
+            return
+        if not closing:
+            await queue.put(done)
 
     task = asyncio.create_task(produce())
     loop = asyncio.get_running_loop()
@@ -81,7 +89,7 @@ async def coalesce_deltas(
                 kind = None
             if event is done:
                 return
-            if isinstance(event, Exception):
+            if isinstance(event, (Exception, asyncio.CancelledError)):
                 raise event
             if event_kind is None:
                 yield event
@@ -107,5 +115,6 @@ async def coalesce_deltas(
                 yield flush()
                 deadline = loop.time() + interval
     finally:
+        closing = True
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
