@@ -61,6 +61,15 @@ describe("dashboard formatting", () => {
     expect(trendRangeLabel([10, 190])).toBe("-3m")
   })
 
+  test("trend labels retain partial minutes across the rolling sample window", () => {
+    const samples = Array.from({ length: 72 }, (_, index) => 100 + index * 3)
+    expect(trendRangeLabel(samples)).toBe("-3m 33s")
+    expect(trendRangeLabel(samples.slice(0, 31))).toBe("-1m 30s")
+    expect(trendRangeLabel([100, 159.8])).toBe("-1m")
+    expect(trendRangeLabel([100, 160.7])).toBe("-1m 1s")
+    expect(trendRangeLabel([100, Number.NaN])).toBe("live")
+  })
+
   test("truncates without exceeding the available width", () => {
     expect(truncate("dashboard", 6)).toBe("dashb…")
     expect(truncate("ok", 6)).toBe("ok")

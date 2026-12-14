@@ -78,10 +78,12 @@ export function resample(values: number[], width: number): number[] {
 
 export function trendRangeLabel(timestamps: number[]): string {
   if (timestamps.length < 2) return "live"
-  const span = Math.max(0, timestamps[timestamps.length - 1]! - timestamps[0]!)
-  if (span < 1) return "live"
-  if (span < 60) return `-${Math.round(span)}s`
-  return `-${Math.max(1, Math.round(span / 60))}m`
+  const span = timestamps[timestamps.length - 1]! - timestamps[0]!
+  if (!Number.isFinite(span) || span < 1) return "live"
+  const seconds = Math.round(span)
+  if (seconds < 60) return `-${seconds}s`
+  const remainder = seconds % 60
+  return `-${Math.floor(seconds / 60)}m${remainder ? ` ${remainder}s` : ""}`
 }
 
 export function formatDuration(seconds?: number | null): string {
