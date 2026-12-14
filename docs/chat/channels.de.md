@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanäle und Modelle
 
@@ -7,6 +7,8 @@
 Öffnen Sie den Modellauswahlmodus in Chat und gehen Sie zu „Kanalverwaltung“. Wählen Sie **Neuen Kanal hinzufügen**, wählen Sie den gewünschten Verbindungstyp aus, geben Sie die erforderlichen Informationen ein und speichern Sie das Ergebnis. Wählen Sie anschließend ein Modell aus diesem Kanal für eine neue Chatsitzung aus. Für einen benutzerdefinierten Agenten können Sie das Kanal- und Modellprofil in der Agentkonfiguration auswählen.
 
 Die Kanäle werden von den Kontrolleuren verwaltet – nicht von den Nutzern selbst. Bei autorisierten Installationen erfordert die Verwaltung der Kanäle das Bereichsrecht `admin:config`. Ein Administrator kann gemeinsame Kanäle konfigurieren, ohne dabei API-Schlüssel an die Chat-Nutzer verteilen zu müssen.
+
+Aktiviere für native API-Kanäle die Direktverbindung (`network_mode: direct`), um Umgebungs-HTTP-Proxys bei Modellerkennung und Generierung zu ignorieren. Der Standard (`network_mode: inherit`) behält das bisherige Verhalten bei. TLS-Prüfung, eigene CA-Einstellungen und die HTTPS-/Loopback-Regel gelten weiterhin. Virtuelle Kanäle erben die Richtlinie ihrer Mitglieder; Provider-Plugins verwalten ihre Verbindungen selbst. Beim Ändern des Endpunkts eines direkten Kanals muss der API-Schlüssel erneut eingegeben werden.
 
 ![Fügen Sie ein Modellkanal in das Dialogfeld zur Konfiguration des eigentlichen Kanals hinzu.](../assets/chat/channel-settings.png)
 

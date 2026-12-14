@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Vajalik uuesti autoriseerimine",
   "com_lsm_channel_oauth_auto_refresh": "Ühendatud · Mandaat värskendatakse automaatselt",
   "com_lsm_channel_discover_toggle": "Otsige automaatselt mudeliteavet",
+  "com_lsm_channel_direct_network": "Ühenda otse (eira keskkonna puhverservereid)",
   "com_lsm_channel_discover_loading": "Avastame mudeleid…",
   "com_lsm_channel_discover_ready": "Avastasime {{count}} mudelid",
   "com_lsm_channel_discover_failed": "Avastamine ebaõnnestus · praeguste mudelite säilitamine",

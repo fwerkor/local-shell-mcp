@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Reautorisering kreves",
   "com_lsm_channel_oauth_auto_refresh": "Tilkoblet · legitimasjon oppdateres automatisk",
   "com_lsm_channel_discover_toggle": "Oppdag modellinformasjon automatisk",
+  "com_lsm_channel_direct_network": "Koble til direkte (ignorer miljøproxyer)",
   "com_lsm_channel_discover_loading": "Oppdager modeller...",
   "com_lsm_channel_discover_ready": "Oppdaget {{count}} modeller",
   "com_lsm_channel_discover_failed": "Oppdagelsen mislyktes · beholdt gjeldende modeller",

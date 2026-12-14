@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "נדרש אישור מחדש",
   "com_lsm_channel_oauth_auto_refresh": "אישורים מחוברים מתרעננים אוטומטית",
   "com_lsm_channel_discover_toggle": "גלה באופן אוטומטי מידע על הדגם",
+  "com_lsm_channel_direct_network": "התחברות ישירה (התעלמות משרתי פרוקסי של הסביבה)",
   "com_lsm_channel_discover_loading": "מגלים דגמים...",
   "com_lsm_channel_discover_ready": "גילו דגמי {{count}}",
   "com_lsm_channel_discover_failed": "הגילוי נכשל · שמירת הדגמים הנוכחיים",

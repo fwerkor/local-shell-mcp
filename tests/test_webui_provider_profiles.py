@@ -1104,3 +1104,54 @@ async def test_disabled_channel_and_virtual_pool(setup_profiles):
         assert "Pool" not in (await client.get("/api/models")).json()
         assert (await client.patch(path, json={"name": "missing", "enabled": False})).status_code == 404
         assert (await client.patch(path, json={"name": "Physical", "enabled": "false"})).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_native_channel_direct_network_policy(setup_profiles, monkeypatch):
+    from local_shell_mcp.webui import model_discovery
+    from local_shell_mcp.webui.provider_plugins.runtime import client_options
+
+    _, app = setup_profiles
+    fetched = []
+
+    async def fetch(kind, base, token, **kwargs):
+        fetched.append(kwargs.get("mode"))
+        return {"models": ["m"], "model_contexts": {"m": 8192}}
+
+    monkeypatch.setattr(model_discovery, "_fetch_models", fetch)
+    payload = {"name": "Private model", "provider": "openai",
+               "base_url": "https://models.invalid/v1", "models": ["m"],
+               "api_key": "test-key", "network_mode": "direct", "auto_discover": True}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url="https://lsm.invalid", headers=_ADMIN) as client:
+        saved = await client.put("/api/lsm/providers", json=payload)
+        assert saved.status_code == 200, saved.text
+        value = next(p for p in saved.json()["providers"] if p.get("name") == payload["name"])
+        assert value["network_mode"] == "direct"
+        assert "test-key" not in saved.text
+        config = provider_config(payload["name"])
+        assert config.network_mode == "direct"
+        options = client_options(config)
+        assert options["trust_env"] is False
+        assert options["verify"].check_hostname is True
+        assert fetched == ["direct"]
+        assert (await client.post("/api/lsm/providers/discover", json={
+            "provider": payload["provider"], "base_url": payload["base_url"],
+            "existing_channel": payload["name"], "network_mode": "direct",
+        })).status_code == 200
+        await model_discovery.refresh_model_channels(routes._repo().database)
+        assert fetched == ["direct", "direct", "direct"]
+        edited = {k: v for k, v in payload.items() if k != "api_key"}
+        assert (await client.put("/api/lsm/providers", json={
+            **edited, "base_url": "https://changed.invalid/v1", "auto_discover": False,
+        })).status_code == 400
+        assert (await client.put("/api/lsm/providers", json={
+            **edited, "base_url": "http://models.invalid/v1", "auto_discover": False,
+        })).status_code == 400
+        assert (await client.put("/api/lsm/providers", json={
+            **edited, "network_mode": "invalid", "auto_discover": False,
+        })).status_code == 400
+        assert (await client.put("/api/lsm/providers", json={
+            **edited, "network_mode": "inherit", "auto_discover": False,
+        })).status_code == 200
+        assert client_options(provider_config(payload["name"])) == {}

@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Reikalingas pakartotinis leidimas",
   "com_lsm_channel_oauth_auto_refresh": "Prisijungta · Kredencialai atnaujinami automatiškai",
   "com_lsm_channel_discover_toggle": "Automatiškai atraskite modelio informaciją",
+  "com_lsm_channel_direct_network": "Jungtis tiesiogiai (ignoruoti aplinkos tarpinius serverius)",
   "com_lsm_channel_discover_loading": "Atraskite modelius…",
   "com_lsm_channel_discover_ready": "Atrasti {{count}} modeliai",
   "com_lsm_channel_discover_failed": "Atradimas nepavyko · išlaikyti dabartinius modelius",

@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Je vyžadována opětovná autorizace",
   "com_lsm_channel_oauth_auto_refresh": "Připojeno · pověření se automaticky obnovují",
   "com_lsm_channel_discover_toggle": "Automaticky zjistěte informace o modelu",
+  "com_lsm_channel_direct_network": "Připojit přímo (ignorovat proxy prostředí)",
   "com_lsm_channel_discover_loading": "Objevování modelů…",
   "com_lsm_channel_discover_ready": "Objevené modely {{count}}",
   "com_lsm_channel_discover_failed": "Zjištění se nezdařilo · zachování aktuálních modelů",

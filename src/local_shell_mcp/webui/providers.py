@@ -38,6 +38,7 @@ class ProviderConfig:
     session_id: str | None = None
     max_output_tokens: int | None = None
     plugin: dict | None = field(default=None, repr=False, compare=False)
+    network_mode: str = "inherit"
 
 
 def bind_model_session(config: ProviderConfig, conversation_id: str, namespace: str = "") -> ProviderConfig:
@@ -121,6 +122,7 @@ def selected_provider(payload: dict, agent: dict | None = None) -> str:
 
 
 def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
+    from .provider_network import network_mode
     from .provider_profiles import profile
 
     value = profile(provider)
@@ -173,7 +175,8 @@ def provider_config(provider: str, model: str | None = None) -> ProviderConfig:
     return ProviderConfig(kind, name, url, token,
                           sampling=(value.get('model_sampling') or {}).get(name, {}),
                           account_id=plugin.get('identity') if plugin else None,
-                          max_output_tokens=(value.get('model_output_limits') or {}).get(name), plugin=binding)
+                          max_output_tokens=(value.get('model_output_limits') or {}).get(name), plugin=binding,
+                          network_mode=network_mode(value))
 
 
 _MAX_SSE_FRAME_BYTES = 16 * 1024 * 1024

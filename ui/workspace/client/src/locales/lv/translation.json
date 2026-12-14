@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Nepieciešama atkārtota autorizācija",
   "com_lsm_channel_oauth_auto_refresh": "Savienots · akreditācijas dati tiek automātiski atsvaidzināti",
   "com_lsm_channel_discover_toggle": "Automātiski atklāj modeļa informāciju",
+  "com_lsm_channel_direct_network": "Savienoties tieši (ignorēt vides starpniekserverus)",
   "com_lsm_channel_discover_loading": "Modeļu atklāšana…",
   "com_lsm_channel_discover_ready": "Atklāti {{count}} modeļi",
   "com_lsm_channel_discover_failed": "Atklāšana neizdevās · pašreizējo modeļu saglabāšana",

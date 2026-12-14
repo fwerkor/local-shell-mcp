@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Reautorização necessária",
   "com_lsm_channel_oauth_auto_refresh": "Ligado · credenciais atualizadas automaticamente",
   "com_lsm_channel_discover_toggle": "Descubra automaticamente as informações do modelo",
+  "com_lsm_channel_direct_network": "Ligar diretamente (ignorar proxies do ambiente)",
   "com_lsm_channel_discover_loading": "À descoberta de modelos…",
   "com_lsm_channel_discover_ready": "Modelos {{count}} descobertos",
   "com_lsm_channel_discover_failed": "Falha na descoberta · manutenção dos modelos atuais",

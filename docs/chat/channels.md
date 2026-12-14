@@ -6,6 +6,8 @@ Open the model selector in Chat and enter channel management. Select **Add chann
 
 Channels are Controller-owned rather than personal chat settings. In authenticated deployments, channel management requires the `admin:config` scope. An administrator can configure shared channels without distributing API keys to chat users.
 
+For native API channels, enable **Connect directly** (`network_mode: direct`) to ignore environment-configured HTTP proxies for model discovery and generation. The default (`network_mode: inherit`) retains existing behavior. TLS verification, custom CA settings and the HTTPS/loopback URL policy still apply. Virtual channels inherit each member's policy; provider plugins manage their own connections. When changing the endpoint of a direct channel, re-enter its API key.
+
 ![Add a model channel in the actual channel configuration dialog](../assets/chat/channel-settings.png)
 
 A normal API channel has a name, provider protocol, base URL, credentials and model identifiers. Use an API key issued for the selected endpoint, not the password of your LSM account. LSM makes requests from the Controller; a URL that works from your laptop may not work from the Controller.

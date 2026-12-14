@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Yêu cầu ủy quyền lại",
   "com_lsm_channel_oauth_auto_refresh": "Đã kết nối · thông tin đăng nhập tự động làm mới",
   "com_lsm_channel_discover_toggle": "Tự động khám phá thông tin mô hình",
+  "com_lsm_channel_direct_network": "Kết nối trực tiếp (bỏ qua proxy môi trường)",
   "com_lsm_channel_discover_loading": "Khám phá các mô hình…",
   "com_lsm_channel_discover_ready": "Đã phát hiện các mẫu {{count}}",
   "com_lsm_channel_discover_failed": "Khám phá không thành công · giữ lại mô hình hiện tại",

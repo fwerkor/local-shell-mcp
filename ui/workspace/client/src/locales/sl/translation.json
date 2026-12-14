@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Potrebna je ponovna avtorizacija",
   "com_lsm_channel_oauth_auto_refresh": "Povezano · poverilnice se samodejno osvežijo",
   "com_lsm_channel_discover_toggle": "Samodejno odkrijte podatke o modelu",
+  "com_lsm_channel_direct_network": "Neposredna povezava (prezri posredniške strežnike okolja)",
   "com_lsm_channel_discover_loading": "Odkrivanje modelov …",
   "com_lsm_channel_discover_ready": "Odkritih {{count}} modelov",
   "com_lsm_channel_discover_failed": "Odkritje ni uspelo · ohranitev trenutnih modelov",

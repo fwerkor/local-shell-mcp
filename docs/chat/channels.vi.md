@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kênh truyền và các mô hình
 
@@ -7,6 +7,8 @@
 Hãy mở công cụ chọn mô hình trong Chat, sau đó nhập thông tin liên quan đến việc quản lý kênh chat. Chọn tùy chọn **Thêm kênh**, chọn loại kết nối phù hợp, nhập các thông tin cần thiết, rồi lưu lại. Sau đó, hãy chọn một mô hình từ kênh chat đó để tạo một cuộc trò chuyện mới. Nếu muốn sử dụng nhân viên cá nhân, hãy chọn kênh và mô hình tương ứng trong cài đặt nhân viên.
 
 Các kênh chat này thuộc sở hữu của người quản trị, chứ không phải là thiết lập cá nhân của từng người dùng. Trong các môi trường có xác thực, việc quản lý các kênh chat cần sử dụng quyền truy cập `admin:config`. Người quản trị có thể thiết lập các kênh chat chung mà không cần phân phát chìa khóa API cho các người dùng.
+
+Với kênh API gốc, bật kết nối trực tiếp (`network_mode: direct`) để bỏ qua proxy HTTP môi trường khi khám phá mô hình và tạo nội dung. Mặc định (`network_mode: inherit`) giữ hành vi cũ. Xác minh TLS, CA tùy chỉnh và quy tắc HTTPS/loopback vẫn áp dụng. Kênh ảo kế thừa chính sách của thành viên; plugin nhà cung cấp quản lý kết nối riêng. Nhập lại khóa API khi đổi điểm cuối của kênh trực tiếp.
 
 ![Hãy thêm một kênh mẫu vào trong hộp thoại thiết lập kênh thực tế.](../assets/chat/channel-settings.png)
 

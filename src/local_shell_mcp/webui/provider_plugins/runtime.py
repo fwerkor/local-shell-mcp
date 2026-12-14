@@ -217,4 +217,6 @@ class PluginTransport(httpx.AsyncBaseTransport):
 def client_options(config):
     if config.plugin:
         return {"transport": PluginTransport({**config.plugin, "session_id": config.session_id}, config.provider, config.timeout_s)}
-    return {}
+    from ..provider_network import network_client_options
+
+    return network_client_options(config.network_mode)

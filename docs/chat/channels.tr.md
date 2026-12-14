@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanallar ve modeller
 
@@ -7,6 +7,8 @@
 Chat uygulamasındaki model seçiciyi açın ve “Kanal Yönetimi” bölümüne gidin. **Yeni kanal ekle** seçeneğini seçin, bağlantı türünü belirleyin, gerekli bilgileri girin ve kaydedin. Yeni bir sohbet için o kanaldan bir model seçin. Özel bir ajan kullanacaksanız, bunun yerine Ajan yapılandırmasında ilgili kanalı ve modeli seçin.
 
 Kanallar kişisel sohbet ayarlarından ziyade Controller tarafından yönetilir. Kimlik doğrulaması yapılan ortamlarda, kanal yönetimi `admin:config` yetkisi gerektirir. Yöneticiler, API anahtarlarını sohbet kullanıcılarına dağıtmadan paylaşılan kanalları yapılandırabilirler.
+
+Yerel API kanallarında doğrudan bağlantıyı (`network_mode: direct`) etkinleştirerek model keşfi ve üretimde ortam HTTP proxy'lerini yoksayabilirsiniz. Varsayılan (`network_mode: inherit`) önceki davranışı korur. TLS doğrulaması, özel CA ve HTTPS/loopback ilkesi geçerlidir. Sanal kanallar üyelerinin ilkesini devralır; sağlayıcı eklentileri bağlantılarını yönetir. Doğrudan kanalın uç noktasını değiştirirken API anahtarını yeniden girin.
 
 ![Gerçek kanal yapılandırma dialogında model kanalını ekleyin](../assets/chat/channel-settings.png)
 

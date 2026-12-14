@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Diperlukan otorisasi ulang",
   "com_lsm_channel_oauth_auto_refresh": "Terhubung · kredensial disegarkan secara otomatis",
   "com_lsm_channel_discover_toggle": "Temukan informasi model secara otomatis",
+  "com_lsm_channel_direct_network": "Hubungkan langsung (abaikan proksi lingkungan)",
   "com_lsm_channel_discover_loading": "Menemukan model…",
   "com_lsm_channel_discover_ready": "Model {{count}} yang ditemukan",
   "com_lsm_channel_discover_failed": "Penemuan gagal · mempertahankan model saat ini",

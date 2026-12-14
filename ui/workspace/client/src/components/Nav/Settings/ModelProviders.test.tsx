@@ -486,3 +486,16 @@ it('opens a deletion confirmation dialog before issuing a delete', async () => {
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirm delete: DeepSeek' }));
   await waitFor(() => expect(request.delete).toHaveBeenCalledWith(path + '?name=DeepSeek'));
 });
+
+
+it('uses direct network mode for discovery and saving only when selected', async () => {
+  await addChannel();
+  fireEvent.click(screen.getByLabelText('Connect directly (ignore environment proxies)'));
+  await screen.findByText('Discovered 2 models');
+  expect(post).toHaveBeenLastCalledWith(path + '/discover', expect.objectContaining({
+    network_mode: 'direct',
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save model channel' }));
+  await screen.findByText('Channel saved.');
+  expect(put).toHaveBeenCalledWith(path, expect.objectContaining({ network_mode: 'direct' }));
+});

@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Újraengedélyezés szükséges",
   "com_lsm_channel_oauth_auto_refresh": "Csatlakozva · a hitelesítő adatok automatikusan frissülnek",
   "com_lsm_channel_discover_toggle": "A modellinformációk automatikus felfedezése",
+  "com_lsm_channel_direct_network": "Közvetlen kapcsolódás (környezeti proxyk figyelmen kívül hagyása)",
   "com_lsm_channel_discover_loading": "Modellek felfedezése…",
   "com_lsm_channel_discover_ready": "Felfedezte a {{count}} modelleket",
   "com_lsm_channel_discover_failed": "A felfedezés nem sikerült · a jelenlegi modellek megtartása",

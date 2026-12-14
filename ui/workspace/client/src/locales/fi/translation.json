@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Uudelleenlupa vaaditaan",
   "com_lsm_channel_oauth_auto_refresh": "Yhdistetty · tunnistetiedot päivittyvät automaattisesti",
   "com_lsm_channel_discover_toggle": "Etsi mallitiedot automaattisesti",
+  "com_lsm_channel_direct_network": "Yhdistä suoraan (ohita ympäristön välityspalvelimet)",
   "com_lsm_channel_discover_loading": "Tutustu malleihin…",
   "com_lsm_channel_discover_ready": "Löysimme {{count}}-malleja",
   "com_lsm_channel_discover_failed": "Löytäminen epäonnistui · nykyisten mallien säilyttäminen",

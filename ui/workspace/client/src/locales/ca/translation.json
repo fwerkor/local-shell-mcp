@@ -3107,6 +3107,7 @@
   "com_lsm_channel_oauth_required": "Cal reautorització",
   "com_lsm_channel_oauth_auto_refresh": "Connectat · les credencials s'actualitzen automàticament",
   "com_lsm_channel_discover_toggle": "Descobriu automàticament la informació del model",
+  "com_lsm_channel_direct_network": "Connecta directament (ignora els servidors intermediaris de l'entorn)",
   "com_lsm_channel_discover_loading": "Descobrint models...",
   "com_lsm_channel_discover_ready": "S'han descobert els models {{count}}",
   "com_lsm_channel_discover_failed": "El descobriment ha fallat · mantenint els models actuals",

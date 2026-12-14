@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 564040dd61038350a386a914fe6cb357dd8c7cebbc44f494cc7241a3a7391cff -->
+<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canali e modelli
 
@@ -7,6 +7,8 @@
 Apri il menu di selezione dei modelli in Chat e seleziona “Gestione canali”. Clicca su **Aggiungi canale**, scegli il tipo di connessione desiderata, inserisci le informazioni necessarie e salva il tutto. Seguire le istruzioni per selezionare un modello per il nuovo chat. Per creare un Agente personalizzato, invece, seleziona il canale e il modello nella configurazione dell’Agente.
 
 I canali sono di proprietà del controller, e non rappresentano configurazioni di chat personali. Nelle implementazioni autenticate, la gestione dei canali richiede l’uso dello scope `admin:config`. Un amministratore può configurare i canali condivisi, senza dover distribuire chiavi API agli utenti che utilizzano il servizio di chat.
+
+Nei canali API nativi, abilita la connessione diretta (`network_mode: direct`) per ignorare i proxy HTTP dell’ambiente durante il rilevamento dei modelli e la generazione. Il valore predefinito (`network_mode: inherit`) mantiene il comportamento esistente. Restano validi la verifica TLS, le CA personalizzate e la regola HTTPS/loopback. I canali virtuali ereditano le impostazioni dei membri e i plugin gestiscono le proprie connessioni. Reinserisci la chiave API quando modifichi l’endpoint di un canale diretto.
 
 ![Aggiungere un canale modello nella finestra di configurazione del canale](../assets/chat/channel-settings.png)
 
