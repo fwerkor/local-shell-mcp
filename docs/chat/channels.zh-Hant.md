@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: f49b470fb0d14e4ede11c99127102454a02a07e40e2c34324b1c763761c31f67 -->
+<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
 # 渠道與模型
 
 ## 設定渠道
@@ -8,6 +8,8 @@
 渠道由 Controller 管理，而非個人聊天設定。啟用認證的部署中，渠道管理需要 `admin:config` Scope。管理員可以設定共享渠道，無需將 API Key 分發給聊天使用者。
 
 對於原生 API 渠道，開啟**直接連線**（`network_mode: direct`）可在模型探索與生成時忽略環境 HTTP 代理。預設模式（`network_mode: inherit`）維持原有行為。TLS 驗證、自訂 CA 以及 HTTPS/回環位址策略仍然有效。虛擬渠道繼承各成員的網路策略，供應商外掛自行管理連線。更改直連渠道的端點時，請重新輸入 API Key。
+
+在渠道編輯頁的**進階設定**中啟用直接連線，並可選擇將 `dns_override` 設為可信任的 IPv4 或 IPv6 位址。僅對此原生 HTTPS 渠道生效；留空則使用正常 DNS。 通訊端使用設定的 IP，但保留原始 URL、連接埠、Host 標頭及 TLS 網域名稱驗證。其他端點仍使用正常解析。這不會修改系統 DNS、路由或供應商外掛的網路連線，僅應用於已知且可信的位址。
 
 ![實際渠道設定對話方塊中的新增渠道介面](../assets/chat/channel-settings.png)
 

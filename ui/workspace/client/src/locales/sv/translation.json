@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "Anslutna · autentiseringsuppgifter uppdateras automatiskt",
   "com_lsm_channel_discover_toggle": "Upptäck modellinformation automatiskt",
   "com_lsm_channel_direct_network": "Anslut direkt (ignorera miljöproxyer)",
+  "com_lsm_channel_dns_override": "DNS-åsidosättning (valfritt)",
+  "com_lsm_channel_dns_override_help": "Lämna tomt för vanlig DNS. TLS-verifieringen är oförändrad.",
   "com_lsm_channel_discover_loading": "Upptäcker modeller...",
   "com_lsm_channel_discover_ready": "Upptäckte {{count}}-modeller",
   "com_lsm_channel_discover_failed": "Upptäckten misslyckades · att behålla nuvarande modeller",

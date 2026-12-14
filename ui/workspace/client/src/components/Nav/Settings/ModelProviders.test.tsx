@@ -494,11 +494,12 @@ it('uses direct network mode for discovery and saving only when selected', async
   expect(advanced.closest('details')).not.toHaveAttribute('open');
   fireEvent.click(advanced);
   fireEvent.click(screen.getByLabelText('Connect directly (ignore environment proxies)'));
+  fireEvent.change(screen.getByLabelText('DNS override (optional)'), { target: { value: '192.0.2.42' } });
   await screen.findByText('Discovered 2 models');
   expect(post).toHaveBeenLastCalledWith(path + '/discover', expect.objectContaining({
-    network_mode: 'direct',
+    network_mode: 'direct', dns_override: '192.0.2.42',
   }));
   fireEvent.click(screen.getByRole('button', { name: 'Save model channel' }));
   await screen.findByText('Channel saved.');
-  expect(put).toHaveBeenCalledWith(path, expect.objectContaining({ network_mode: 'direct' }));
+  expect(put).toHaveBeenCalledWith(path, expect.objectContaining({ network_mode: 'direct', dns_override: '192.0.2.42' }));
 });

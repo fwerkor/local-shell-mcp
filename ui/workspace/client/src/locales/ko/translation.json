@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "연결됨 · 자격 증명이 자동으로 새로 고쳐집니다.",
   "com_lsm_channel_discover_toggle": "모델 정보 자동 검색",
   "com_lsm_channel_direct_network": "직접 연결 (환경 변수 프록시 무시)",
+  "com_lsm_channel_dns_override": "DNS 재정의 (선택 사항)",
+  "com_lsm_channel_dns_override_help": "비워 두면 일반 DNS를 사용합니다. TLS 검증은 그대로 유지됩니다.",
   "com_lsm_channel_discover_loading": "모델을 찾는 중…",
   "com_lsm_channel_discover_ready": "{{count}} 모델을 발견했습니다",
   "com_lsm_channel_discover_failed": "검색 실패 · 현재 모델 유지",

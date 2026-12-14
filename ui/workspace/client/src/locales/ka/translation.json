@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "დაკავშირებულია · რწმუნებათა სიგელები ავტომატურად განახლდება",
   "com_lsm_channel_discover_toggle": "მოდელის ინფორმაციის ავტომატურად აღმოჩენა",
   "com_lsm_channel_direct_network": "პირდაპირ დაკავშირება (გარემოს პროქსების უგულებელყოფა)",
+  "com_lsm_channel_dns_override": "DNS-ის გადაფარვა (არასავალდებულო)",
+  "com_lsm_channel_dns_override_help": "ჩვეულებრივი DNS-ისთვის დატოვეთ ცარიელი. TLS-ის შემოწმება უცვლელია.",
   "com_lsm_channel_discover_loading": "მოდელების აღმოჩენა…",
   "com_lsm_channel_discover_ready": "აღმოჩენილი {{count}} მოდელები",
   "com_lsm_channel_discover_failed": "აღმოჩენა ვერ მოხერხდა · მიმდინარე მოდელების შენარჩუნება",

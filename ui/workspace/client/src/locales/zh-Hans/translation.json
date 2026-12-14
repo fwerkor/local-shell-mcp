@@ -3121,6 +3121,8 @@
   "com_lsm_channel_oauth_auto_refresh": "已连接，凭据将自动刷新",
   "com_lsm_channel_discover_toggle": "自动发现模型信息",
   "com_lsm_channel_direct_network": "直接连接（忽略环境代理）",
+  "com_lsm_channel_dns_override": "DNS 地址覆盖（可选）",
+  "com_lsm_channel_dns_override_help": "留空则使用正常 DNS 解析，TLS 证书校验保持不变。",
   "com_lsm_channel_discover_loading": "正在发现模型…",
   "com_lsm_channel_discover_ready": "已发现 {{count}} 个模型",
   "com_lsm_channel_discover_failed": "发现失败，保留当前模型",

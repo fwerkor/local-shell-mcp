@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "Ligado · credenciais atualizadas automaticamente",
   "com_lsm_channel_discover_toggle": "Descubra automaticamente as informações do modelo",
   "com_lsm_channel_direct_network": "Ligar diretamente (ignorar proxies do ambiente)",
+  "com_lsm_channel_dns_override": "Substituição de DNS (opcional)",
+  "com_lsm_channel_dns_override_help": "Deixe em branco para utilizar o DNS normal. A verificação TLS não muda.",
   "com_lsm_channel_discover_loading": "À descoberta de modelos…",
   "com_lsm_channel_discover_ready": "Modelos {{count}} descobertos",
   "com_lsm_channel_discover_failed": "Falha na descoberta · manutenção dos modelos atuais",

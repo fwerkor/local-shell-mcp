@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "เชื่อมต่อแล้ว · ข้อมูลรับรองจะรีเฟรชโดยอัตโนมัติ",
   "com_lsm_channel_discover_toggle": "ค้นหาข้อมูลรุ่นโดยอัตโนมัติ",
   "com_lsm_channel_direct_network": "เชื่อมต่อโดยตรง (ไม่ใช้พร็อกซีจากสภาพแวดล้อม)",
+  "com_lsm_channel_dns_override": "แทนที่ DNS (ไม่บังคับ)",
+  "com_lsm_channel_dns_override_help": "เว้นว่างเพื่อใช้ DNS ปกติ การตรวจสอบ TLS ไม่เปลี่ยนแปลง",
   "com_lsm_channel_discover_loading": "กำลังค้นหาโมเดล...",
   "com_lsm_channel_discover_ready": "ค้นพบรุ่น {{count}}",
   "com_lsm_channel_discover_failed": "การค้นพบล้มเหลว · เก็บโมเดลปัจจุบันไว้",

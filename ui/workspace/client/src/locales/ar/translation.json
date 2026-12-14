@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "متصل · تحديث بيانات الاعتماد تلقائيا",
   "com_lsm_channel_discover_toggle": "اكتشاف معلومات النموذج تلقائيا",
   "com_lsm_channel_direct_network": "الاتصال مباشرة (تجاهل وكلاء البيئة)",
+  "com_lsm_channel_dns_override": "تجاوز DNS (اختياري)",
+  "com_lsm_channel_dns_override_help": "اتركه فارغًا لاستخدام DNS العادي. يظل التحقق من TLS كما هو.",
   "com_lsm_channel_discover_loading": "اكتشاف النماذج...",
   "com_lsm_channel_discover_ready": "تم اكتشاف نماذج {{count}}",
   "com_lsm_channel_discover_failed": "فشل الاكتشاف · الاحتفاظ بالنماذج الحالية",

@@ -3108,6 +3108,8 @@
   "com_lsm_channel_oauth_auto_refresh": "Verbonden · inloggegevens worden automatisch vernieuwd",
   "com_lsm_channel_discover_toggle": "Ontdek automatisch modelinformatie",
   "com_lsm_channel_direct_network": "Rechtstreeks verbinden (omgevingsproxy's negeren)",
+  "com_lsm_channel_dns_override": "DNS-override (optioneel)",
+  "com_lsm_channel_dns_override_help": "Laat leeg voor normale DNS. TLS-verificatie blijft ongewijzigd.",
   "com_lsm_channel_discover_loading": "Modellen ontdekken...",
   "com_lsm_channel_discover_ready": "{{count}}-modellen ontdekt",
   "com_lsm_channel_discover_failed": "Ontdekking mislukt · huidige modellen behouden",
