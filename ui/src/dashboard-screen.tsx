@@ -121,6 +121,15 @@ function SummaryStrip({ payload, width }: { payload: DashboardPayload; width: nu
   const online = payload.machines.counts.online || 0
   const total = payload.machines.counts.total || payload.machines.machines.length
   const running = activeJobCount(payload)
+  if (width < 60) {
+    const color = healthColor(payload.health)
+    return (
+      <Panel title="System health" active accent={color} activeBackground={colors.panel} style={{ height: 4, paddingLeft: 1 }}>
+        <text fg={color} attributes={1} content={truncate(`● ${payload.health.toUpperCase()}`, width - 3)} />
+        <text fg={theme.faint} content={truncate(`Nodes ${online}/${total}  Jobs ${running}`, width - 3)} />
+      </Panel>
+    )
+  }
   const full = width >= 145
   return (
     <box style={{ height: width < 82 ? 4 : 5, flexDirection: "row", gap: 1 }}>
