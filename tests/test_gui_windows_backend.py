@@ -1345,3 +1345,23 @@ async def test_windows_stream_snapshot_uses_memory_and_revalidates(monkeypatch):
         await backend.snapshot_memory(record['id'])
     with pytest.raises(ValueError):
         images[-1].getpixel((0, 0))
+
+
+@pytest.mark.parametrize("supported", [True, False])
+def test_windows_invoke_is_semantic_only(monkeypatch, supported):
+    import local_shell_mcp.gui.windows as windows
+
+    calls = []
+    locator = SimpleNamespace(GetInvokePattern=lambda: SimpleNamespace(Invoke=lambda: calls.append("invoke")) if supported else None)
+    backend = WindowsGuiBackend()
+    monkeypatch.setattr(windows, "_automation", lambda: SimpleNamespace())
+    monkeypatch.setattr(backend, "_resolve_element_locator", lambda *_: locator)
+    monkeypatch.setattr(backend, "_find_window", lambda *_: pytest.fail("must not focus target"))
+    args = ({"id": "window"}, {"path": [0]}, {"type": "invoke"})
+    if supported:
+        assert backend._perform_action_sync(*args) == {"semantic": True, "method": "invoke"}
+        assert calls == ["invoke"]
+    else:
+        with pytest.raises(GuiUnavailableError, match="no pointer input"):
+            backend._perform_action_sync(*args)
+        assert calls == []

@@ -234,6 +234,7 @@ def _key_parts(keys: Any) -> list[str]:
 
 class MacOSGuiBackend:
     name = "macos-ax"
+    semantic_click_first = True
 
     def __init__(self) -> None:
         self._executor = self._new_executor()
@@ -668,11 +669,13 @@ class MacOSGuiBackend:
                 raise ValueError(f"Target element rejected AX value update: {error}")
             return {"semantic": True}
 
-        if kind == "click" and locator is not None:
+        if kind in {"click", "invoke"} and locator is not None:
             _assert_action_fresh(action)
             error = AX.AXUIElementPerformAction(locator, AX.kAXPressAction)
             if int(error) == 0:
                 return {"semantic": True, "method": "AXPress"}
+            if kind == "invoke":
+                raise GuiUnavailableError("Target element rejected AXPress; no pointer input was sent")
 
         requires_native_focus = kind in {
             "click",

@@ -1121,3 +1121,28 @@ async def test_macos_ax_timeout_resets_worker_and_allows_followup(monkeypatch):
     finally:
         release.set()
         backend._executor.shutdown(wait=False, cancel_futures=True)
+
+
+@pytest.mark.parametrize("supported", [True, False])
+def test_macos_invoke_is_semantic_only(monkeypatch, supported):
+    import local_shell_mcp.gui.macos as macos
+
+    calls = []
+    locator = object()
+    def press(element, action):
+        calls.append((element, action))
+        return 0 if supported else 1
+
+    ax = SimpleNamespace(AXIsProcessTrusted=lambda: True, AXUIElementPerformAction=press, kAXPressAction="press")
+    backend = MacOSGuiBackend()
+    monkeypatch.setattr(macos, "_native", lambda: (ax, object()))
+    monkeypatch.setattr(backend, "_current_record", lambda window: window)
+    monkeypatch.setattr(backend, "_resolve_ax_locator", lambda *_: locator)
+    monkeypatch.setattr(backend, "_find_ax_window", lambda *_: pytest.fail("must not focus target"))
+    args = ({"id": "window"}, {"path": [0]}, {"type": "invoke"})
+    if supported:
+        assert backend._perform_action_sync(*args) == {"semantic": True, "method": "AXPress"}
+    else:
+        with pytest.raises(GuiUnavailableError, match="no pointer input"):
+            backend._perform_action_sync(*args)
+    assert calls == [(locator, "press")]

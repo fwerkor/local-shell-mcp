@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
 # Référence des outils
 
 Cette page est construite à partir des schémas MCP réels. Exécutez `python scripts/generate-tools-reference.py` après toute modification de la surface publique des tools pour mettre à jour la référence English.
@@ -770,7 +770,7 @@ Lorsque `machine` est fourni, l'appel nécessite en outre `remote:use` et s'exé
 
 ### `gui_state`
 
-Observez une fenêtre du bureau avant d’agir. Renvoie ses éléments d'accessibilité plus une capture d'écran MCP native facultative et un state_id de courte durée. Préférez les actions element_id ; les actions de coordonnées sont relatives à la fenêtre observée et sont rejetées si la fenêtre est déplacée ou redimensionnée.
+Observez une fenêtre du bureau avant d’agir. Renvoie ses éléments d'accessibilité plus une capture d'écran MCP native facultative et un state_id de courte durée. Préférez les actions element_id ; les actions de coordonnées sont relatives à la fenêtre observée et sont rejetées si la fenêtre est déplacée ou redimensionnée. Passez previous_state_id pour demander un delta par rapport à une observation conservée ; s’il est indisponible ou non plus petit, une observation complète est renvoyée. Utilisez toujours le nouveau state_id pour les actions.
 
 | Paramètre | Taper | Obligatoire/par défaut | Description |
 |---|---|---|---|
@@ -780,6 +780,7 @@ Observez une fenêtre du bureau avant d’agir. Renvoie ses éléments d'accessi
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `chaîne \| nul` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `chaîne \| nul` | requis | Session logique pour cet appel d'outil. Transmettez le session_id renvoyé par session_manage lorsque vous travaillez sur cette tâche. Utilisez null uniquement lorsqu'aucune session logique n'est active. Il s'agit du même session_id durable utilisé par session_manage. |
 
 Portées OAuth : `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -788,7 +789,7 @@ Lorsque `machine` est fourni, l'appel nécessite en outre `remote:use` et s'exé
 
 ### `gui_action`
 
-Exécutez des actions GUI sur une nouvelle observation gui_state localement ou à distance. Le state_id est à usage unique. Préférer le ciblage sémantique element_id ; les coordonnées brutes x/y sont relatives à la fenêtre. Les actions prises en charge sont cliquer, double-cliquer, cliquer avec le bouton droit, déplacer, faire défiler, faire glisser, saisir, saisir, définir la valeur, se concentrer et attendre.
+Exécutez des actions GUI sur une nouvelle observation gui_state localement ou à distance. Le state_id est à usage unique. Préférer le ciblage sémantique element_id ; les coordonnées brutes x/y sont relatives à la fenêtre. Les actions prises en charge sont cliquer, double-cliquer, cliquer avec le bouton droit, déplacer, faire défiler, faire glisser, saisir, saisir, définir la valeur, se concentrer et attendre. Utilisez invoke avec element_id pour une activation sémantique sans repli sur le pointeur physique.
 
 | Paramètre | Taper | Obligatoire/par défaut | Description |
 |---|---|---|---|

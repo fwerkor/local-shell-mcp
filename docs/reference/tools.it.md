@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
 # Riferimento strumenti
 
 Questa pagina è costruita dagli effettivi schema MCP. Esegui `python scripts/generate-tools-reference.py` dopo modifiche alla superficie pubblica degli strumenti per aggiornare il riferimento English.
@@ -770,7 +770,7 @@ Quando viene fornito `machine`, la chiamata richiede inoltre `remote:use` e pass
 
 ### `gui_state`
 
-Osserva una finestra desktop prima di agire. Restituisce gli elementi di accessibilità, uno screenshot MCP nativo opzionale e uno state_id a breve durata. Preferisci azioni tramite element_id; le coordinate sono relative alla finestra e vengono rifiutate se la finestra è stata spostata o ridimensionata.
+Osserva una finestra desktop prima di agire. Restituisce gli elementi di accessibilità, uno screenshot MCP nativo opzionale e uno state_id a breve durata. Preferisci azioni tramite element_id; le coordinate sono relative alla finestra e vengono rifiutate se la finestra è stata spostata o ridimensionata. Passa previous_state_id per richiedere un delta rispetto a un’osservazione conservata; se indisponibile o non più piccolo, viene restituita l’osservazione completa. Usa sempre il nuovo state_id per le azioni.
 
 | Parametro | Tipo | Obbligatorio/predefinito | Descrizione |
 |---|---|---|---|
@@ -780,6 +780,7 @@ Osserva una finestra desktop prima di agire. Restituisce gli elementi di accessi
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | obbligatorio | Sessione logica per questa chiamata. Passa il session_id restituito da session_manage mentre lavori nell'attività. Usa null solo se non è attiva alcuna sessione logica. È lo stesso session_id persistente usato da session_manage. |
 
 Scope OAuth: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -788,7 +789,7 @@ Quando viene fornito `machine`, la chiamata richiede inoltre `remote:use` e pass
 
 ### `gui_action`
 
-Esegue azioni GUI su una recente osservazione gui_state, localmente o da remoto. Lo state_id è monouso. Preferisci il targeting semantico tramite element_id; le coordinate x/y grezze sono relative alla finestra. Sono supportate click, double_click, right_click, move, scroll, drag, type, key, set_value, focus e wait.
+Esegue azioni GUI su una recente osservazione gui_state, localmente o da remoto. Lo state_id è monouso. Preferisci il targeting semantico tramite element_id; le coordinate x/y grezze sono relative alla finestra. Sono supportate click, double_click, right_click, move, scroll, drag, type, key, set_value, focus e wait. Usa invoke con element_id per l’attivazione semantica senza ripiego sul puntatore fisico.
 
 | Parametro | Tipo | Obbligatorio/predefinito | Descrizione |
 |---|---|---|---|

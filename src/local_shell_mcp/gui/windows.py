@@ -544,6 +544,7 @@ def _key_sequence(keys: Any) -> str:
 
 class WindowsGuiBackend:
     name = "windows-uia"
+    semantic_click_first = True
 
     def __init__(self) -> None:
         self._executor = self._new_executor()
@@ -920,13 +921,15 @@ class WindowsGuiBackend:
             pattern.SetValue(value)
             return {"semantic": True}
 
-        if kind in {"click", "double_click", "right_click"} and locator is not None:
-            if kind == "click":
+        if kind in {"click", "invoke", "double_click", "right_click"} and locator is not None:
+            if kind in {"click", "invoke"}:
                 pattern = locator.GetInvokePattern()
                 if pattern is not None:
                     _assert_action_fresh(action)
                     pattern.Invoke()
                     return {"semantic": True, "method": "invoke"}
+                if kind == "invoke":
+                    raise GuiUnavailableError("Target element does not support semantic invoke; no pointer input was sent")
             target_window = self._find_window(str(window["id"]), window)
             target_window.SetFocus()
             self._assert_observed_window_bounds(window)
