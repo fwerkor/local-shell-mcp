@@ -16,7 +16,7 @@ def job_runtime(tmp_path, monkeypatch):
     get_settings.cache_clear()
     active = set()
 
-    async def start(cwd, name, command):
+    async def start(cwd, name, command, **_kwargs):
         active.add(name)
         return {"session_id": name, "backend": "fake"}
 
@@ -27,7 +27,7 @@ def job_runtime(tmp_path, monkeypatch):
         active.discard(session_id)
         return {"killed": True}
 
-    monkeypatch.setattr(jobs, "start_shell", start)
+    monkeypatch.setattr(jobs, "_launch_attempt", start)
     monkeypatch.setattr(jobs, "list_shells", sessions)
     monkeypatch.setattr(jobs, "kill_shell", kill)
     yield active
@@ -69,7 +69,7 @@ async def test_cancelled_mutation_keeps_uncertain_shell_visible(
         assert operation_task.cancel()
         cancellation_requested = True
 
-    async def start_then_cancel(cwd, name, command):
+    async def start_then_cancel(cwd, name, command, **_kwargs):
         job_runtime.add(name)
         cancel_at_mutation_boundary()
         # Let the caller observe cancellation before the side effect settles.
@@ -82,7 +82,7 @@ async def test_cancelled_mutation_keeps_uncertain_shell_visible(
             await asyncio.sleep(0)
         raise RuntimeError("termination unavailable")
 
-    monkeypatch.setattr(jobs, "start_shell", start_then_cancel)
+    monkeypatch.setattr(jobs, "_launch_attempt", start_then_cancel)
     monkeypatch.setattr(jobs, "kill_shell", unsuccessful_kill)
     if action == "start":
         operation = jobs.start_job("echo cancelled")
@@ -162,14 +162,14 @@ async def test_retry_commit_failure_kills_new_shell_and_preserves_original_attem
         with transaction() as store:
             yield store
 
-    async def start(cwd, name, command):
+    async def start(cwd, name, command, **_kwargs):
         nonlocal fail_commit
         job_runtime.add(name)
         fail_commit = True
         return {"session_id": name, "backend": "fake"}
 
     monkeypatch.setattr(jobs, "_store_transaction", failing_transaction)
-    monkeypatch.setattr(jobs, "start_shell", start)
+    monkeypatch.setattr(jobs, "_launch_attempt", start)
     with pytest.raises(OSError, match="commit unavailable"):
         await jobs.retry_job(original["job_id"])
     with transaction() as store:
