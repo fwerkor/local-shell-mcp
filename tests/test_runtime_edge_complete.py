@@ -393,16 +393,16 @@ def test_shell_process_termination_native_sessions_and_dispatch(tmp_path, monkey
         assert "did not exit" in asyncio.run(shell._native_stop_process(proc))
 
     output = shell.TailBuffer(100, bytearray(b"one\ntwo\n"))
-    alive = SimpleNamespace(returncode=None)
+    alive = SimpleNamespace(returncode=None, stdin=None)
     session = shell.NativeShellSession("s", alive, tmp_path, "cmd", 1, output, [], asyncio.Lock())
     shell._NATIVE_SHELL_SESSIONS["s"] = session
     assert asyncio.run(shell._native_read_shell("s", 1))["output"] == "two\n"
     assert asyncio.run(shell._native_list_shells())["sessions"][0]["session_id"] == "s"
     alive.returncode = 2
     with pytest.raises(RuntimeError, match="exited"):
-        shell._get_native_session("s")
+        asyncio.run(shell._get_native_session("s"))
     with pytest.raises(RuntimeError, match="not found"):
-        shell._get_native_session("missing")
+        asyncio.run(shell._get_native_session("missing"))
     assert asyncio.run(shell._native_kill_shell("missing"))["killed"] is False
 
     monkeypatch.setattr(shell, "resolve_tmux", lambda: TmuxSelection(None, "native"))

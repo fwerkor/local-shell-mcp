@@ -773,12 +773,34 @@ async def _read_native_shell_stream(
         session.output.append(f"\n<native shell reader stopped: {exc!r}>\n".encode())
 
 
-def _get_native_session(session_id: str) -> NativeShellSession:
+async def _retire_exited_native_session(session_id: str, session: NativeShellSession) -> None:
+    """Reap I/O even if a descendant inherited the departed root's output pipe."""
+    if _NATIVE_SHELL_SESSIONS.get(session_id) is not session:
+        return
+    _NATIVE_SHELL_SESSIONS.pop(session_id)
+    try:
+        # Previously cancelled readers must not cancel a new job or list call.
+        pending = [task for task in session.readers if not task.done()]
+        if pending:
+            # Bound the drain even if a descendant still owns the write end.
+            _, pending = await asyncio.wait(pending, timeout=0.25)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+        for task in session.readers:
+            if task.done():
+                with suppress(asyncio.CancelledError, Exception):
+                    task.result()
+    finally:
+        await _close_process_transport(session.process)
+
+
+async def _get_native_session(session_id: str) -> NativeShellSession:
     session = _NATIVE_SHELL_SESSIONS.get(session_id)
     if session is None:
         raise RuntimeError(f"Persistent shell session not found: {session_id}")
     if session.process.returncode is not None:
-        _NATIVE_SHELL_SESSIONS.pop(session_id, None)
+        await _retire_exited_native_session(session_id, session)
         raise RuntimeError(
             f"Persistent shell session exited with code {session.process.returncode}: {session_id}"
         )
@@ -790,14 +812,7 @@ async def _native_start_shell(
 ) -> dict:
     resolved_cwd = resolve_path(cwd, must_exist=True)
     max_sessions = max(1, get_settings().max_tmux_sessions)
-    active = [
-        session_id
-        for session_id, session in list(_NATIVE_SHELL_SESSIONS.items())
-        if session.process.returncode is None
-    ]
-    for session_id in list(_NATIVE_SHELL_SESSIONS):
-        if session_id not in active:
-            _NATIVE_SHELL_SESSIONS.pop(session_id, None)
+    active = (await _native_list_shells())["sessions"]
     if len(active) >= max_sessions:
         raise RuntimeError(f"Refusing to start more than {max_sessions} persistent shell sessions")
 
@@ -890,7 +905,7 @@ def _native_descendant_pids(parent_pid: int) -> list[int]:
 
 
 async def _native_send_shell(session_id: str, input_text: str, enter: bool = True) -> dict:
-    session = _get_native_session(session_id)
+    session = await _get_native_session(session_id)
     if session.process.stdin is None:
         raise RuntimeError(f"Persistent shell session has no stdin: {session_id}")
     newline = "\r\n" if sys.platform == "win32" else "\n"
@@ -1031,7 +1046,7 @@ async def _native_list_shells() -> dict:
     sessions = []
     for session_id, session in list(_NATIVE_SHELL_SESSIONS.items()):
         if session.process.returncode is not None:
-            _NATIVE_SHELL_SESSIONS.pop(session_id, None)
+            await _retire_exited_native_session(session_id, session)
             continue
         sessions.append(
             {
@@ -1147,7 +1162,7 @@ def _validate_persistent_shell_size(cols: int, rows: int) -> tuple[int, int]:
 
 
 async def _native_resize_shell(session_id: str, cols: int, rows: int) -> dict:
-    _get_native_session(session_id)
+    await _get_native_session(session_id)
     return {
         "session_id": session_id,
         "cols": cols,
