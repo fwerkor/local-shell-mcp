@@ -122,6 +122,7 @@ from .shell_ops import (
     list_shells,
     public_run_shell,
     public_run_shell_timeout,
+    python_script_command,
     quote_shell_argument,
     quote_shell_executable,
     read_shell,
@@ -372,8 +373,7 @@ async def _run_python(
         path = temp_dir() / f"script-{uuid.uuid4().hex}.py"
         path.parent.mkdir(parents=True, exist_ok=True)
         await asyncio.to_thread(path.write_text, code, encoding="utf-8")
-    python = quote_shell_executable(get_settings().python_bin)
-    command = f"{python} {quote_shell_argument(str(path))}"
+    command = python_script_command(path)
     if persist_on_timeout:
         try:
             result = await run_job_with_timeout(command, cwd, timeout_s, 1_000_000, script_path=path,
