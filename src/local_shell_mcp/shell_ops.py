@@ -365,6 +365,7 @@ async def _spawn_process(command: str, cwd: str) -> asyncio.subprocess.Process:
         kwargs = dict(
             cwd=cwd,
             env=subprocess_env(),
+            **({"stdin": asyncio.subprocess.DEVNULL} if sys.platform == "win32" else {}),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             start_new_session=(sys.platform != "win32"),
@@ -639,6 +640,7 @@ async def _run_exec(
             *argv,
             cwd=str(resolved_cwd),
             env=env,
+            **({"stdin": asyncio.subprocess.DEVNULL} if sys.platform == "win32" else {}),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             start_new_session=(sys.platform != "win32"),
