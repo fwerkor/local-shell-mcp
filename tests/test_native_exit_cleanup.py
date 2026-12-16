@@ -94,3 +94,78 @@ async def test_native_exit_with_inherited_output_pipe(tmp_path, monkeypatch, evi
         if name in ops._NATIVE_SHELL_SESSIONS:
             await ops._native_kill_shell(name)
         get_settings.cache_clear()
+
+
+def _exited_session(tmp_path, name, readers):
+    from types import SimpleNamespace
+
+    return ops.NativeShellSession(
+        name, SimpleNamespace(returncode=0), tmp_path, "synthetic", 1,
+        ops.TailBuffer(100, bytearray()), readers, asyncio.Lock(),
+    )
+
+
+async def test_retirement_survives_cancelled_list_and_concurrent_shutdown(tmp_path, monkeypatch):
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    closed = []
+    original_wait = asyncio.wait
+
+    async def gated_wait(tasks, **kwargs):
+        entered.set()
+        await release.wait()
+        return await original_wait(tasks, timeout=0)
+
+    async def close(proc):
+        closed.append(proc)
+
+    monkeypatch.setattr(ops.asyncio, "wait", gated_wait)
+    monkeypatch.setattr(ops, "_close_process_transport", close)
+    reader = asyncio.create_task(asyncio.Event().wait())
+    session = _exited_session(tmp_path, "cancelled-list", [reader])
+    monkeypatch.setattr(ops, "_NATIVE_SHELL_SESSIONS", {session.session_id: session})
+    listing = asyncio.create_task(ops._native_list_shells())
+    shutdown = None
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        listing.cancel()
+        await asyncio.sleep(0)
+        assert ops._NATIVE_SHELL_SESSIONS[session.session_id] is session
+        shutdown = asyncio.create_task(ops.shutdown_native_shells())
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(listing, 2)
+        assert await asyncio.wait_for(shutdown, 2) == 1
+        assert reader.cancelled()
+        assert closed == [session.process]
+        assert not ops._NATIVE_SHELL_SESSIONS
+    finally:
+        release.set()
+        reader.cancel()
+        await asyncio.gather(listing, reader, *([shutdown] if shutdown else []), return_exceptions=True)
+
+
+async def test_retirement_drains_exited_sessions_concurrently(tmp_path, monkeypatch):
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    closed = []
+
+    async def close(proc):
+        closed.append(proc)
+        if len(closed) == 3:
+            entered.set()
+        await release.wait()
+
+    monkeypatch.setattr(ops, "_close_process_transport", close)
+    sessions = {name: _exited_session(tmp_path, name, []) for name in ("one", "two", "three")}
+    monkeypatch.setattr(ops, "_NATIVE_SHELL_SESSIONS", sessions.copy())
+    listing = asyncio.create_task(ops._native_list_shells())
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        assert len(ops._NATIVE_SHELL_SESSIONS) == 3
+        release.set()
+        assert await asyncio.wait_for(listing, 2) == {"sessions": []}
+        assert not ops._NATIVE_SHELL_SESSIONS
+    finally:
+        release.set()
+        await asyncio.gather(listing, return_exceptions=True)

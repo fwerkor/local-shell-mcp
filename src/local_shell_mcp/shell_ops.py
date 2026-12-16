@@ -103,6 +103,7 @@ class NativeShellSession:
     readers: list
     lock: object
     input_buffer: bytearray = field(default_factory=bytearray)
+    retirement: asyncio.Task | None = None
 
 
 def check_command_policy(command: str) -> None:
@@ -785,26 +786,43 @@ async def _read_native_shell_stream(
         session.output.append(f"\n<native shell reader stopped: {exc!r}>\n".encode())
 
 
-async def _retire_exited_native_session(session_id: str, session: NativeShellSession) -> None:
-    """Reap I/O even if a descendant inherited the departed root's output pipe."""
-    if _NATIVE_SHELL_SESSIONS.get(session_id) is not session:
-        return
-    _NATIVE_SHELL_SESSIONS.pop(session_id)
+async def _drain_exited_native_session(session_id: str, session: NativeShellSession) -> None:
     try:
-        # Previously cancelled readers must not cancel a new job or list call.
         pending = [task for task in session.readers if not task.done()]
         if pending:
-            # Bound the drain even if a descendant still owns the write end.
-            _, pending = await asyncio.wait(pending, timeout=0.25)
-            for task in pending:
-                task.cancel()
-            await asyncio.gather(*pending, return_exceptions=True)
-        for task in session.readers:
-            if task.done():
-                with suppress(asyncio.CancelledError, Exception):
-                    task.result()
+            # A descendant may still own the write end after the root exits.
+            await asyncio.wait(pending, timeout=0.25)
     finally:
-        await _close_process_transport(session.process)
+        try:
+            for task in session.readers:
+                if not task.done():
+                    task.cancel()
+            if session.readers:
+                await asyncio.gather(*session.readers, return_exceptions=True)
+        finally:
+            await _close_process_transport(session.process)
+            if _NATIVE_SHELL_SESSIONS.get(session_id) is session:
+                _NATIVE_SHELL_SESSIONS.pop(session_id)
+
+
+async def _retire_exited_native_session(session_id: str, session: NativeShellSession) -> None:
+    """Reap each departed shell once, even if a caller is cancelled."""
+    if _NATIVE_SHELL_SESSIONS.get(session_id) is not session:
+        return
+    if session.retirement is None:
+        session.retirement = asyncio.create_task(_drain_exited_native_session(session_id, session))
+    task = session.retirement
+    cancelled = False
+    while True:
+        try:
+            await asyncio.shield(task)
+            break
+        except asyncio.CancelledError:
+            if task.cancelled():
+                raise
+            cancelled = True
+    if cancelled:
+        raise asyncio.CancelledError
 
 
 async def _get_native_session(session_id: str) -> NativeShellSession:
@@ -1026,13 +1044,18 @@ async def _native_stop_process(proc: asyncio.subprocess.Process) -> str:
 
 
 async def _native_kill_shell(session_id: str) -> dict:
-    session = _NATIVE_SHELL_SESSIONS.pop(session_id, None)
+    session = _NATIVE_SHELL_SESSIONS.get(session_id)
     if session is None:
         return {
             "session_id": session_id,
             "killed": False,
             "stderr": "Persistent shell session not found",
         }
+    if session.process.returncode is not None:
+        await _retire_exited_native_session(session_id, session)
+        audit("shell_kill", session=session_id, ok=True, backend="native")
+        return {"session_id": session_id, "killed": True, "stderr": ""}
+    _NATIVE_SHELL_SESSIONS.pop(session_id)
     stderr = await _native_stop_process(session.process)
     for reader in session.readers:
         reader.cancel()
@@ -1055,10 +1078,13 @@ async def shutdown_native_shells() -> int:
 
 
 async def _native_list_shells() -> dict:
+    exited = [(sid, session) for sid, session in _NATIVE_SHELL_SESSIONS.items()
+              if session.process.returncode is not None]
+    if exited:
+        await asyncio.gather(*(_retire_exited_native_session(sid, session) for sid, session in exited))
     sessions = []
-    for session_id, session in list(_NATIVE_SHELL_SESSIONS.items()):
+    for session_id, session in _NATIVE_SHELL_SESSIONS.items():
         if session.process.returncode is not None:
-            await _retire_exited_native_session(session_id, session)
             continue
         sessions.append(
             {
