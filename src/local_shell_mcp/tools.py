@@ -18,6 +18,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, Icon, ImageContent, TextContent, ToolAnnotations
 from pathspec.gitignore import GitIgnoreSpec
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from . import __version__
 from .audit import audit, audit_call_context, audit_result_ok
@@ -46,6 +47,7 @@ from .fs_ops import (
 )
 from .gui import get_gui_manager
 from .gui.base import GUI_MAX_KEY_PARTS, GUI_MAX_KEYS_BYTES, GUI_MAX_TEXT_BYTES
+from .gui.delta import GuiElementDeltaCache
 from .gui.limits import (
     GUI_MAX_ELEMENTS_TOTAL_BYTES,
     bounded_element,
@@ -122,6 +124,7 @@ from .shell_ops import (
     list_shells,
     public_run_shell,
     public_run_shell_timeout,
+    python_script_command,
     quote_shell_argument,
     quote_shell_executable,
     read_shell,
@@ -187,8 +190,7 @@ class GuiAction(BaseModel):
         "key",
         "set_value",
         "focus",
-        "wait",
-    ]
+    ] | SkipJsonSchema[Literal["invoke", "select", "expand", "collapse", "wait"]]
     element_id: str | None = None
     x: int | None = None
     y: int | None = None
@@ -199,7 +201,8 @@ class GuiAction(BaseModel):
     amount: int | None = None
     text: str | None = None
     keys: str | list[str] | None = None
-    seconds: float | None = None
+    # Keep legacy callers working without advertising fixed delays to models.
+    seconds: SkipJsonSchema[float | None] = None
 
     @model_validator(mode="after")
     def validate_payload_size(self) -> GuiAction:
@@ -225,6 +228,11 @@ class GuiAction(BaseModel):
             raise ValueError("type requires text")
         if self.type == "key" and self.keys is None:
             raise ValueError("key requires keys")
+        if self.type in {"invoke", "select", "expand", "collapse"}:
+            if self.element_id is None:
+                raise ValueError(f"{self.type} requires element_id")
+            if any(value is not None for value in (self.x, self.y, self.to_x, self.to_y)):
+                raise ValueError(f"{self.type} is a semantic-only action and does not accept coordinates")
         if self.type == "set_value":
             if self.element_id is None:
                 raise ValueError("set_value requires element_id")
@@ -263,6 +271,7 @@ class GuiStateResult(BaseModel):
     state_ttl_s: float | None = None
     window: dict[str, Any] | None = None
     elements: list[dict[str, Any]] = Field(default_factory=list)
+    element_delta: dict[str, Any] | None = None
     capabilities: dict[str, Any] = Field(default_factory=dict)
     screenshot: bool = False
     mime_type: str | None = None
@@ -372,8 +381,7 @@ async def _run_python(
         path = temp_dir() / f"script-{uuid.uuid4().hex}.py"
         path.parent.mkdir(parents=True, exist_ok=True)
         await asyncio.to_thread(path.write_text, code, encoding="utf-8")
-    python = quote_shell_executable(get_settings().python_bin)
-    command = f"{python} {quote_shell_argument(str(path))}"
+    command = python_script_command(path)
     if persist_on_timeout:
         try:
             result = await run_job_with_timeout(command, cwd, timeout_s, 1_000_000, script_path=path,
@@ -3053,6 +3061,9 @@ def _bounded_gui_elements(elements: list[Any]) -> list[dict[str, Any]]:
     )
 
 
+_GUI_ELEMENT_DELTA_CACHE = GuiElementDeltaCache()
+
+
 def _format_gui_state_text(metadata: GuiStateResult) -> str:
     if not metadata.ok:
         return f"Unable to observe GUI state: {metadata.message}"
@@ -3070,6 +3081,17 @@ def _format_gui_state_text(metadata: GuiStateResult) -> str:
         ),
         "Coordinates for gui_action are window-relative. Prefer element_id when available.",
     ]
+    if metadata.element_delta is not None:
+        lines.append(
+            "Accessibility delta: " + json.dumps(metadata.element_delta, ensure_ascii=False)
+        )
+        lines.append(
+            "Apply changed/new rows by ID, remove listed IDs, retain other rows from the base. "
+            "Keep the remaining order and append new IDs unless element_order is supplied. "
+            "All element IDs are valid only with the new state_id."
+        )
+        lines.extend(json.dumps(element, ensure_ascii=False) for element in metadata.elements)
+        return "\n".join(lines)
     if metadata.elements:
         lines.append("Accessibility elements:")
         for element in metadata.elements:
@@ -3077,9 +3099,23 @@ def _format_gui_state_text(metadata: GuiStateResult) -> str:
             name = str(element.get("name") or "").replace("\n", " ")
             if len(name) > 160:
                 name = name[:157] + "..."
+            flags = [
+                label for key, label in (
+                    ("focused", "focused"), ("editable", "editable"), ("offscreen", "offscreen")
+                ) if element.get(key) is True
+            ]
+            if element.get("enabled") is False:
+                flags.append("disabled")
+            if element.get("actionable") is False:
+                flags.append("not actionable")
+            suffix = f" [{', '.join(flags)}]" if flags else ""
+            if element.get("actions"):
+                suffix += " actions=" + json.dumps(element["actions"], ensure_ascii=False)
+            if "depth" in element:
+                suffix += f" depth={element['depth']}"
             lines.append(
                 f"[{element.get('id')}] {element.get('role', '')} {name!r} "
-                f"@({eb.get('x')},{eb.get('y')},{eb.get('width')},{eb.get('height')})"
+                f"@({eb.get('x')},{eb.get('y')},{eb.get('width')},{eb.get('height')}){suffix}"
             )
     return "\n".join(lines)
 
@@ -3088,6 +3124,9 @@ def _gui_state_call_result(
     data: dict[str, Any],
     machine: str | None,
     image: ImageFile | None,
+    *,
+    delta_scope: tuple[Any, ...] | None = None,
+    previous_state_id: str | None = None,
 ) -> CallToolResult:
     metadata = GuiStateResult(
         ok=True,
@@ -3108,6 +3147,11 @@ def _gui_state_call_result(
         mime_type=image.mime_type if image is not None else None,
         bytes=image.size if image is not None else None,
     )
+    if delta_scope is not None and metadata.state_id and metadata.window is not None:
+        scope = (*delta_scope, metadata.backend, metadata.window.get("id"), metadata.window.get("pid"))
+        metadata.elements, metadata.element_delta = _GUI_ELEMENT_DELTA_CACHE.observe(
+            metadata.state_id, scope, metadata.elements, previous_state_id
+        )
     content: list[ImageContent | TextContent] = [
         TextContent(type="text", text=_format_gui_state_text(metadata))
     ]
@@ -3122,7 +3166,9 @@ def _gui_state_call_result(
         )
     return CallToolResult(
         content=content,
-        structuredContent=metadata.model_dump(mode="json"),
+        structuredContent=metadata.model_dump(
+            mode="json", exclude={"element_delta"} if metadata.element_delta is None else set()
+        ),
     )
 
 
@@ -3137,7 +3183,7 @@ def _gui_state_error_result(machine: str | None, exc: Exception) -> CallToolResu
     )
     return CallToolResult(
         content=[TextContent(type="text", text=f"Unable to observe GUI state: {message}")],
-        structuredContent=metadata.model_dump(mode="json"),
+        structuredContent=metadata.model_dump(mode="json", exclude={"element_delta"}),
         isError=True,
     )
 
@@ -3412,6 +3458,7 @@ async def _gui_state_result(
     max_elements: int,
     max_depth: int,
     machine: str | None,
+    previous_state_id: str | None = None,
 ) -> CallToolResult:
     image: ImageFile | None = None
     screenshot_path: str | None = None
@@ -3498,7 +3545,13 @@ async def _gui_state_result(
         result_data.pop("screenshot_path", None)
         result_data.pop("screenshot_inline_b64", None)
         result_data.pop("screenshot_inline_size", None)
-        result = _gui_state_call_result(result_data, machine, image)
+        result = _gui_state_call_result(
+            result_data, machine, image,
+            delta_scope=(
+                _current_principal_subject(), machine, window_id, max_elements, max_depth
+            ) if include_elements else None,
+            previous_state_id=previous_state_id,
+        )
         delivered = True
         return result
     except Exception as exc:
@@ -4100,8 +4153,9 @@ def _register_gui_tools(
         max_elements: int = 300,
         max_depth: int = 12,
         machine: str | None = None,
+        previous_state_id: str | None = None,
     ) -> CallToolResult:
-        """Observe one desktop window before acting. Returns its accessibility elements plus an optional native MCP screenshot and a short-lived state_id. Prefer element_id actions; coordinate actions are relative to the observed window and are rejected if the window moved or resized."""
+        """Observe one desktop window before acting. Returns its accessibility elements plus an optional native MCP screenshot and a short-lived state_id. Prefer element_id actions; coordinate actions are relative to the observed window and are rejected if the window moved or resized. Pass previous_state_id to request an accessibility delta against a retained observation; if unavailable or not smaller, returns a full observation. Always use the new state_id for actions."""
         require_current_scopes(("shell:read", "shell:execute"))
         return await _gui_state_result(
             window_id,
@@ -4110,6 +4164,7 @@ def _register_gui_tools(
             max_elements=max_elements,
             max_depth=max_depth,
             machine=machine,
+            previous_state_id=previous_state_id,
         )
 
     @mcp.tool(structured_output=True, meta=shell_execute_meta)
@@ -4119,7 +4174,7 @@ def _register_gui_tools(
         actions: list[GuiAction],
         machine: str | None = None,
     ) -> ToolResult:
-        """Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions are click, double_click, right_click, move, scroll, drag, type, key, set_value, focus, and wait."""
+        """Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. Element-targeted click prefers native accessibility operations (activation, selection or expansion/collapse). Observe again after interface changes instead of waiting inside an action batch."""
         payload = [action.model_dump(exclude_none=True) for action in actions]
         args = {"window_id": window_id, "state_id": state_id, "actions": payload}
         if machine:

@@ -5,6 +5,8 @@ import contextlib
 import hashlib
 import json
 import subprocess
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -193,6 +195,80 @@ def _validate_capture_bounds(bounds: dict[str, Any]) -> None:
         )
 
 
+def _sck_result(start, deadline: float):
+    """Wait for a native callback without letting late results write files."""
+    ready = threading.Event()
+    results = []
+
+    def completed(value, error):
+        results.append((value, error))
+        ready.set()
+
+    start(completed)
+    if not ready.wait(max(0.0, deadline - time.monotonic())):
+        raise TimeoutError("ScreenCaptureKit callback timed out")
+    value, error = results[0]
+    if value is None or error is not None:
+        raise GuiUnavailableError(f"ScreenCaptureKit capture failed: {error}")
+    return value
+
+
+def _capture_window_sck(record: dict[str, Any], destination: Path) -> bool:
+    """Capture only the selected application window using macOS 14+ APIs."""
+    try:
+        import Quartz
+        import ScreenCaptureKit as SCK
+        from Foundation import NSURL
+
+        manager = SCK.SCScreenshotManager
+        deadline = time.monotonic() + 5.0
+        content = _sck_result(
+            lambda done: SCK.SCShareableContent.getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler_(False, False, done),
+            deadline,
+        )
+        window_id = int(str(record["id"]).split(":", 1)[1])
+        window = next((item for item in content.windows()
+                       if item.windowID() == window_id and item.owningApplication() is not None
+                       and item.owningApplication().processID() == record["pid"]), None)
+        if window is None:
+            return False
+        bounds = record["bounds"]
+        frame = window.frame()
+        if (frame.origin.x, frame.origin.y, frame.size.width, frame.size.height) != (
+            bounds["x"], bounds["y"], bounds["width"], bounds["height"]
+        ):
+            return False
+        capture_filter = SCK.SCContentFilter.alloc().initWithDesktopIndependentWindow_(window)
+        rect = capture_filter.contentRect()
+        if (rect.size.width, rect.size.height) != (bounds["width"], bounds["height"]):
+            return False
+        configuration = SCK.SCStreamConfiguration.alloc().init()
+        # Produce the same logical pixel dimensions used by pointer actions.
+        configuration.setWidth_(int(bounds["width"]))
+        configuration.setHeight_(int(bounds["height"]))
+        configuration.setShowsCursor_(False)
+        configuration.setIgnoreShadowsSingleWindow_(True)
+        configuration.setIgnoreGlobalClipSingleWindow_(True)
+        if hasattr(configuration, "setIncludeChildWindows_"):
+            configuration.setIncludeChildWindows_(False)
+        image = _sck_result(
+            lambda done: manager.captureImageWithFilter_configuration_completionHandler_(capture_filter, configuration, done),
+            deadline,
+        )
+        if (Quartz.CGImageGetWidth(image), Quartz.CGImageGetHeight(image)) != (bounds["width"], bounds["height"]):
+            return False
+        writer = Quartz.CGImageDestinationCreateWithURL(NSURL.fileURLWithPath_(str(destination)), "public.png", 1, None)
+        if writer is None:
+            return False
+        Quartz.CGImageDestinationAddImage(writer, image, None)
+        if Quartz.CGImageDestinationFinalize(writer) and destination.is_file():
+            return True
+    except Exception:  # optional platform API; the exact-window CLI remains available
+        pass
+    destination.unlink(missing_ok=True)
+    return False
+
+
 _MAC_KEY_CODES = {
     "A": 0, "S": 1, "D": 2, "F": 3, "H": 4, "G": 5, "Z": 6, "X": 7,
     "C": 8, "V": 9, "B": 11, "Q": 12, "W": 13, "E": 14, "R": 15, "Y": 16,
@@ -234,6 +310,7 @@ def _key_parts(keys: Any) -> list[str]:
 
 class MacOSGuiBackend:
     name = "macos-ax"
+    semantic_click_first = True
 
     def __init__(self) -> None:
         self._executor = self._new_executor()
@@ -559,20 +636,21 @@ class MacOSGuiBackend:
         if screenshot_path is not None:
             _validate_capture_bounds(record.get("bounds", {}))
             window_number = str(window_id).split(":", 1)[1]
-            result = await to_thread(
-                subprocess.run,
-                ["/usr/sbin/screencapture", "-x", "-o", "-l", window_number, str(screenshot_path)],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                check=False,
-            )
-            if result.returncode != 0 or not screenshot_path.is_file():
-                detail = (result.stderr or result.stdout or "").strip()
-                raise GuiUnavailableError(
-                    "macOS window capture failed; grant Screen Recording permission"
-                    + (f": {detail}" if detail else "")
+            if not await to_thread(_capture_window_sck, record, screenshot_path):
+                result = await to_thread(
+                    subprocess.run,
+                    ["/usr/sbin/screencapture", "-x", "-o", "-l", window_number, str(screenshot_path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
                 )
+                if result.returncode != 0 or not screenshot_path.is_file():
+                    detail = (result.stderr or result.stdout or "").strip()
+                    raise GuiUnavailableError(
+                        "macOS window capture failed; grant Screen Recording permission"
+                        + (f": {detail}" if detail else "")
+                    )
             current = await self._run_ax(self._current_record, record)
             if not _same_bounds(current.get("bounds", {}), record.get("bounds", {})):
                 raise LookupError(
@@ -657,6 +735,16 @@ class MacOSGuiBackend:
                 raise RuntimeError(f"AX focus action failed with error {error}")
             return {"semantic": True}
 
+        if kind in {"select", "expand", "collapse"}:
+            if locator is None:
+                raise ValueError(f"{kind} requires element_id")
+            attribute = "AXSelected" if kind == "select" else "AXExpanded"
+            _assert_action_fresh(action)
+            error = AX.AXUIElementSetAttributeValue(locator, attribute, kind != "collapse")
+            if int(error) != 0:
+                raise GuiUnavailableError(f"Target element rejected semantic {kind}: AX error {error}")
+            return {"semantic": True, "method": attribute}
+
         if kind == "set_value":
             if locator is None:
                 raise ValueError("set_value requires element_id")
@@ -668,11 +756,35 @@ class MacOSGuiBackend:
                 raise ValueError(f"Target element rejected AX value update: {error}")
             return {"semantic": True}
 
-        if kind == "click" and locator is not None:
+        if kind in {"click", "invoke"} and locator is not None:
             _assert_action_fresh(action)
             error = AX.AXUIElementPerformAction(locator, AX.kAXPressAction)
             if int(error) == 0:
                 return {"semantic": True, "method": "AXPress"}
+            if kind == "invoke":
+                raise GuiUnavailableError("Target element rejected AXPress; no pointer input was sent")
+            # Only try a different semantic action when AXPress is explicitly
+            # unsupported, not when a dispatched action may already have run.
+            if int(error) == getattr(AX, "kAXErrorActionUnsupported", -25206):
+                settable = getattr(AX, "AXUIElementIsAttributeSettable", None)
+                if callable(settable):
+                    for attribute in ("AXExpanded", "AXSelected"):
+                        status = settable(locator, attribute, None)
+                        if not (isinstance(status, tuple) and len(status) == 2
+                                and int(status[0]) == 0 and bool(status[1])):
+                            continue
+                        if attribute == "AXExpanded":
+                            expanded = _ax_copy(AX, locator, attribute)
+                            if not isinstance(expanded, bool):
+                                continue
+                            value = not expanded
+                        else:
+                            value = True
+                        _assert_action_fresh(action)
+                        result = AX.AXUIElementSetAttributeValue(locator, attribute, value)
+                        if int(result) != 0:
+                            raise GuiUnavailableError(f"Target rejected {attribute}: AX error {result}")
+                        return {"semantic": True, "method": attribute}
 
         requires_native_focus = kind in {
             "click",

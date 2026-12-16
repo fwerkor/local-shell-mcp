@@ -34,6 +34,7 @@ async def test_cmd_spawn_passes_raw_tail_and_existing_process_options(monkeypatc
         f'{subprocess.list2cmdline([shell])} /S /C "{command}"',
         cwd="workspace",
         env={"VISIBLE": "yes"},
+        stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         start_new_session=False,

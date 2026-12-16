@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Tools referansı
 
 Bu page gerçek MCP tool schemas üzerinden oluşturulur. Public tool surface değiştiğinde English reference güncellemek için `python scripts/generate-tools-reference.py` çalıştırın.
@@ -770,7 +770,7 @@ OAuth kapsamları: `shell:read, shell:write, shell:execute, browser:use, file:sh
 
 ### `gui_state`
 
-Eylemden önce bir masaüstü penceresini gözlemler. Erişilebilirlik öğelerini, isteğe bağlı yerel MCP ekran görüntüsünü ve kısa ömürlü state_id'yi döndürür. element_id eylemlerini tercih edin; koordinatlar gözlenen pencereye göredir ve pencere taşınmış veya yeniden boyutlandırılmışsa reddedilir.
+Eylemden önce bir masaüstü penceresini gözlemler. Erişilebilirlik öğelerini, isteğe bağlı yerel MCP ekran görüntüsünü ve kısa ömürlü state_id'yi döndürür. element_id eylemlerini tercih edin; koordinatlar gözlenen pencereye göredir ve pencere taşınmış veya yeniden boyutlandırılmışsa reddedilir. Saklanan gözleme göre fark istemek için previous_state_id verin; kullanılamıyorsa veya daha küçük değilse tam gözlem döner. Eylemlerde daima yeni state_id kullanın.
 
 | Parametre | Tür | Zorunlu/varsayılan | Açıklama |
 |---|---|---|---|
@@ -780,6 +780,7 @@ Eylemden önce bir masaüstü penceresini gözlemler. Erişilebilirlik öğeleri
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | zorunlu | Bu araç çağrısının Logical Session kimliği. Görev üzerinde çalışırken session_manage tarafından döndürülen session_id'yi geçirin. Etkin Logical Session yoksa null kullanın. |
 
 OAuth kapsamları: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -788,7 +789,7 @@ OAuth kapsamları: `shell:read, shell:write, shell:execute, browser:use, file:sh
 
 ### `gui_action`
 
-Yeni bir gui_state gözlemine karşı yerel veya uzak GUI eylemleri yürütür. state_id tek kullanımlıktır. Semantik element_id hedeflemeyi tercih edin; ham x/y koordinatları pencereye göredir. click, double_click, right_click, move, scroll, drag, type, key, set_value, focus ve wait desteklenir.
+Yerel veya uzak GUI eylemlerini güncel gui_state gözlemine göre yürütür. state_id tek kullanımlıktır. element_id tercih edin; x/y pencereye göredir. Eylemler: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. Öğe hedefli click yerel erişilebilirlik işlemlerini tercih eder. Arayüz değişince yeniden gözlemleyin.
 
 | Parametre | Tür | Zorunlu/varsayılan | Açıklama |
 |---|---|---|---|

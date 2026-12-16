@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -837,9 +838,19 @@ async def test_worker_run_python_invokes_quoted_executable_in_powershell(
 
     monkeypatch.setattr(remote, "run_shell", fake_run_shell)
 
-    await remote._run_python("print('ok')", ".", 5)
+    result = await remote._run_python("print('ok')", ".", 5)
 
-    assert captured["command"].startswith("& 'C:\\Program Files\\Python\\python.exe' '")
+    script = tmp_path / result["script_path"]
+    quoted_script = "'" + str(script).replace("'", "''") + "'"
+    expected = r"& 'C:\Program Files\Python\python.exe' " + quoted_script
+    if sys.platform == "win32":
+        expected = (
+            f"$LASTEXITCODE = $null; {expected}; "
+            "if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE"
+        )
+    assert captured["command"] == expected
+    assert script.read_text(encoding="utf-8") == "print('ok')"
+    assert result["exit_code"] == 0
 
 
 @pytest.mark.asyncio

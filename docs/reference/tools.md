@@ -765,7 +765,7 @@ When `machine` is supplied, the call additionally requires `remote:use` and runs
 
 ### `gui_state`
 
-Observe one desktop window before acting. Returns its accessibility elements plus an optional native MCP screenshot and a short-lived state_id. Prefer element_id actions; coordinate actions are relative to the observed window and are rejected if the window moved or resized.
+Observe one desktop window before acting. Returns its accessibility elements plus an optional native MCP screenshot and a short-lived state_id. Prefer element_id actions; coordinate actions are relative to the observed window and are rejected if the window moved or resized. Pass previous_state_id to request an accessibility delta against a retained observation; if unavailable or not smaller, returns a full observation. Always use the new state_id for actions.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|
@@ -775,6 +775,7 @@ Observe one desktop window before acting. Returns its accessibility elements plu
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | required | Logical Session for this tool call. Pass the session_id returned by session_manage while working in that task. Use null only when no Logical Session is active. This is the same durable session_id used by session_manage. |
 
 OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -783,7 +784,7 @@ When `machine` is supplied, the call additionally requires `remote:use` and runs
 
 ### `gui_action`
 
-Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions are click, double_click, right_click, move, scroll, drag, type, key, set_value, focus, and wait.
+Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. Element-targeted click prefers native accessibility operations (activation, selection or expansion/collapse). Observe again after interface changes instead of waiting inside an action batch.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

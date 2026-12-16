@@ -1121,3 +1121,84 @@ async def test_macos_ax_timeout_resets_worker_and_allows_followup(monkeypatch):
     finally:
         release.set()
         backend._executor.shutdown(wait=False, cancel_futures=True)
+
+
+@pytest.mark.parametrize("supported", [True, False])
+def test_macos_invoke_is_semantic_only(monkeypatch, supported):
+    import local_shell_mcp.gui.macos as macos
+
+    calls = []
+    locator = object()
+    def press(element, action):
+        calls.append((element, action))
+        return 0 if supported else 1
+
+    ax = SimpleNamespace(AXIsProcessTrusted=lambda: True, AXUIElementPerformAction=press, kAXPressAction="press")
+    backend = MacOSGuiBackend()
+    monkeypatch.setattr(macos, "_native", lambda: (ax, object()))
+    monkeypatch.setattr(backend, "_current_record", lambda window: window)
+    monkeypatch.setattr(backend, "_resolve_ax_locator", lambda *_: locator)
+    monkeypatch.setattr(backend, "_find_ax_window", lambda *_: pytest.fail("must not focus target"))
+    args = ({"id": "window"}, {"path": [0]}, {"type": "invoke"})
+    if supported:
+        assert backend._perform_action_sync(*args) == {"semantic": True, "method": "AXPress"}
+    else:
+        with pytest.raises(GuiUnavailableError, match="no pointer input"):
+            backend._perform_action_sync(*args)
+    assert calls == [(locator, "press")]
+
+
+@pytest.mark.parametrize("match_pid", [True, False])
+def test_sck_uses_exact_window_pid_and_logical_geometry(tmp_path, monkeypatch, match_pid):
+    import sys
+
+    import local_shell_mcp.gui.macos as macos
+
+    destination = tmp_path / "capture.png"
+    size = SimpleNamespace(width=100, height=80)
+    rect = SimpleNamespace(origin=SimpleNamespace(x=10, y=20), size=size)
+    app = SimpleNamespace(processID=lambda: 42 if match_pid else 43)
+    window = SimpleNamespace(windowID=lambda: 1, owningApplication=lambda: app, frame=lambda: rect)
+    content = SimpleNamespace(windows=lambda: [window])
+    selected = []
+    config = {}
+
+    class Configuration:
+        def __getattr__(self, name):
+            return lambda value: config.update({name: value})
+
+    def filter_for_window(target):
+        selected.append(target)
+        return SimpleNamespace(contentRect=lambda: rect)
+
+    sck = SimpleNamespace(
+        SCShareableContent=SimpleNamespace(
+            getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler_=lambda _exclude, _onscreen, done: done(content, None),
+        ),
+        SCContentFilter=SimpleNamespace(alloc=lambda: SimpleNamespace(initWithDesktopIndependentWindow_=filter_for_window)),
+        SCStreamConfiguration=SimpleNamespace(alloc=lambda: SimpleNamespace(init=Configuration)),
+        SCScreenshotManager=SimpleNamespace(
+            captureImageWithFilter_configuration_completionHandler_=lambda _filter, _config, done: done("image", None),
+        ),
+    )
+    quartz = SimpleNamespace(
+        CGImageGetWidth=lambda _: 100, CGImageGetHeight=lambda _: 80,
+        CGImageDestinationCreateWithURL=lambda *_: destination,
+        CGImageDestinationAddImage=lambda *_: None,
+        CGImageDestinationFinalize=lambda path: bool(path.write_bytes(b"png")),
+    )
+    monkeypatch.setitem(sys.modules, "ScreenCaptureKit", sck)
+    monkeypatch.setitem(sys.modules, "Quartz", quartz)
+    monkeypatch.setitem(sys.modules, "Foundation", SimpleNamespace(NSURL=SimpleNamespace(fileURLWithPath_=lambda path: path)))
+    record = {"id": "cg:1", "pid": 42, "bounds": {"x": 10, "y": 20, "width": 100, "height": 80}}
+    assert macos._capture_window_sck(record, destination) is match_pid
+    if match_pid:
+        assert selected == [window]
+        assert config["setWidth_"] == 100
+        assert config["setHeight_"] == 80
+        assert config["setShowsCursor_"] is False
+        assert config["setIncludeChildWindows_"] is False
+        assert destination.read_bytes() == b"png"
+    else:
+        assert selected == []
+        assert not destination.exists()

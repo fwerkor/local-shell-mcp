@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Referencja tools
 
 Ta page jest budowana z rzeczywistych MCP tool schemas. Po zmianie public tool surface uruchom `python scripts/generate-tools-reference.py`, aby zaktualizować English reference.
@@ -770,7 +770,7 @@ Po podaniu `machine` wywołanie wymaga także `remote:use` i przechodzi przez pr
 
 ### `gui_state`
 
-Obserwuje jedno okno pulpitu przed działaniem. Zwraca elementy dostępności, opcjonalny natywny zrzut MCP i krótkotrwały state_id. Preferuj element_id; współrzędne są względne wobec obserwowanego okna i zostaną odrzucone, jeśli okno przesunięto lub przeskalowano.
+Obserwuje jedno okno pulpitu przed działaniem. Zwraca elementy dostępności, opcjonalny natywny zrzut MCP i krótkotrwały state_id. Preferuj element_id; współrzędne są względne wobec obserwowanego okna i zostaną odrzucone, jeśli okno przesunięto lub przeskalowano. Podaj previous_state_id, aby zażądać różnic względem zachowanej obserwacji; jeśli są niedostępne lub nie są mniejsze, zwracana jest pełna obserwacja. Do akcji zawsze używaj nowego state_id.
 
 | Parametr | Typ | Wymagane/domysłne | Opis |
 |---|---|---|---|
@@ -780,6 +780,7 @@ Obserwuje jedno okno pulpitu przed działaniem. Zwraca elementy dostępności, o
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | wymagane | Logical Session dla tego wywołania. Podczas pracy nad zadaniem przekaż session_id zwrócony przez session_manage. Używaj null tylko wtedy, gdy żadna Logical Session nie jest aktywna. |
 
 Zakresy OAuth: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -788,7 +789,7 @@ Po podaniu `machine` wywołanie wymaga także `remote:use` i przechodzi przez pr
 
 ### `gui_action`
 
-Wykonuje lokalnie lub zdalnie akcje GUI na świeżej obserwacji gui_state. state_id jest jednorazowy. Preferuj semantyczne wskazanie element_id; surowe x/y są względne wobec okna. Obsługiwane są click, double_click, right_click, move, scroll, drag, type, key, set_value, focus i wait.
+Wykonuje akcje GUI lokalnie lub zdalnie na świeżej obserwacji gui_state. state_id jest jednorazowy. Preferuj element_id; x/y są względne wobec okna. Akcje: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. click na elemencie preferuje natywne operacje dostępności. Po zmianie interfejsu wykonaj ponowną obserwację.
 
 | Parametr | Typ | Wymagane/domysłne | Opis |
 |---|---|---|---|

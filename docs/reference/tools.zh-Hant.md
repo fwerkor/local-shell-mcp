@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # 工具參考
 
 本頁由實際 MCP tool schema 產生。公開工具介面變更後，執行 `python scripts/generate-tools-reference.py` 更新 English 參考頁。
@@ -770,7 +770,7 @@ OAuth scope：`shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `gui_state`
 
-操作前觀察一個桌面視窗。回傳其無障礙元素、可選的原生 MCP 截圖以及短期有效的 state_id。優先使用 element_id 動作；座標相對於觀察視窗，若視窗已移動或改變大小則會被拒絕。
+操作前觀察一個桌面視窗。回傳其無障礙元素、可選的原生 MCP 截圖以及短期有效的 state_id。優先使用 element_id 動作；座標相對於觀察視窗，若視窗已移動或改變大小則會被拒絕。 傳入 previous_state_id 可請求相對於保留觀察的輔助功能增量；若不可用或未縮小則回傳完整觀察。動作一律使用新的 state_id。
 
 | 參數 | 類型 | 必填/預設值 | 說明 |
 |---|---|---|---|
@@ -780,6 +780,7 @@ OAuth scope：`shell:read, shell:write, shell:execute, browser:use, file:share, 
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | 必填 | 本次工具呼叫對應的 Logical Session。在該工作中操作時，請傳入 session_manage 回傳的 session_id。只有目前沒有 Logical Session 時才使用 null。 |
 
 OAuth scope：`shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`。
@@ -788,7 +789,7 @@ OAuth scope：`shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `gui_action`
 
-在本機或遠端針對最新的 gui_state 觀察執行 GUI 動作。state_id 只能使用一次。優先使用語意 element_id 定位；原始 x/y 座標相對於視窗。支援 click、double_click、right_click、move、scroll、drag、type、key、set_value、focus 與 wait。
+在本機或遠端根據最新 gui_state 觀察執行 GUI 動作。state_id 僅能使用一次。優先使用 element_id；x/y 座標相對於視窗。支援 click、double_click、right_click、move、scroll、drag、type、key、set_value、focus。針對元素的 click 優先使用原生無障礙操作（啟用、選取、展開或摺疊）。介面變化後重新觀察，不在動作批次內等待。
 
 | 參數 | 類型 | 必填/預設值 | 說明 |
 |---|---|---|---|

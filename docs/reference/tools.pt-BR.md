@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Referência de ferramentas
 
 Esta página é construída a partir dos schemas MCP reais. Execute `python scripts/generate-tools-reference.py` após alterar a superfície pública de tools para atualizar a referência English.
@@ -770,7 +770,7 @@ Quando `machine` é informado, a chamada também exige `remote:use` e é executa
 
 ### `gui_state`
 
-Observa uma janela desktop antes de agir. Retorna elementos de acessibilidade, uma captura MCP nativa opcional e um state_id de curta duração. Prefira ações por element_id; coordenadas são relativas à janela observada e são rejeitadas se ela foi movida ou redimensionada.
+Observa uma janela desktop antes de agir. Retorna elementos de acessibilidade, uma captura MCP nativa opcional e um state_id de curta duração. Prefira ações por element_id; coordenadas são relativas à janela observada e são rejeitadas se ela foi movida ou redimensionada. Passe previous_state_id para solicitar um delta em relação a uma observação mantida; se indisponível ou não for menor, retorna a observação completa. Sempre use o novo state_id nas ações.
 
 | Parâmetro | Tipo | Obrigatório/padrão | Descrição |
 |---|---|---|---|
@@ -780,6 +780,7 @@ Observa uma janela desktop antes de agir. Retorna elementos de acessibilidade, u
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | obrigatório | Logical Session desta chamada. Durante a tarefa, passe o session_id retornado por session_manage. Use null somente quando nenhuma Logical Session estiver ativa. |
 
 Escopos OAuth: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -788,7 +789,7 @@ Quando `machine` é informado, a chamada também exige `remote:use` e é executa
 
 ### `gui_action`
 
-Executa ações GUI local ou remotamente sobre uma observação gui_state recente. O state_id é de uso único. Prefira element_id semântico; coordenadas x/y brutas são relativas à janela. Suporta click, double_click, right_click, move, scroll, drag, type, key, set_value, focus e wait.
+Executa ações GUI locais ou remotas com uma observação gui_state recente. state_id é de uso único. Prefira element_id; x/y são relativas à janela. Ações: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. click em um elemento prioriza operações de acessibilidade nativas. Observe novamente após alterações na interface.
 
 | Parâmetro | Tipo | Obrigatório/padrão | Descrição |
 |---|---|---|---|

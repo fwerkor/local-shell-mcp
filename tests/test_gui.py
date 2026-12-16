@@ -5587,3 +5587,31 @@ async def test_internal_stream_frame_normalizes_pixels_and_releases_temp_file(tm
     assert frame['observation_id'] in manager._frame_observations
     await manager.discard_frame_observation('window:1', frame['observation_id'])
     assert frame['observation_id'] not in manager._frame_observations
+
+
+@pytest.mark.asyncio
+async def test_gui_semantic_first_click_and_invoke_do_not_prepare_focus():
+    class SemanticBackend(FakeBackend):
+        semantic_click_first = True
+
+    backend = SemanticBackend()
+    manager = GuiManager(backend)
+    for kind in ("click", "invoke"):
+        state = await manager.snapshot("window:1", screenshot=False)
+        await manager.act("window:1", state["state_id"], [{"type": kind, "element_id": "e1"}])
+    assert [action[2]["type"] for action in backend.actions] == ["click", "invoke"]
+    assert all(action[1] == "native-element" for action in backend.actions)
+
+    state = await manager.snapshot("window:1", screenshot=False)
+    await manager.act("window:1", state["state_id"], [{"type": "click", "x": 10, "y": 10}])
+    assert [action[2]["type"] for action in backend.actions[-2:]] == ["focus_window", "click"]
+
+
+@pytest.mark.parametrize("payload", [{"type": "invoke"}, {"type": "invoke", "element_id": "e1", "x": 1}])
+def test_gui_invoke_requires_element_without_coordinates(payload):
+    from local_shell_mcp.tools import GuiAction
+
+    with pytest.raises(ValueError, match="invoke"):
+        GuiAction.model_validate(payload)
+    with pytest.raises(ValueError, match="invoke"):
+        GuiManager._validate_action_batch([payload])

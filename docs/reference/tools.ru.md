@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Справочник tools
 
 Эта страница строится из фактических MCP tool schemas. После изменения public tool surface запустите `python scripts/generate-tools-reference.py`, чтобы обновить English reference.
@@ -770,7 +770,7 @@ OAuth scope: `shell:read, shell:write, shell:execute, browser:use, file:share, r
 
 ### `gui_state`
 
-Наблюдает одно окно перед действием. Возвращает элементы доступности, необязательный нативный MCP-снимок и краткоживущий state_id. Предпочитайте element_id; координаты относятся к наблюдаемому окну и отклоняются, если окно перемещено или изменено в размере.
+Наблюдает одно окно перед действием. Возвращает элементы доступности, необязательный нативный MCP-снимок и краткоживущий state_id. Предпочитайте element_id; координаты относятся к наблюдаемому окну и отклоняются, если окно перемещено или изменено в размере. Передайте previous_state_id для получения изменений относительно сохранённого наблюдения; если оно недоступно или результат не меньше, возвращается полное наблюдение. Для действий всегда используйте новый state_id.
 
 | Параметр | Тип | Обязателен/по умолчанию | Описание |
 |---|---|---|---|
@@ -780,6 +780,7 @@ OAuth scope: `shell:read, shell:write, shell:execute, browser:use, file:share, r
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | обязателен | Logical Session для этого вызова. Во время работы над задачей передайте session_id, возвращённый session_manage. Используйте null только когда активной Logical Session нет. |
 
 OAuth scope: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -788,7 +789,7 @@ OAuth scope: `shell:read, shell:write, shell:execute, browser:use, file:share, r
 
 ### `gui_action`
 
-Локально или удалённо выполняет GUI-действия над свежим наблюдением gui_state. state_id одноразовый. Предпочитайте семантический element_id; сырые x/y относятся к окну. Поддерживаются click, double_click, right_click, move, scroll, drag, type, key, set_value, focus и wait.
+Выполняет GUI-действия локально или удалённо по свежему наблюдению gui_state. state_id одноразовый. Предпочитайте element_id; x/y относятся к окну. Действия: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. click по элементу предпочитает нативные операции доступности. После изменения интерфейса выполните новое наблюдение.
 
 | Параметр | Тип | Обязателен/по умолчанию | Описание |
 |---|---|---|---|

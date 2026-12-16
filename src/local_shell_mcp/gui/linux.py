@@ -1494,6 +1494,7 @@ async def _capture_x11(
 
 class LinuxGuiBackend:
     name = "linux-atspi"
+    semantic_click_first = True
     _ENV_REFRESH_S = 30.0
 
     def __init__(self) -> None:
@@ -1922,9 +1923,9 @@ class LinuxGuiBackend:
                 stale_hint="refresh the observation and try again",
             )
 
-        if kind == "set_value":
+        if kind in {"set_value", "select", "expand", "collapse"}:
             if locator is None:
-                raise ValueError("set_value requires element_id")
+                raise ValueError(f"{kind} requires element_id")
             return await to_thread(
                 self._helper,
                 {
@@ -1936,7 +1937,7 @@ class LinuxGuiBackend:
                 env,
             )
 
-        if kind == "click" and locator is not None:
+        if kind in {"click", "invoke"} and locator is not None:
             try:
                 return await to_thread(
                     self._helper,
@@ -1944,12 +1945,14 @@ class LinuxGuiBackend:
                         "command": "semantic_action",
                         "window_id": window["id"],
                         "locator": locator["semantic"],
-                        "action": action,
+                        "action": {**action, "type": "click", "_auto_semantic": kind == "click"},
                     },
                     env,
                 )
             except _SemanticActionUnavailableError:
-                pass
+                if kind == "invoke":
+                    raise
+                # The pointer fallback below prepares focus before dispatch.
 
         if locator is not None and kind in {
             "click",
@@ -1997,6 +2000,10 @@ class LinuxGuiBackend:
             "drag",
         } and not action.get("_focus_prepared"):
             await self._focus_window(window, env, deadline=deadline)
+            if kind == "click" and locator is not None:
+                # A semantic-first click fell back to physical input. Enable
+                # the Wayland post-focus geometry and identity checks as well.
+                action = {**action, "_focus_prepared": True}
 
         _assert_action_fresh(action)
         session_type = _session_type(env)
