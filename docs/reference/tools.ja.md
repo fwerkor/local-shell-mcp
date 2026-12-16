@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
 # Tools reference
 
 このページは実際の MCP tool schema から構成されます。Public tool surface を変更した後は `python scripts/generate-tools-reference.py` を実行して English reference を更新します。
@@ -770,7 +770,7 @@ OAuth スコープ: `shell:read, shell:write, shell:execute, browser:use, file:s
 
 ### `gui_state`
 
-操作前に 1 つのデスクトップウィンドウを観察します。アクセシビリティ要素、任意のネイティブ MCP スクリーンショット、短時間有効な state_id を返します。element_id による操作を優先してください。座標は観察ウィンドウ相対で、ウィンドウが移動またはサイズ変更されていると拒否されます。
+操作前に 1 つのデスクトップウィンドウを観察します。アクセシビリティ要素、任意のネイティブ MCP スクリーンショット、短時間有効な state_id を返します。element_id による操作を優先してください。座標は観察ウィンドウ相対で、ウィンドウが移動またはサイズ変更されていると拒否されます。 previous_state_id を指定すると保持された観察との差分を取得できます。利用できない場合や小さくならない場合は完全な観察を返します。操作には常に新しい state_id を使用してください。
 
 | パラメーター | 型 | 必須/既定値 | 説明 |
 |---|---|---|---|
@@ -780,6 +780,7 @@ OAuth スコープ: `shell:read, shell:write, shell:execute, browser:use, file:s
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | 必須 | このツール呼び出しの Logical Session。作業中のタスクでは session_manage が返した session_id を渡します。Logical Session がない場合のみ null を使用します。 |
 
 OAuth スコープ: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`。
@@ -788,7 +789,7 @@ OAuth スコープ: `shell:read, shell:write, shell:execute, browser:use, file:s
 
 ### `gui_action`
 
-ローカルまたはリモートで、新しい gui_state 観察に対して GUI 操作を実行します。state_id は 1 回だけ使用できます。element_id によるセマンティック指定を優先し、生の x/y はウィンドウ相対です。click、double_click、right_click、move、scroll、drag、type、key、set_value、focus、wait を使用できます。
+ローカルまたはリモートで、新しい gui_state 観察に対して GUI 操作を実行します。state_id は 1 回だけ使用できます。element_id によるセマンティック指定を優先し、生の x/y はウィンドウ相対です。click、double_click、right_click、move、scroll、drag、type、key、set_value、focus、wait を使用できます。 invoke と element_id を使用すると、物理ポインターへのフォールバックなしにセマンティックな操作ができます。
 
 | パラメーター | 型 | 必須/既定値 | 説明 |
 |---|---|---|---|

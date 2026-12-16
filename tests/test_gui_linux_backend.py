@@ -641,3 +641,29 @@ async def test_linux_snapshot_keeps_discovered_environment_for_all_helper_calls(
     assert all(env is old_env for env in seen_envs)
     assert backend._env is replacement_env
     get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("supported", [True, False])
+async def test_linux_invoke_does_not_fall_back_to_pointer(monkeypatch, supported):
+    import local_shell_mcp.gui.linux as linux
+
+    backend = linux.LinuxGuiBackend()
+    calls = []
+    monkeypatch.setattr(linux, "_desktop_environment", lambda: {"XDG_SESSION_TYPE": "x11"})
+    def helper(payload, _env=None):
+        calls.append(payload["command"])
+        assert payload["action"]["type"] == "click"
+        if not supported:
+            raise linux._SemanticActionUnavailableError("not supported")
+        return {"semantic": True}
+
+    monkeypatch.setattr(backend, "_helper", helper)
+    monkeypatch.setattr(backend, "_focus_window", lambda *_a, **_kw: pytest.fail("must not focus target"))
+    args = ({"id": "w"}, {"semantic": {"path": [0]}}, {"type": "invoke"})
+    if supported:
+        assert await backend.perform_action(*args) == {"semantic": True}
+    else:
+        with pytest.raises(linux._SemanticActionUnavailableError):
+            await backend.perform_action(*args)
+    assert calls == ["semantic_action"]

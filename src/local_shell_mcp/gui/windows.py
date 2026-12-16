@@ -147,6 +147,77 @@ class _BitmapInfo(ctypes.Structure):
 _WINDOW_CAPTURE_TIMEOUT_S = 15.0
 
 
+def _extended_frame_bounds(hwnd: int) -> tuple[int, int, int, int]:
+    # WGC captures the visible DWM frame, not the invisible resize borders
+    # included in GetWindowRect. Keep screenshot coordinates aligned with UIA.
+    get_attribute = ctypes.windll.dwmapi.DwmGetWindowAttribute
+    get_attribute.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+    get_attribute.restype = ctypes.c_long
+    rect = _WinRect()
+    if get_attribute(ctypes.c_void_p(hwnd), 9, ctypes.byref(rect), ctypes.sizeof(rect)) != 0:
+        raise GuiUnavailableError("DWM frame geometry unavailable")
+    return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
+
+
+def _capture_window_wgc(hwnd: int, window_rect: _WinRect) -> Image.Image | None:
+    """Try Windows Graphics Capture by exact HWND, never by title or monitor.
+
+    Runs inside the existing time-bounded native capture subprocess. Any
+    unsupported platform, geometry mismatch or capture error uses PrintWindow.
+    """
+    try:
+        from windows_capture import WindowsCapture
+
+        outer = (window_rect.left, window_rect.top, window_rect.right, window_rect.bottom)
+        frame_rect = _extended_frame_bounds(hwnd)
+        left, top, right, bottom = frame_rect
+        x, y = left - outer[0], top - outer[1]
+        width, height = right - left, bottom - top
+        outer_width, outer_height = outer[2] - outer[0], outer[3] - outer[1]
+        if not (0 < width <= outer_width and 0 < height <= outer_height
+                and 0 <= x <= outer_width - width and 0 <= y <= outer_height - height):
+            return None
+        ready = threading.Event()
+        frames: list[Image.Image] = []
+        capture = WindowsCapture(cursor_capture=False, window_hwnd=hwnd)
+
+        @capture.event
+        def on_frame_arrived(frame, control):
+            try:
+                if not ready.is_set() and (frame.width, frame.height) == (width, height):
+                    data = frame.frame_buffer.tobytes()
+                    if len(data) == width * height * 4:
+                        frames.append(Image.frombytes("RGB", (width, height), data, "raw", "BGRX"))
+            finally:
+                control.stop()
+                ready.set()
+
+        @capture.event
+        def on_closed():
+            ready.set()
+
+        control = capture.start_free_threaded()
+        try:
+            ready.wait(3.0)
+        finally:
+            # The outer subprocess deadline still bounds native driver hangs.
+            if not control.is_finished():
+                control.stop()
+            control.wait()
+        if not frames:
+            return None
+        with frames[0] as frame:
+            if _extended_frame_bounds(hwnd) != frame_rect:
+                return None
+            if _native_window_bounds(hwnd) != {"x": outer[0], "y": outer[1], "width": outer_width, "height": outer_height}:
+                return None
+            image = Image.new("RGB", (outer_width, outer_height))
+            image.paste(frame, (x, y))
+            return image
+    except Exception:  # optional backend; preserve the existing PrintWindow path
+        return None
+
+
 def _capture_window_image_native(hwnd: int, destination: Path | None) -> Image.Image | None:
     windll = getattr(ctypes, "windll", None)
     if windll is None:  # pragma: no cover - Windows-only runtime guard.
@@ -206,6 +277,14 @@ def _capture_window_image_native(hwnd: int, destination: Path | None) -> Image.I
         )
     if user32.IsIconic(ctypes.c_void_p(hwnd)):
         raise GuiUnavailableError("Cannot capture a minimized Windows window safely")
+
+    modern_image = _capture_window_wgc(hwnd, rect)
+    if modern_image is not None:
+        if destination is None:
+            return modern_image
+        with modern_image:
+            modern_image.save(destination, format="PNG")
+        return None
 
     window_dc = user32.GetWindowDC(ctypes.c_void_p(hwnd))
     if not window_dc:
@@ -544,6 +623,7 @@ def _key_sequence(keys: Any) -> str:
 
 class WindowsGuiBackend:
     name = "windows-uia"
+    semantic_click_first = True
 
     def __init__(self) -> None:
         self._executor = self._new_executor()
@@ -920,13 +1000,15 @@ class WindowsGuiBackend:
             pattern.SetValue(value)
             return {"semantic": True}
 
-        if kind in {"click", "double_click", "right_click"} and locator is not None:
-            if kind == "click":
+        if kind in {"click", "invoke", "double_click", "right_click"} and locator is not None:
+            if kind in {"click", "invoke"}:
                 pattern = locator.GetInvokePattern()
                 if pattern is not None:
                     _assert_action_fresh(action)
                     pattern.Invoke()
                     return {"semantic": True, "method": "invoke"}
+                if kind == "invoke":
+                    raise GuiUnavailableError("Target element does not support semantic invoke; no pointer input was sent")
             target_window = self._find_window(str(window["id"]), window)
             target_window.SetFocus()
             self._assert_observed_window_bounds(window)
