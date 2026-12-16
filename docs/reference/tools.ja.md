@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Tools reference
 
 このページは実際の MCP tool schema から構成されます。Public tool surface を変更した後は `python scripts/generate-tools-reference.py` を実行して English reference を更新します。
@@ -789,7 +789,7 @@ OAuth スコープ: `shell:read, shell:write, shell:execute, browser:use, file:s
 
 ### `gui_action`
 
-ローカルまたはリモートで、新しい gui_state 観察に対して GUI 操作を実行します。state_id は 1 回だけ使用できます。element_id によるセマンティック指定を優先し、生の x/y はウィンドウ相対です。click、double_click、right_click、move、scroll、drag、type、key、set_value、focus、wait を使用できます。 invoke と element_id を使用すると、物理ポインターへのフォールバックなしにセマンティックな操作ができます。
+ローカルまたはリモートで最新の gui_state 観察に基づき GUI 操作を実行します。state_id は一度だけ使用できます。element_id を優先し、x/y はウィンドウ相対です。操作: click、double_click、right_click、move、scroll、drag、type、key、set_value、focus。要素への click はネイティブアクセシビリティ操作を優先します。画面が変化したら再観察してください。
 
 | パラメーター | 型 | 必須/既定値 | 説明 |
 |---|---|---|---|

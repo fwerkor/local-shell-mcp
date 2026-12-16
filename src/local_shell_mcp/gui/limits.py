@@ -57,7 +57,7 @@ def bounded_element(element: dict[str, Any], *, model_output: bool = False) -> d
     for key in (("value",) if model_output else ("value", "description")):
         if key in element:
             bounded[key] = truncate_text(element[key], GUI_MAX_ELEMENT_VALUE_BYTES)
-    for key in ("enabled", "focused", "editable", "offscreen"):
+    for key in ("enabled", "focused", "editable", "offscreen", "actionable"):
         if key in element:
             bounded[key] = bool(element[key]) if model_output else element[key]
     if "depth" in element:

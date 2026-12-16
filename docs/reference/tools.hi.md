@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Tools reference
 
 यह page वास्तविक MCP tool schemas से बनती है। Public tool surface बदलने के बाद English reference update करने के लिए `python scripts/generate-tools-reference.py` चलाएँ।
@@ -789,7 +789,7 @@ OAuth क्षेत्र: `shell:read, shell:write, shell:execute, browser:us
 
 ### `gui_action`
 
-स्थानीय या दूरस्थ रूप से एक ताज़ा gui_state अवलोकन के विरुद्ध GUI क्रियाएँ निष्पादित करें। State_id एकल-उपयोग है। सिमेंटिक element_id लक्ष्यीकरण को प्राथमिकता दें; कच्चे x/y निर्देशांक विंडो-सापेक्ष हैं। समर्थित क्रियाएँ क्लिक, डबल_क्लिक, राइट_क्लिक, मूव, स्क्रॉल, ड्रैग, टाइप, कुंजी, सेट_वैल्यू, फोकस और प्रतीक्षा हैं। भौतिक पॉइंटर का उपयोग किए बिना सिमेंटिक सक्रियण के लिए element_id के साथ invoke प्रयोग करें।
+स्थानीय या दूरस्थ GUI क्रियाएँ नई gui_state अवलोकन पर चलाएँ। state_id एक बार उपयोग होता है। element_id को प्राथमिकता दें; x/y विंडो के सापेक्ष हैं। क्रियाएँ: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. तत्व पर click मूल अभिगम्यता क्रियाओं को प्राथमिकता देता है। इंटरफ़ेस बदलने पर फिर अवलोकन करें।
 
 | पैरामीटर | प्रकार | आवश्यक/डिफ़ॉल्ट | विवरण |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # 工具參考
 
 本頁由實際 MCP tool schema 產生。公開工具介面變更後，執行 `python scripts/generate-tools-reference.py` 更新 English 參考頁。
@@ -789,7 +789,7 @@ OAuth scope：`shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `gui_action`
 
-在本機或遠端針對最新的 gui_state 觀察執行 GUI 動作。state_id 只能使用一次。優先使用語意 element_id 定位；原始 x/y 座標相對於視窗。支援 click、double_click、right_click、move、scroll、drag、type、key、set_value、focus 與 wait。 使用 invoke 與 element_id 進行語意啟用，不回退到實體指標輸入。
+在本機或遠端根據最新 gui_state 觀察執行 GUI 動作。state_id 僅能使用一次。優先使用 element_id；x/y 座標相對於視窗。支援 click、double_click、right_click、move、scroll、drag、type、key、set_value、focus。針對元素的 click 優先使用原生無障礙操作（啟用、選取、展開或摺疊）。介面變化後重新觀察，不在動作批次內等待。
 
 | 參數 | 類型 | 必填/預設值 | 說明 |
 |---|---|---|---|

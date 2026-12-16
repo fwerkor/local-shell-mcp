@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Riferimento strumenti
 
 Questa pagina è costruita dagli effettivi schema MCP. Esegui `python scripts/generate-tools-reference.py` dopo modifiche alla superficie pubblica degli strumenti per aggiornare il riferimento English.
@@ -789,7 +789,7 @@ Quando viene fornito `machine`, la chiamata richiede inoltre `remote:use` e pass
 
 ### `gui_action`
 
-Esegue azioni GUI su una recente osservazione gui_state, localmente o da remoto. Lo state_id è monouso. Preferisci il targeting semantico tramite element_id; le coordinate x/y grezze sono relative alla finestra. Sono supportate click, double_click, right_click, move, scroll, drag, type, key, set_value, focus e wait. Usa invoke con element_id per l’attivazione semantica senza ripiego sul puntatore fisico.
+Esegue azioni GUI locali o remote su una recente osservazione gui_state. state_id è monouso. Preferisci element_id; x/y sono relative alla finestra. Azioni: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. click su un elemento privilegia le operazioni native di accessibilità. Osserva nuovamente dopo modifiche all’interfaccia.
 
 | Parametro | Tipo | Obbligatorio/predefinito | Descrizione |
 |---|---|---|---|

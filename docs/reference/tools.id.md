@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Referensi tools
 
 Page ini dibangun dari MCP tool schemas yang sebenarnya. Jalankan `python scripts/generate-tools-reference.py` setelah mengubah public tool surface untuk memperbarui English reference.
@@ -789,7 +789,7 @@ Ketika `machine` diberikan, panggilan tersebut juga memerlukan `remote:use` dan 
 
 ### `gui_action`
 
-Jalankan tindakan GUI terhadap observasi gui_state baru secara lokal atau jarak jauh. state_id hanya sekali pakai. Lebih memilih penargetan elemen_id semantik; koordinat x/y mentah bersifat relatif terhadap jendela. Tindakan yang didukung adalah klik, klik ganda, klik kanan, pindahkan, gulir, seret, ketik, kunci, set_nilai, fokus, dan tunggu. Gunakan invoke dengan element_id untuk aktivasi semantik tanpa fallback ke penunjuk fisik.
+Jalankan tindakan GUI lokal atau jarak jauh berdasarkan observasi gui_state terbaru. state_id hanya sekali pakai. Utamakan element_id; x/y relatif terhadap jendela. Tindakan: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. click pada elemen mengutamakan operasi aksesibilitas asli. Amati ulang setelah antarmuka berubah.
 
 | Parameter | Jenis | Wajib/default | Keterangan |
 |---|---|---|---|
