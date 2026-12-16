@@ -243,10 +243,10 @@ def test_job_log_compaction_and_runner_error_status(tmp_path, monkeypatch):
 def test_job_start_tail_stop_and_retry_failures(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)
 
-    async def start_shell(cwd, name, command):
+    async def start_shell(cwd, name, command, **_kwargs):
         return {"session_id": "session", "backend": "native"}
 
-    monkeypatch.setattr(jobs, "start_shell", start_shell)
+    monkeypatch.setattr(jobs, "_launch_attempt", start_shell)
     started = asyncio.run(jobs.start_job("echo x", name="name"))
     assert started["status"] == "running"
     job_id = started["job_id"]

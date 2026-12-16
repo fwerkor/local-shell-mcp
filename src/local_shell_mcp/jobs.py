@@ -36,6 +36,7 @@ from .shell_ops import (
     public_run_shell_timeout,
     read_shell,
     start_shell,
+    start_windows_job_runner,
 )
 from .state_store import get_state_store, state_lock
 from .worker_compat import remove_prefix, to_thread
@@ -655,6 +656,13 @@ def _prepare_attempt(
     runner_error_path(paths["status"]).unlink(missing_ok=True)
     argv = _runner_argv(paths, resolved_cwd)
     return paths, _runner_command(argv, get_settings().shell_executable)
+
+
+async def _launch_attempt(cwd: str, name: str, command: str, *, paths: dict[str, Path]) -> dict:
+    if sys.platform == "win32":
+        argv = _runner_argv(paths, resolve_path(cwd, must_exist=True))
+        return await start_windows_job_runner(cwd, name, command, argv)
+    return await start_shell(cwd, name, command)
 
 
 def _read_status_path(raw_path: Any) -> dict[str, Any] | None:
@@ -1532,7 +1540,7 @@ async def start_job(
 
     try:
         try:
-            start_task = asyncio.create_task(start_shell(cwd, shell_name, runner_command))
+            start_task = asyncio.create_task(_launch_attempt(cwd, shell_name, runner_command, paths=paths))
             shell = await asyncio.shield(start_task)
         except asyncio.CancelledError:
             shell = await _settle_task_after_cancellation(start_task)
@@ -2146,7 +2154,7 @@ async def retry_job(
                         "pending_status_path": str(paths["status"]),
                     }
                 )
-            start_task = asyncio.create_task(start_shell(cwd, shell_name, runner_command))
+            start_task = asyncio.create_task(_launch_attempt(cwd, shell_name, runner_command, paths=paths))
             shell = await asyncio.shield(start_task)
         except asyncio.CancelledError:
             shell = await _settle_task_after_cancellation(start_task)

@@ -21,6 +21,7 @@ from local_shell_mcp.jobs import (
     tail_job,
 )
 from local_shell_mcp.settings import get_settings
+from local_shell_mcp.shell_ops import quote_shell_executable
 
 pytestmark = pytest.mark.usefixtures("legacy_file_state_backend")
 
@@ -157,7 +158,7 @@ async def test_jobs_track_tail_stop_and_retry(tmp_path, monkeypatch):
     active_sessions = set()
     outputs = {}
 
-    async def fake_start_shell(cwd=".", name=None, command=None):
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):
         session_id = name or f"session-{len(active_sessions) + 1}"
         active_sessions.add(session_id)
         outputs[session_id] = f"started: {command}"
@@ -173,7 +174,7 @@ async def test_jobs_track_tail_stop_and_retry(tmp_path, monkeypatch):
         active_sessions.discard(session_id)
         return {"session_id": session_id, "killed": True, "stderr": ""}
 
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
     monkeypatch.setattr(jobs_module, "read_shell", fake_read_shell)
     monkeypatch.setattr(jobs_module, "kill_shell", fake_kill_shell)
@@ -724,13 +725,13 @@ async def test_job_list_marks_missing_running_session_lost(tmp_path, monkeypatch
     monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".local-shell-mcp"))
     get_settings.cache_clear()
 
-    async def fake_start_shell(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         return {"session_id": "gone", "cwd": cwd, "command": command, "backend": "fake"}
 
     async def no_shells():
         return {"sessions": []}
 
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "list_shells", no_shells)
 
     job = await start_job("printf done")
@@ -767,7 +768,8 @@ async def test_job_log_is_bounded_and_reports_truncation(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_MAX_JOB_LOG_BYTES", "32")
     get_settings.cache_clear()
 
-    job = await start_job("python3 -c \"print('x' * 200)\"")
+    python = quote_shell_executable(sys.executable)
+    job = await start_job(f"{python} -c \"print('x' * 200)\"")
     row = await _wait_for_shell_job_completion(job["job_id"])
 
     assert row["status"] == "succeeded"
@@ -783,7 +785,7 @@ def test_concurrent_job_starts_preserve_every_record(tmp_path, monkeypatch):
     sessions: set[str] = set()
     sessions_lock = threading.Lock()
 
-    async def fake_start_shell(cwd=".", name=None, command=None):
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):
         session_id = str(name)
         with sessions_lock:
             sessions.add(session_id)
@@ -806,7 +808,7 @@ def test_concurrent_job_starts_preserve_every_record(tmp_path, monkeypatch):
         time.sleep(0.02)
         return store
 
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
     monkeypatch.setattr(jobs_module, "_load_store", slow_load)
     # Coverage instrumentation can make eight serialized store transactions exceed
@@ -955,7 +957,7 @@ async def test_stop_failure_restores_retryable_job_state(tmp_path, monkeypatch):
     get_settings.cache_clear()
     active = {"session-a"}
 
-    async def fake_start_shell(cwd=".", name=None, command=None):
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):
         return {"session_id": "session-a", "cwd": cwd, "command": command, "backend": "fake"}
 
     async def fake_list_shells():
@@ -965,7 +967,7 @@ async def test_stop_failure_restores_retryable_job_state(tmp_path, monkeypatch):
         assert session_id == "session-a"
         raise RuntimeError("kill failed")
 
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
     monkeypatch.setattr(jobs_module, "kill_shell", failing_kill_shell)
 
@@ -1131,12 +1133,12 @@ async def test_job_start_does_not_launch_shell_when_store_is_invalid(tmp_path, m
     )
     started = False
 
-    async def fake_start_shell(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         nonlocal started
         started = True
         return {"session_id": str(name), "backend": "fake"}
 
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
 
     with pytest.raises(RuntimeError, match="refusing to reset"):
         await start_job("echo must-not-run")
@@ -1152,10 +1154,10 @@ async def test_job_start_records_shell_launch_failure(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(state_dir))
     get_settings.cache_clear()
 
-    async def failing_start_shell(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def failing_start_shell(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         raise RuntimeError("shell launch failed")
 
-    monkeypatch.setattr(jobs_module, "start_shell", failing_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", failing_start_shell)
 
     with pytest.raises(RuntimeError, match="shell launch failed"):
         await start_job("echo never-ran")
@@ -1178,7 +1180,7 @@ async def test_job_start_kills_shell_when_running_state_cannot_be_committed(tmp_
     get_settings.cache_clear()
     killed: list[str] = []
 
-    async def corrupt_store_after_start(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def corrupt_store_after_start(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         invalid = json.dumps({"version": 99, "jobs": []})
         for path in (
             state_dir / jobs_module.JOB_STORE_FILE_NAME,
@@ -1191,7 +1193,7 @@ async def test_job_start_kills_shell_when_running_state_cannot_be_committed(tmp_
         killed.append(session_id)
         return {"session_id": session_id, "killed": True, "stderr": ""}
 
-    monkeypatch.setattr(jobs_module, "start_shell", corrupt_store_after_start)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", corrupt_store_after_start)
     monkeypatch.setattr(jobs_module, "kill_shell", fake_kill_shell)
 
     with pytest.raises(RuntimeError, match="refusing to reset"):
@@ -1209,7 +1211,7 @@ async def test_job_start_kills_shell_if_reserved_job_changes(tmp_path, monkeypat
     get_settings.cache_clear()
     killed: list[str] = []
 
-    async def change_reserved_job(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def change_reserved_job(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         with jobs_module._store_transaction() as store:
             store["jobs"][0]["status"] = "stopped"
         return {"session_id": str(name), "backend": "fake"}
@@ -1218,7 +1220,7 @@ async def test_job_start_kills_shell_if_reserved_job_changes(tmp_path, monkeypat
         killed.append(session_id)
         return {"session_id": session_id, "killed": True, "stderr": ""}
 
-    monkeypatch.setattr(jobs_module, "start_shell", change_reserved_job)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", change_reserved_job)
     monkeypatch.setattr(jobs_module, "kill_shell", fake_kill_shell)
 
     with pytest.raises(RuntimeError, match="job changed while starting"):
@@ -1346,7 +1348,7 @@ async def test_job_list_does_not_interrupt_active_start(tmp_path, monkeypatch):
     start_entered = asyncio.Event()
     allow_start = asyncio.Event()
 
-    async def fake_start_shell(cwd=".", name=None, command=None):
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):
         start_entered.set()
         await allow_start.wait()
         active.add(str(name))
@@ -1360,7 +1362,7 @@ async def test_job_list_does_not_interrupt_active_start(tmp_path, monkeypatch):
     async def fake_list_shells():
         return {"sessions": [{"session_id": item} for item in sorted(active)]}
 
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
 
     start_task = asyncio.create_task(start_job("sleep 10"))
@@ -1383,7 +1385,7 @@ async def test_job_list_does_not_interrupt_active_stop(tmp_path, monkeypatch):
     kill_entered = asyncio.Event()
     allow_kill = asyncio.Event()
 
-    async def fake_start_shell(cwd=".", name=None, command=None):
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):
         return {
             "session_id": "session-stop",
             "cwd": cwd,
@@ -1401,7 +1403,7 @@ async def test_job_list_does_not_interrupt_active_stop(tmp_path, monkeypatch):
         active.discard(session_id)
         return {"session_id": session_id, "killed": True, "stderr": ""}
 
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
     monkeypatch.setattr(jobs_module, "kill_shell", fake_kill_shell)
 
@@ -1455,7 +1457,7 @@ async def test_job_list_does_not_interrupt_active_retry(tmp_path, monkeypatch):
     async def fake_list_shells():
         return {"sessions": [{"session_id": item} for item in sorted(active)]}
 
-    async def fake_start_shell(cwd=".", name=None, command=None):
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):
         start_entered.set()
         await allow_start.wait()
         active.add(str(name))
@@ -1467,7 +1469,7 @@ async def test_job_list_does_not_interrupt_active_retry(tmp_path, monkeypatch):
         }
 
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
 
     retry_task = asyncio.create_task(retry_job("job-retry-race"))
     await start_entered.wait()
@@ -1490,11 +1492,11 @@ async def test_job_start_idempotency_key_reuses_job_and_rejects_changed_request(
     get_settings.cache_clear()
     started: list[str] = []
 
-    async def fake_start_shell(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         started.append(str(name))
         return {"session_id": str(name), "backend": "fake"}
 
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
 
     first = await start_job("echo once", cwd=".", name="dedup", idempotency_key="request-1")
     replay = await start_job(
@@ -1514,14 +1516,14 @@ async def test_job_retry_idempotency_key_reuses_retry_across_replays(tmp_path, m
     get_settings.cache_clear()
     starts: list[str] = []
 
-    async def fake_start_shell(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         starts.append(str(name))
         return {"session_id": str(name), "backend": "fake"}
 
     async def fake_list_shells():
         return {"sessions": []}
 
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
     original = await start_job("echo retry", name="retry-key")
     with jobs_module._store_transaction() as store:
@@ -1550,7 +1552,7 @@ async def test_cancelled_job_start_reconciles_state_and_cleans_created_shell(
     async def fake_list_shells():
         return {"sessions": [{"session_id": item} for item in sorted(active)]}
 
-    async def fake_start_shell(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         active.add(str(name))
         start_entered.set()
         await allow_start_to_finish.wait()
@@ -1561,7 +1563,7 @@ async def test_cancelled_job_start_reconciles_state_and_cleans_created_shell(
         return {"session_id": session_id, "killed": True, "stderr": ""}
 
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "kill_shell", fake_kill_shell)
 
     start_task = asyncio.create_task(start_job("echo cancel start", name="cancel-start"))
@@ -1595,7 +1597,7 @@ async def test_cancelled_job_retry_reconciles_state_and_cleans_created_shell(
     async def fake_list_shells():
         return {"sessions": [{"session_id": item} for item in sorted(active)]}
 
-    async def fake_start_shell(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         nonlocal start_count
         start_count += 1
         active.add(str(name))
@@ -1609,7 +1611,7 @@ async def test_cancelled_job_retry_reconciles_state_and_cleans_created_shell(
         return {"session_id": session_id, "killed": True, "stderr": ""}
 
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "kill_shell", fake_kill_shell)
     original = await start_job("echo cancel retry", name="cancel-retry")
     active.clear()
@@ -1648,7 +1650,7 @@ async def test_cancelled_job_stop_reconciles_state_after_shell_termination(
     async def fake_list_shells():
         return {"sessions": [{"session_id": item} for item in sorted(active)]}
 
-    async def fake_start_shell(cwd=".", name=None, command=None):  # noqa: ARG001
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):  # noqa: ARG001
         active.add(str(name))
         return {"session_id": str(name), "backend": "fake"}
 
@@ -1659,7 +1661,7 @@ async def test_cancelled_job_stop_reconciles_state_after_shell_termination(
         return {"session_id": session_id, "killed": True, "stderr": ""}
 
     monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
-    monkeypatch.setattr(jobs_module, "start_shell", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
     monkeypatch.setattr(jobs_module, "kill_shell", fake_kill_shell)
     job = await start_job("echo cancel stop", name="cancel-stop")
 
@@ -1761,13 +1763,13 @@ async def test_job_tail_reconciles_disappearing_pane_before_declaring_lost(
     get_settings.cache_clear()
     active = True
 
-    async def start(cwd=".", name=None, command=None):
+    async def start(cwd=".", name=None, command=None, **_kwargs):
         return {"session_id": "short-job", "backend": "tmux-system"}
 
     async def shells():
         return {"sessions": [{"session_id": "short-job"}] if active else []}
 
-    monkeypatch.setattr(jobs_module, "start_shell", start)
+    monkeypatch.setattr(jobs_module, "_launch_attempt", start)
     monkeypatch.setattr(jobs_module, "list_shells", shells)
     job = await start_job("echo done")
     with jobs_module._store_transaction() as store:
