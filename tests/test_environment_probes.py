@@ -14,7 +14,7 @@ from local_shell_mcp import remote, tools
 from local_shell_mcp.models import CommandResult
 from local_shell_mcp.remote import execute_worker_tool
 from local_shell_mcp.settings import get_settings
-from local_shell_mcp.shell_ops import ENVIRONMENT_PROBE_TIMEOUT_S
+from local_shell_mcp.shell_ops import ENVIRONMENT_PROBE_TIMEOUT_S, environment_probe_command
 from local_shell_mcp.tools import build_mcp
 
 
@@ -193,3 +193,40 @@ async def test_environment_probe_uses_bounded_cold_start_budget(
     assert data["probe"]["ok"]
     run.assert_awaited_once()
     assert run.await_args.kwargs["timeout_s"] == ENVIRONMENT_PROBE_TIMEOUT_S == 30
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_environment_probe_does_not_run_bash_logout_hook(tmp_path, monkeypatch, failed):
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("Git is not installed")
+    bash = _shell_path("bash", git)
+    home = tmp_path / "home"
+    home.mkdir()
+    marker = "LSM_TEST_LOGOUT_HOOK"
+    (home / ".bash_logout").write_text(f"echo {marker}\n", encoding="utf-8")
+    env = os.environ.copy()
+    env.update(HOME=home.as_posix(), SHLVL="0")
+    env.pop("BASH_ENV", None)
+    args = [bash, "--noprofile", "--login", "-c"]
+    explicit = subprocess.run([*args, "exit 0"], env=env, cwd=tmp_path,
+                              capture_output=True, text=True, timeout=10, check=True)
+    if marker not in explicit.stdout:
+        pytest.skip("This Bash build does not execute the noninteractive login logout hook")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_SHELL_EXECUTABLE", bash)
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_PYTHON_BIN", str(tmp_path / "missing-python") if failed else sys.executable)
+    monkeypatch.setenv("LOCAL_SHELL_MCP_GIT_BIN", git)
+    get_settings.cache_clear()
+    try:
+        command = environment_probe_command()
+        result = subprocess.run([*args, command], env=env, cwd=tmp_path,
+                                capture_output=True, text=True, timeout=ENVIRONMENT_PROBE_TIMEOUT_S, check=False)
+        assert result.returncode == int(failed), result.stderr
+        assert marker not in result.stdout
+        assert "git version " in result.stdout
+        if not failed:
+            assert "Python " in result.stdout
+    finally:
+        get_settings.cache_clear()

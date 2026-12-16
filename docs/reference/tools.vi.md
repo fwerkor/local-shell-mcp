@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
 # Tham chiếu tools
 
 Page này được xây từ MCP tool schemas thực tế. Chạy `python scripts/generate-tools-reference.py` sau khi thay đổi public tool surface để cập nhật English reference.
@@ -770,7 +770,7 @@ Khi cung cấp `machine`, lời gọi cũng yêu cầu `remote:use` và chạy q
 
 ### `gui_state`
 
-Quan sát một cửa sổ desktop trước khi hành động. Trả về các phần tử accessibility, ảnh chụp MCP gốc tùy chọn và state_id ngắn hạn. Ưu tiên hành động bằng element_id; tọa độ tương đối với cửa sổ đã quan sát và sẽ bị từ chối nếu cửa sổ đã di chuyển hoặc đổi kích thước.
+Quan sát một cửa sổ desktop trước khi hành động. Trả về các phần tử accessibility, ảnh chụp MCP gốc tùy chọn và state_id ngắn hạn. Ưu tiên hành động bằng element_id; tọa độ tương đối với cửa sổ đã quan sát và sẽ bị từ chối nếu cửa sổ đã di chuyển hoặc đổi kích thước. Truyền previous_state_id để yêu cầu phần thay đổi so với quan sát đã lưu; nếu không có hoặc không nhỏ hơn, trả về quan sát đầy đủ. Luôn dùng state_id mới cho hành động.
 
 | Tham số | Kiểu | Bắt buộc/mặc định | Mô tả |
 |---|---|---|---|
@@ -780,6 +780,7 @@ Quan sát một cửa sổ desktop trước khi hành động. Trả về các p
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | bắt buộc | Logical Session cho lời gọi công cụ này. Khi làm việc trong tác vụ, truyền session_id do session_manage trả về. Chỉ dùng null khi không có Logical Session đang hoạt động. |
 
 Phạm vi OAuth: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -788,7 +789,7 @@ Khi cung cấp `machine`, lời gọi cũng yêu cầu `remote:use` và chạy q
 
 ### `gui_action`
 
-Thực thi hành động GUI cục bộ hoặc từ xa trên một quan sát gui_state mới. state_id chỉ dùng một lần. Ưu tiên định vị ngữ nghĩa bằng element_id; tọa độ x/y thô tương đối với cửa sổ. Hỗ trợ click, double_click, right_click, move, scroll, drag, type, key, set_value, focus và wait.
+Thực thi hành động GUI cục bộ hoặc từ xa trên một quan sát gui_state mới. state_id chỉ dùng một lần. Ưu tiên định vị ngữ nghĩa bằng element_id; tọa độ x/y thô tương đối với cửa sổ. Hỗ trợ click, double_click, right_click, move, scroll, drag, type, key, set_value, focus và wait. Dùng invoke với element_id để kích hoạt ngữ nghĩa mà không chuyển sang con trỏ vật lý.
 
 | Tham số | Kiểu | Bắt buộc/mặc định | Mô tả |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
 # مرجع الأدوات
 
 تُبنى هذه الصفحة من MCP tool schemas الفعلية. شغّل `python scripts/generate-tools-reference.py` بعد تغيير public tool surface لتحديث English reference.
@@ -770,7 +770,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `gui_state`
 
-يراقب نافذة سطح مكتب قبل تنفيذ أي إجراء. يعيد عناصر إمكانية الوصول ولقطة MCP أصلية اختيارية وstate_id قصير العمر. فضّل الإجراءات عبر element_id؛ الإحداثيات نسبية للنافذة المراقبة وتُرفض إذا تحركت النافذة أو تغير حجمها.
+يراقب نافذة سطح مكتب قبل تنفيذ أي إجراء. يعيد عناصر إمكانية الوصول ولقطة MCP أصلية اختيارية وstate_id قصير العمر. فضّل الإجراءات عبر element_id؛ الإحداثيات نسبية للنافذة المراقبة وتُرفض إذا تحركت النافذة أو تغير حجمها. مرّر previous_state_id لطلب تغييرات عناصر الوصول مقارنة بملاحظة محفوظة؛ إن تعذّر ذلك أو لم تكن النتيجة أصغر، تُعاد ملاحظة كاملة. استخدم دائمًا state_id الجديد للإجراءات.
 
 | المعامل | النوع | مطلوب/افتراضي | الوصف |
 |---|---|---|---|
@@ -780,6 +780,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `string \| null` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `string \| null` | مطلوب | Logical Session لهذا الاستدعاء. أثناء العمل في المهمة مرّر session_id الذي يعيده session_manage. استخدم null فقط إذا لم تكن هناك Logical Session نشطة. |
 
 نطاقات OAuth: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -788,7 +789,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `gui_action`
 
-ينفذ إجراءات GUI محلياً أو عن بعد على ملاحظة gui_state حديثة. state_id أحادي الاستخدام. فضّل الاستهداف الدلالي عبر element_id؛ إحداثيات x/y الخام نسبية للنافذة. الإجراءات المدعومة هي click وdouble_click وright_click وmove وscroll وdrag وtype وkey وset_value وfocus وwait.
+ينفذ إجراءات GUI محلياً أو عن بعد على ملاحظة gui_state حديثة. state_id أحادي الاستخدام. فضّل الاستهداف الدلالي عبر element_id؛ إحداثيات x/y الخام نسبية للنافذة. الإجراءات المدعومة هي click وdouble_click وright_click وmove وscroll وdrag وtype وkey وset_value وfocus وwait. استخدم invoke مع element_id للتفعيل الدلالي دون الرجوع إلى مؤشر فعلي.
 
 | المعامل | النوع | مطلوب/افتراضي | الوصف |
 |---|---|---|---|

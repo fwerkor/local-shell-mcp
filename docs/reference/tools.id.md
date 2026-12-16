@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 409a31111bfa2fbf92f555c6b2021586c646df1c2d3c054c920977c8d7cbbefe -->
+<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
 # Referensi tools
 
 Page ini dibangun dari MCP tool schemas yang sebenarnya. Jalankan `python scripts/generate-tools-reference.py` setelah mengubah public tool surface untuk memperbarui English reference.
@@ -770,7 +770,7 @@ Ketika `machine` diberikan, panggilan tersebut juga memerlukan `remote:use` dan 
 
 ### `gui_state`
 
-Amati satu jendela desktop sebelum bertindak. Mengembalikan elemen aksesibilitasnya ditambah tangkapan layar MCP asli opsional dan state_id yang berumur pendek. Lebih suka tindakan element_id; tindakan koordinat bersifat relatif terhadap jendela yang diamati dan ditolak jika jendela dipindahkan atau diubah ukurannya.
+Amati satu jendela desktop sebelum bertindak. Mengembalikan elemen aksesibilitasnya ditambah tangkapan layar MCP asli opsional dan state_id yang berumur pendek. Lebih suka tindakan element_id; tindakan koordinat bersifat relatif terhadap jendela yang diamati dan ditolak jika jendela dipindahkan atau diubah ukurannya. Gunakan previous_state_id untuk meminta delta terhadap observasi tersimpan; jika tidak tersedia atau tidak lebih kecil, observasi lengkap dikembalikan. Selalu gunakan state_id baru untuk tindakan.
 
 | Parameter | Jenis | Wajib/default | Keterangan |
 |---|---|---|---|
@@ -780,6 +780,7 @@ Amati satu jendela desktop sebelum bertindak. Mengembalikan elemen aksesibilitas
 | `max_elements` | `integer` | `300` |  |
 | `max_depth` | `integer` | `12` |  |
 | `machine` | `tali \| batal` | `null` |  |
+| `previous_state_id` | `string \| null` | `null` |  |
 | `logical_session_id` | `tali \| batal` | diperlukan | Sesi Logis untuk panggilan alat ini. Lewati session_id yang dikembalikan oleh session_manage saat mengerjakan tugas itu. Gunakan null hanya jika tidak ada Sesi Logis yang aktif. Ini adalah session_id tahan lama yang sama yang digunakan oleh session_manage. |
 
 Cakupan OAuth: `shell:read, shell:write, shell:execute, browser:use, file:share, remote:use`.
@@ -788,7 +789,7 @@ Ketika `machine` diberikan, panggilan tersebut juga memerlukan `remote:use` dan 
 
 ### `gui_action`
 
-Jalankan tindakan GUI terhadap observasi gui_state baru secara lokal atau jarak jauh. state_id hanya sekali pakai. Lebih memilih penargetan elemen_id semantik; koordinat x/y mentah bersifat relatif terhadap jendela. Tindakan yang didukung adalah klik, klik ganda, klik kanan, pindahkan, gulir, seret, ketik, kunci, set_nilai, fokus, dan tunggu.
+Jalankan tindakan GUI terhadap observasi gui_state baru secara lokal atau jarak jauh. state_id hanya sekali pakai. Lebih memilih penargetan elemen_id semantik; koordinat x/y mentah bersifat relatif terhadap jendela. Tindakan yang didukung adalah klik, klik ganda, klik kanan, pindahkan, gulir, seret, ketik, kunci, set_nilai, fokus, dan tunggu. Gunakan invoke dengan element_id untuk aktivasi semantik tanpa fallback ke penunjuk fisik.
 
 | Parameter | Jenis | Wajib/default | Keterangan |
 |---|---|---|---|
