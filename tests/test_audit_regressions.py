@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import sys
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -372,9 +373,18 @@ async def test_python_and_playwright_tools_honor_configured_interpreter_and_clea
         )
 
     monkeypatch.setattr(tools_module, "run_shell", fake_run)
-    await tools_module._run_python("print('x')")
+    result = await tools_module._run_python("print('x')")
     expected_python = tools_module.quote_shell_executable("/opt/custom python")
-    assert commands[-1].startswith(f"{expected_python} ")
+    script = tmp_path / result["script_path"]
+    expected = f"{expected_python} {tools_module.quote_shell_argument(str(script))}"
+    if sys.platform == "win32" and expected_python.startswith("& "):
+        expected = (
+            f"$LASTEXITCODE = $null; {expected}; "
+            "if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE"
+        )
+    assert commands[-1] == expected
+    assert script.read_text(encoding="utf-8") == "print('x')"
+    assert result["exit_code"] == 1
 
     stale = tmp_path / "screenshots" / "page.png"
     stale.parent.mkdir()

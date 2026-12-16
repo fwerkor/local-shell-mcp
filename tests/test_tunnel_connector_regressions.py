@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 import local_shell_mcp.live_channel as live_channel_module
@@ -60,7 +62,17 @@ async def test_run_python_uses_executable_quoting_for_powershell(tmp_path, monke
 
     assert result["ok"] is True
     assert len(commands) == 1
-    assert commands[0].startswith("& 'C:\\Program Files\\Python\\python.exe' '")
+    script = tmp_path / result["script_path"]
+    quoted_script = "'" + str(script).replace("'", "''") + "'"
+    expected = r"& 'C:\Program Files\Python\python.exe' " + quoted_script
+    if sys.platform == "win32":
+        expected = (
+            f"$LASTEXITCODE = $null; {expected}; "
+            "if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE"
+        )
+    assert commands[0] == expected
+    assert script.read_text(encoding="utf-8") == "print(1)"
+    assert result["exit_code"] == 0
 
 
 @pytest.mark.asyncio

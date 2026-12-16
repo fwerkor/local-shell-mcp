@@ -306,6 +306,18 @@ def quote_shell_executable(value: str) -> str:
     return quoted
 
 
+def python_script_command(path: Path) -> str:
+    """Build the tracked Python job command with the child's real exit status."""
+    settings = get_settings()
+    command = f"{quote_shell_executable(settings.python_bin)} {quote_shell_argument(str(path))}"
+    if sys.platform == "win32" and _shell_program_name(settings.shell_executable) in {
+        "powershell.exe", "powershell", "pwsh.exe", "pwsh"
+    }:
+        # Reset the status first: a failed launch must not become a stale success.
+        return f"$LASTEXITCODE = $null; {command}; if ($null -eq $LASTEXITCODE) {{ exit 1 }}; exit $LASTEXITCODE"
+    return command
+
+
 def environment_probe_command() -> str:
     """Build the environment diagnostics for the configured shell."""
     settings = get_settings()
