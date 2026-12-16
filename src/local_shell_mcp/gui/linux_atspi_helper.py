@@ -700,7 +700,7 @@ def _semantic_action(payload: dict[str, Any]) -> dict[str, Any]:
             raise RuntimeError("AT-SPI EditableText rejected the new value")
         return {"semantic": True}
 
-    if kind == "click":
+    if kind in {"click", "select", "expand", "collapse"}:
         iface = obj.get_action_iface()
         if iface is None:
             raise ValueError("Target element has no AT-SPI action interface")
@@ -710,7 +710,7 @@ def _semantic_action(payload: dict[str, Any]) -> dict[str, Any]:
         )
         if count <= 0:
             raise ValueError("Target element has no AT-SPI actions")
-        preferred = {"click", "press", "activate", "jump", "open"}
+        preferred = {"click", "press", "activate", "jump", "open"} if kind == "click" else {kind}
         chosen: int | None = None
         chosen_name = ""
         for index in range(count):
@@ -720,7 +720,9 @@ def _semantic_action(payload: dict[str, Any]) -> dict[str, Any]:
                 chosen_name = name
                 break
         if chosen is None:
-            raise ValueError("Target element has no preferred AT-SPI activation action")
+            if kind == "click":
+                raise ValueError("Target element has no preferred AT-SPI activation action")
+            raise ValueError(f"Target element has no AT-SPI {kind} action")
         _assert_fresh(payload)
         if not iface.do_action(chosen):
             raise RuntimeError("AT-SPI action failed")

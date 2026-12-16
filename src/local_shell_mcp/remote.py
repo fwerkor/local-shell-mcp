@@ -3534,7 +3534,7 @@ async def _execute_gui_worker_tool(tool: str, args: dict[str, Any]) -> Any:
         or (
             tool == "gui_action"
             and all(
-                str(action.get("type") or "").strip().lower() in {"focus", "set_value", "invoke", "wait"}
+                str(action.get("type") or "").strip().lower() in {"focus", "set_value", "invoke", "select", "expand", "collapse", "wait"}
                 for action in (args.get("actions") or [])
                 if isinstance(action, dict)
             )

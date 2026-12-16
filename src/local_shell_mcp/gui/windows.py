@@ -989,6 +989,23 @@ class WindowsGuiBackend:
             target.SetFocus()
             return {"semantic": True}
 
+        if kind in {"select", "expand", "collapse"}:
+            if locator is None:
+                raise ValueError(f"{kind} requires element_id")
+            getter, method = {
+                "select": ("GetSelectionItemPattern", "Select"),
+                "expand": ("GetExpandCollapsePattern", "Expand"),
+                "collapse": ("GetExpandCollapsePattern", "Collapse"),
+            }[kind]
+            get_pattern = getattr(locator, getter, None)
+            pattern = get_pattern() if callable(get_pattern) else None
+            operation = getattr(pattern, method, None)
+            if not callable(operation):
+                raise GuiUnavailableError(f"Target element does not support semantic {kind}")
+            _assert_action_fresh(action)
+            operation()
+            return {"semantic": True, "method": method}
+
         if kind == "set_value":
             if locator is None:
                 raise ValueError("set_value requires element_id")

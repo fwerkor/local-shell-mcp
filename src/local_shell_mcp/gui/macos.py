@@ -735,6 +735,16 @@ class MacOSGuiBackend:
                 raise RuntimeError(f"AX focus action failed with error {error}")
             return {"semantic": True}
 
+        if kind in {"select", "expand", "collapse"}:
+            if locator is None:
+                raise ValueError(f"{kind} requires element_id")
+            attribute = "AXSelected" if kind == "select" else "AXExpanded"
+            _assert_action_fresh(action)
+            error = AX.AXUIElementSetAttributeValue(locator, attribute, kind != "collapse")
+            if int(error) != 0:
+                raise GuiUnavailableError(f"Target element rejected semantic {kind}: AX error {error}")
+            return {"semantic": True, "method": attribute}
+
         if kind == "set_value":
             if locator is None:
                 raise ValueError("set_value requires element_id")

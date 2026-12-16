@@ -1923,9 +1923,9 @@ class LinuxGuiBackend:
                 stale_hint="refresh the observation and try again",
             )
 
-        if kind == "set_value":
+        if kind in {"set_value", "select", "expand", "collapse"}:
             if locator is None:
-                raise ValueError("set_value requires element_id")
+                raise ValueError(f"{kind} requires element_id")
             return await to_thread(
                 self._helper,
                 {

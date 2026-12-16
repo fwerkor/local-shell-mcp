@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
+<!-- i18n-source-sha256: 36379f6d3bebd7010032d4bb29f43dcb9e15dd68749e995d04fd418c6b07514d -->
 # Referencja tools
 
 Ta page jest budowana z rzeczywistych MCP tool schemas. Po zmianie public tool surface uruchom `python scripts/generate-tools-reference.py`, aby zaktualizować English reference.
@@ -789,7 +789,7 @@ Po podaniu `machine` wywołanie wymaga także `remote:use` i przechodzi przez pr
 
 ### `gui_action`
 
-Wykonuje lokalnie lub zdalnie akcje GUI na świeżej obserwacji gui_state. state_id jest jednorazowy. Preferuj semantyczne wskazanie element_id; surowe x/y są względne wobec okna. Obsługiwane są click, double_click, right_click, move, scroll, drag, type, key, set_value, focus i wait. Użyj invoke z element_id do aktywacji semantycznej bez przechodzenia na fizyczny wskaźnik.
+Wykonuje lokalnie lub zdalnie akcje GUI na świeżej obserwacji gui_state. state_id jest jednorazowy. Preferuj semantyczne wskazanie element_id; surowe x/y są względne wobec okna. Obsługiwane są click, double_click, right_click, move, scroll, drag, type, key, set_value, focus i wait. Użyj invoke z element_id do aktywacji semantycznej bez przechodzenia na fizyczny wskaźnik. Dostępne są także select, expand i collapse z element_id, bez przechodzenia na fizyczny wskaźnik; nieobsługiwane kontrolki zwracają jawny błąd.
 
 | Parametr | Typ | Wymagane/domysłne | Opis |
 |---|---|---|---|

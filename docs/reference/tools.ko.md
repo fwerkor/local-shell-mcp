@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
+<!-- i18n-source-sha256: 36379f6d3bebd7010032d4bb29f43dcb9e15dd68749e995d04fd418c6b07514d -->
 # Tools reference
 
 이 페이지는 실제 MCP tool schema에서 구성됩니다. Public tool surface를 변경한 뒤 `python scripts/generate-tools-reference.py`를 실행해 English reference를 갱신하십시오.
@@ -789,7 +789,7 @@ OAuth 범위: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `gui_action`
 
-로컬 또는 원격에서 최신 gui_state 관찰을 대상으로 GUI 동작을 수행합니다. state_id는 한 번만 사용할 수 있습니다. 의미 기반 element_id 지정을 우선 사용하고, 원시 x/y 좌표는 창에 상대적입니다. click, double_click, right_click, move, scroll, drag, type, key, set_value, focus, wait를 지원합니다. 물리 포인터 대체 입력 없이 의미 기반 활성화를 하려면 element_id와 함께 invoke를 사용하세요.
+로컬 또는 원격에서 최신 gui_state 관찰을 대상으로 GUI 동작을 수행합니다. state_id는 한 번만 사용할 수 있습니다. 의미 기반 element_id 지정을 우선 사용하고, 원시 x/y 좌표는 창에 상대적입니다. click, double_click, right_click, move, scroll, drag, type, key, set_value, focus, wait를 지원합니다. 물리 포인터 대체 입력 없이 의미 기반 활성화를 하려면 element_id와 함께 invoke를 사용하세요. select, expand, collapse도 element_id와 함께 물리 포인터 대체 입력 없이 사용할 수 있으며, 지원되지 않는 컨트롤은 명시적으로 실패합니다.
 
 | 매개변수 | 형식 | 필수/기본값 | 설명 |
 |---|---|---|---|

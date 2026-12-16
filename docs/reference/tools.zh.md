@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: da22f86e0ca760689b49ab2ae4d160a98a07c44422a8f0dbdf718763865572b9 -->
+<!-- i18n-source-sha256: 36379f6d3bebd7010032d4bb29f43dcb9e15dd68749e995d04fd418c6b07514d -->
 # 工具参考
 
 本页由实际 MCP tool schema 生成。公开工具接口变更后，运行 `python scripts/generate-tools-reference.py` 更新 English 参考页。
@@ -789,7 +789,7 @@ OAuth scope：`shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `gui_action`
 
-在本地或远程针对最新的 gui_state 观察执行 GUI 动作。state_id 只能使用一次。优先使用语义 element_id 定位；原始 x/y 坐标相对于窗口。支持 click、double_click、right_click、move、scroll、drag、type、key、set_value、focus 和 wait。 使用 invoke 和 element_id 进行语义激活，不回退到物理指针输入。
+在本地或远程针对最新的 gui_state 观察执行 GUI 动作。state_id 只能使用一次。优先使用语义 element_id 定位；原始 x/y 坐标相对于窗口。支持 click、double_click、right_click、move、scroll、drag、type、key、set_value、focus 和 wait。 使用 invoke 和 element_id 进行语义激活，不回退到物理指针输入。 另支持 select、expand、collapse 与 element_id 搭配使用，不回退到物理指针输入；不支持的控件会明确报错。
 
 | 参数 | 类型 | 必填/默认值 | 说明 |
 |---|---|---|---|
