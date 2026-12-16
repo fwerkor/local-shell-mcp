@@ -169,3 +169,21 @@ async def test_retirement_drains_exited_sessions_concurrently(tmp_path, monkeypa
     finally:
         release.set()
         await asyncio.gather(listing, return_exceptions=True)
+
+
+async def test_retirement_discards_exited_session_from_closed_loop(tmp_path, monkeypatch):
+    async def close(proc):
+        pytest.fail("cannot close a transport through an already closed owner loop")
+
+    monkeypatch.setattr(ops, "_close_process_transport", close)
+    owner = asyncio.new_event_loop()
+    try:
+        reader = owner.create_future()
+        reader.set_result(None)
+    finally:
+        owner.close()
+    session = _exited_session(tmp_path, "stale-loop", [reader])
+    monkeypatch.setattr(ops, "_NATIVE_SHELL_SESSIONS", {session.session_id: session})
+
+    assert await ops._native_list_shells() == {"sessions": []}
+    assert not ops._NATIVE_SHELL_SESSIONS

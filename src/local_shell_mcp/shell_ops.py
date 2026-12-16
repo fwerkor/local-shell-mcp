@@ -811,6 +811,12 @@ async def _retire_exited_native_session(session_id: str, session: NativeShellSes
     """Reap each departed shell once, even if a caller is cancelled."""
     if _NATIVE_SHELL_SESSIONS.get(session_id) is not session:
         return
+    owner_task = session.retirement or next(iter(session.readers), None)
+    if owner_task is not None and owner_task.get_loop().is_closed():
+        # This process has exited and its loop can no longer run pipe callbacks.
+        # Drop the stale entry instead of awaiting or closing foreign-loop objects.
+        _NATIVE_SHELL_SESSIONS.pop(session_id)
+        return
     if session.retirement is None:
         session.retirement = asyncio.create_task(_drain_exited_native_session(session_id, session))
     task = session.retirement
