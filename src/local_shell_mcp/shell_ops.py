@@ -347,7 +347,7 @@ def environment_probe_command() -> str:
     checked = [f"{probe} || lsm_probe_failed=1" for probe in probes]
     return (
         "lsm_probe_failed=0; " + "; echo '---'; ".join(checked[:3])
-        + "; echo '---'; " + "; ".join(checked[3:]) + '; exit "$lsm_probe_failed"'
+        + "; echo '---'; " + "; ".join(checked[3:]) + '; test "$lsm_probe_failed" -eq 0'
     )
 
 
