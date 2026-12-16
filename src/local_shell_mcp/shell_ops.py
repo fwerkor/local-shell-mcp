@@ -306,6 +306,18 @@ def quote_shell_executable(value: str) -> str:
     return quoted
 
 
+def python_script_command(path: Path) -> str:
+    """Build the tracked Python job command with the child's real exit status."""
+    settings = get_settings()
+    command = f"{quote_shell_executable(settings.python_bin)} {quote_shell_argument(str(path))}"
+    if sys.platform == "win32" and _shell_program_name(settings.shell_executable) in {
+        "powershell.exe", "powershell", "pwsh.exe", "pwsh"
+    }:
+        # Reset the status first: a failed launch must not become a stale success.
+        return f"$LASTEXITCODE = $null; {command}; if ($null -eq $LASTEXITCODE) {{ exit 1 }}; exit $LASTEXITCODE"
+    return command
+
+
 def environment_probe_command() -> str:
     """Build the environment diagnostics for the configured shell."""
     settings = get_settings()
@@ -335,7 +347,7 @@ def environment_probe_command() -> str:
     checked = [f"{probe} || lsm_probe_failed=1" for probe in probes]
     return (
         "lsm_probe_failed=0; " + "; echo '---'; ".join(checked[:3])
-        + "; echo '---'; " + "; ".join(checked[3:]) + '; exit "$lsm_probe_failed"'
+        + "; echo '---'; " + "; ".join(checked[3:]) + '; test "$lsm_probe_failed" -eq 0'
     )
 
 
