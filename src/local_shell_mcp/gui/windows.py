@@ -989,6 +989,23 @@ class WindowsGuiBackend:
             target.SetFocus()
             return {"semantic": True}
 
+        if kind in {"select", "expand", "collapse"}:
+            if locator is None:
+                raise ValueError(f"{kind} requires element_id")
+            getter, method = {
+                "select": ("GetSelectionItemPattern", "Select"),
+                "expand": ("GetExpandCollapsePattern", "Expand"),
+                "collapse": ("GetExpandCollapsePattern", "Collapse"),
+            }[kind]
+            get_pattern = getattr(locator, getter, None)
+            pattern = get_pattern() if callable(get_pattern) else None
+            operation = getattr(pattern, method, None)
+            if not callable(operation):
+                raise GuiUnavailableError(f"Target element does not support semantic {kind}")
+            _assert_action_fresh(action)
+            operation()
+            return {"semantic": True, "method": method}
+
         if kind == "set_value":
             if locator is None:
                 raise ValueError("set_value requires element_id")
@@ -1009,6 +1026,25 @@ class WindowsGuiBackend:
                     return {"semantic": True, "method": "invoke"}
                 if kind == "invoke":
                     raise GuiUnavailableError("Target element does not support semantic invoke; no pointer input was sent")
+                # Expand/collapse is a toggle when the user clicks a disclosure
+                # control. Do not guess when the provider reports a leaf or
+                # an unknown state.
+                getter = getattr(locator, "GetExpandCollapsePattern", None)
+                expansion = getter() if callable(getter) else None
+                state = getattr(expansion, "ExpandCollapseState", None)
+                method = {0: "Expand", 1: "Collapse", 2: "Expand"}.get(state)
+                operation = getattr(expansion, method, None) if method else None
+                if callable(operation):
+                    _assert_action_fresh(action)
+                    operation()
+                    return {"semantic": True, "method": method}
+                getter = getattr(locator, "GetSelectionItemPattern", None)
+                selection = getter() if callable(getter) else None
+                operation = getattr(selection, "Select", None)
+                if callable(operation):
+                    _assert_action_fresh(action)
+                    operation()
+                    return {"semantic": True, "method": "Select"}
             target_window = self._find_window(str(window["id"]), window)
             target_window.SetFocus()
             self._assert_observed_window_bounds(window)

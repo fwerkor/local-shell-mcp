@@ -34,6 +34,7 @@ async def test_cmd_spawn_passes_raw_tail_and_existing_process_options(monkeypatc
         f'{subprocess.list2cmdline([shell])} /S /C "{command}"',
         cwd="workspace",
         env={"VISIBLE": "yes"},
+        stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         start_new_session=False,
@@ -136,13 +137,13 @@ async def test_cmd_bare_executable_preserves_environment_and_output_limit(cmd_wo
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="requires native Windows CMD")
-@pytest.mark.parametrize("backend", ["native", "conpty"])
-async def test_persistent_cmd_job_with_spaced_state_and_workspace(tmp_path, monkeypatch, backend):
+@pytest.mark.parametrize("conpty_available", [False, True])
+async def test_persistent_cmd_job_with_spaced_state_and_workspace(tmp_path, monkeypatch, conpty_available):
     from local_shell_mcp import conpty_ops, jobs
 
-    if backend == "conpty" and not conpty_ops.is_available():
+    if conpty_available and not conpty_ops.is_available():
         pytest.skip("pywinpty not installed")
-    if backend == "native":
+    if not conpty_available:
         monkeypatch.setattr(conpty_ops, "is_available", lambda: False)
     workspace = tmp_path / "workspace with spaces"
     workspace.mkdir()
@@ -168,7 +169,8 @@ async def test_persistent_cmd_job_with_spaced_state_and_workspace(tmp_path, monk
             assert row["status"] == "succeeded", result
             assert row["exit_code"] == 0, result
             assert row["attempts"] == attempt, result
-            assert row["backend"] == backend, result
+            # Background jobs must use native tree ownership even with ConPTY installed.
+            assert row["backend"] == "native", result
             assert result["output"].strip() == '"job marker"', result
     finally:
         if job_id is not None:

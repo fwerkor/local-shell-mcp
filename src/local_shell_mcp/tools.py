@@ -18,6 +18,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, Icon, ImageContent, TextContent, ToolAnnotations
 from pathspec.gitignore import GitIgnoreSpec
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from . import __version__
 from .audit import audit, audit_call_context, audit_result_ok
@@ -188,10 +189,8 @@ class GuiAction(BaseModel):
         "type",
         "key",
         "set_value",
-        "invoke",
         "focus",
-        "wait",
-    ]
+    ] | SkipJsonSchema[Literal["invoke", "select", "expand", "collapse", "wait"]]
     element_id: str | None = None
     x: int | None = None
     y: int | None = None
@@ -202,7 +201,8 @@ class GuiAction(BaseModel):
     amount: int | None = None
     text: str | None = None
     keys: str | list[str] | None = None
-    seconds: float | None = None
+    # Keep legacy callers working without advertising fixed delays to models.
+    seconds: SkipJsonSchema[float | None] = None
 
     @model_validator(mode="after")
     def validate_payload_size(self) -> GuiAction:
@@ -228,11 +228,11 @@ class GuiAction(BaseModel):
             raise ValueError("type requires text")
         if self.type == "key" and self.keys is None:
             raise ValueError("key requires keys")
-        if self.type == "invoke":
+        if self.type in {"invoke", "select", "expand", "collapse"}:
             if self.element_id is None:
-                raise ValueError("invoke requires element_id")
+                raise ValueError(f"{self.type} requires element_id")
             if any(value is not None for value in (self.x, self.y, self.to_x, self.to_y)):
-                raise ValueError("invoke is a semantic-only action and does not accept coordinates")
+                raise ValueError(f"{self.type} is a semantic-only action and does not accept coordinates")
         if self.type == "set_value":
             if self.element_id is None:
                 raise ValueError("set_value requires element_id")
@@ -3099,9 +3099,23 @@ def _format_gui_state_text(metadata: GuiStateResult) -> str:
             name = str(element.get("name") or "").replace("\n", " ")
             if len(name) > 160:
                 name = name[:157] + "..."
+            flags = [
+                label for key, label in (
+                    ("focused", "focused"), ("editable", "editable"), ("offscreen", "offscreen")
+                ) if element.get(key) is True
+            ]
+            if element.get("enabled") is False:
+                flags.append("disabled")
+            if element.get("actionable") is False:
+                flags.append("not actionable")
+            suffix = f" [{', '.join(flags)}]" if flags else ""
+            if element.get("actions"):
+                suffix += " actions=" + json.dumps(element["actions"], ensure_ascii=False)
+            if "depth" in element:
+                suffix += f" depth={element['depth']}"
             lines.append(
                 f"[{element.get('id')}] {element.get('role', '')} {name!r} "
-                f"@({eb.get('x')},{eb.get('y')},{eb.get('width')},{eb.get('height')})"
+                f"@({eb.get('x')},{eb.get('y')},{eb.get('width')},{eb.get('height')}){suffix}"
             )
     return "\n".join(lines)
 
@@ -4160,7 +4174,7 @@ def _register_gui_tools(
         actions: list[GuiAction],
         machine: str | None = None,
     ) -> ToolResult:
-        """Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions are click, double_click, right_click, move, scroll, drag, type, key, set_value, invoke, focus, and wait. Use invoke with element_id for semantic activation without physical pointer fallback."""
+        """Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. Element-targeted click prefers native accessibility operations (activation, selection or expansion/collapse). Observe again after interface changes instead of waiting inside an action batch."""
         payload = [action.model_dump(exclude_none=True) for action in actions]
         args = {"window_id": window_id, "state_id": state_id, "actions": payload}
         if machine:

@@ -700,7 +700,7 @@ def _semantic_action(payload: dict[str, Any]) -> dict[str, Any]:
             raise RuntimeError("AT-SPI EditableText rejected the new value")
         return {"semantic": True}
 
-    if kind == "click":
+    if kind in {"click", "select", "expand", "collapse"}:
         iface = obj.get_action_iface()
         if iface is None:
             raise ValueError("Target element has no AT-SPI action interface")
@@ -710,17 +710,36 @@ def _semantic_action(payload: dict[str, Any]) -> dict[str, Any]:
         )
         if count <= 0:
             raise ValueError("Target element has no AT-SPI actions")
-        preferred = {"click", "press", "activate", "jump", "open"}
+        preferred = {"click", "press", "activate", "jump", "open"} if kind == "click" else {kind}
         chosen: int | None = None
         chosen_name = ""
+        alternatives: dict[str, int] = {}
         for index in range(count):
             name = str(iface.get_action_name(index) or "").lower()
             if name in preferred:
                 chosen = index
                 chosen_name = name
                 break
+            if name in {"select", "expand", "collapse"}:
+                alternatives.setdefault(name, index)
+        if chosen is None and kind == "click" and action.get("_auto_semantic"):
+            states = getattr(Atspi, "StateType", None)
+            expandable = getattr(states, "EXPANDABLE", None)
+            expanded = getattr(states, "EXPANDED", None)
+            if expandable is not None and expanded is not None:
+                # A failed state query is not evidence that a node is collapsed.
+                with contextlib.suppress(Exception):
+                    state_set = obj.get_state_set()
+                    if state_set.contains(expandable):
+                        name = "collapse" if state_set.contains(expanded) else "expand"
+                        if name in alternatives:
+                            chosen, chosen_name = alternatives[name], name
+            if chosen is None and "select" in alternatives:
+                chosen, chosen_name = alternatives["select"], "select"
         if chosen is None:
-            raise ValueError("Target element has no preferred AT-SPI activation action")
+            if kind == "click":
+                raise ValueError("Target element has no preferred AT-SPI activation action")
+            raise ValueError(f"Target element has no AT-SPI {kind} action")
         _assert_fresh(payload)
         if not iface.do_action(chosen):
             raise RuntimeError("AT-SPI action failed")

@@ -79,7 +79,8 @@ _COORDINATE_ACTIONS = {
     "drag",
 }
 _HUMAN_ACTIONS = _COORDINATE_ACTIONS | {"type", "key"}
-_GUI_ACTIONS = _HUMAN_ACTIONS | {"invoke", "set_value", "focus", "wait"}
+_SEMANTIC_ELEMENT_ACTIONS = {"invoke", "set_value", "select", "expand", "collapse"}
+_GUI_ACTIONS = _HUMAN_ACTIONS | _SEMANTIC_ELEMENT_ACTIONS | {"focus", "wait"}
 
 
 class GuiUnavailableError(RuntimeError):
@@ -450,7 +451,15 @@ class GuiManager:
                             await asyncio.shield(normalize)
                         raise
 
-            bounded_elements, kept_ids = _bounded_elements(snapshot.elements)
+            # Include locator availability in the same bounded row budget as
+            # the observation. It says only whether an ID can be resolved.
+            observed_elements = [
+                {**element, "actionable": isinstance(element.get("id"), str)
+                 and element["id"] in snapshot.locators}
+                for element in snapshot.elements[:GUI_MAX_ELEMENTS]
+                if isinstance(element, dict)
+            ]
+            bounded_elements, kept_ids = _bounded_elements(observed_elements)
             bounded_locators = {
                 element_id: locator
                 for element_id, locator in snapshot.locators.items()
@@ -796,10 +805,12 @@ class GuiManager:
                 raise ValueError(f"actions[{index}].text is required for type")
             if kind == "key" and raw_action.get("keys") is None:
                 raise ValueError(f"actions[{index}].keys is required for key")
-            if kind in {"set_value", "invoke"} and target is None:
+            if kind in _SEMANTIC_ELEMENT_ACTIONS and target is None:
                 raise ValueError(f"actions[{index}].element_id is required for {kind}")
-            if kind == "invoke" and any(raw_action.get(k) is not None for k in ("x", "y", "to_x", "to_y")):
-                raise ValueError("invoke is a semantic-only action and does not accept coordinates")
+            if kind in _SEMANTIC_ELEMENT_ACTIONS - {"set_value"} and any(
+                raw_action.get(k) is not None for k in ("x", "y", "to_x", "to_y")
+            ):
+                raise ValueError(f"{kind} is a semantic-only action and does not accept coordinates")
 
             text = raw_action.get("text")
             if text is not None and len(str(text).encode("utf-8")) > GUI_MAX_TEXT_BYTES:

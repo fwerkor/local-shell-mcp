@@ -103,6 +103,7 @@ class NativeShellSession:
     readers: list
     lock: object
     input_buffer: bytearray = field(default_factory=bytearray)
+    retirement: asyncio.Task | None = None
 
 
 def check_command_policy(command: str) -> None:
@@ -377,6 +378,7 @@ async def _spawn_process(command: str, cwd: str) -> asyncio.subprocess.Process:
         kwargs = dict(
             cwd=cwd,
             env=subprocess_env(),
+            **({"stdin": asyncio.subprocess.DEVNULL} if sys.platform == "win32" else {}),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             start_new_session=(sys.platform != "win32"),
@@ -651,6 +653,7 @@ async def _run_exec(
             *argv,
             cwd=str(resolved_cwd),
             env=env,
+            **({"stdin": asyncio.subprocess.DEVNULL} if sys.platform == "win32" else {}),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             start_new_session=(sys.platform != "win32"),
@@ -785,12 +788,57 @@ async def _read_native_shell_stream(
         session.output.append(f"\n<native shell reader stopped: {exc!r}>\n".encode())
 
 
-def _get_native_session(session_id: str) -> NativeShellSession:
+async def _drain_exited_native_session(session_id: str, session: NativeShellSession) -> None:
+    try:
+        pending = [task for task in session.readers if not task.done()]
+        if pending:
+            # A descendant may still own the write end after the root exits.
+            await asyncio.wait(pending, timeout=0.25)
+    finally:
+        try:
+            for task in session.readers:
+                if not task.done():
+                    task.cancel()
+            if session.readers:
+                await asyncio.gather(*session.readers, return_exceptions=True)
+        finally:
+            await _close_process_transport(session.process)
+            if _NATIVE_SHELL_SESSIONS.get(session_id) is session:
+                _NATIVE_SHELL_SESSIONS.pop(session_id)
+
+
+async def _retire_exited_native_session(session_id: str, session: NativeShellSession) -> None:
+    """Reap each departed shell once, even if a caller is cancelled."""
+    if _NATIVE_SHELL_SESSIONS.get(session_id) is not session:
+        return
+    owner_task = session.retirement or next(iter(session.readers), None)
+    if owner_task is not None and owner_task.get_loop().is_closed():
+        # This process has exited and its loop can no longer run pipe callbacks.
+        # Drop the stale entry instead of awaiting or closing foreign-loop objects.
+        _NATIVE_SHELL_SESSIONS.pop(session_id)
+        return
+    if session.retirement is None:
+        session.retirement = asyncio.create_task(_drain_exited_native_session(session_id, session))
+    task = session.retirement
+    cancelled = False
+    while True:
+        try:
+            await asyncio.shield(task)
+            break
+        except asyncio.CancelledError:
+            if task.cancelled():
+                raise
+            cancelled = True
+    if cancelled:
+        raise asyncio.CancelledError
+
+
+async def _get_native_session(session_id: str) -> NativeShellSession:
     session = _NATIVE_SHELL_SESSIONS.get(session_id)
     if session is None:
         raise RuntimeError(f"Persistent shell session not found: {session_id}")
     if session.process.returncode is not None:
-        _NATIVE_SHELL_SESSIONS.pop(session_id, None)
+        await _retire_exited_native_session(session_id, session)
         raise RuntimeError(
             f"Persistent shell session exited with code {session.process.returncode}: {session_id}"
         )
@@ -798,39 +846,38 @@ def _get_native_session(session_id: str) -> NativeShellSession:
 
 
 async def _native_start_shell(
-    cwd: str = ".", name: str | None = None, command: str | None = None
+    cwd: str = ".", name: str | None = None, command: str | None = None,
+    *, runner_argv: list[str] | None = None,
 ) -> dict:
     resolved_cwd = resolve_path(cwd, must_exist=True)
     max_sessions = max(1, get_settings().max_tmux_sessions)
-    active = [
-        session_id
-        for session_id, session in list(_NATIVE_SHELL_SESSIONS.items())
-        if session.process.returncode is None
-    ]
-    for session_id in list(_NATIVE_SHELL_SESSIONS):
-        if session_id not in active:
-            _NATIVE_SHELL_SESSIONS.pop(session_id, None)
+    active = (await _native_list_shells())["sessions"]
     if len(active) >= max_sessions:
         raise RuntimeError(f"Refusing to start more than {max_sessions} persistent shell sessions")
 
     session_id = _tmux_session_name(name)
-    if session_id in _NATIVE_SHELL_SESSIONS:
+    if session_id in _NATIVE_SHELL_SESSIONS or (
+        sys.platform == "win32" and conpty_ops.has_session(session_id)
+    ):
         raise RuntimeError(f"Persistent shell session already exists: {session_id}")
 
     initial = command or get_settings().shell_executable
     check_command_policy(initial)
-    args = _persistent_pipe_shell_args(command)
+    args = runner_argv if runner_argv is not None else _persistent_pipe_shell_args(command)
     try:
         kwargs = dict(
             cwd=str(resolved_cwd),
             env=subprocess_env(),
-            stdin=asyncio.subprocess.PIPE,
+            stdin=asyncio.subprocess.DEVNULL if runner_argv is not None else asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             start_new_session=(sys.platform != "win32"),
             **managed_process_kwargs(),
         )
-        if command and sys.platform == "win32" and _shell_program_name(args[0]) in {"cmd", "cmd.exe"}:
+        if (
+            runner_argv is None and command and sys.platform == "win32"
+            and _shell_program_name(args[0]) in {"cmd", "cmd.exe"}
+        ):
             proc = await create_raw_windows_subprocess(
                 windows_cmd_command_line(args[0], command), **kwargs
             )
@@ -902,7 +949,7 @@ def _native_descendant_pids(parent_pid: int) -> list[int]:
 
 
 async def _native_send_shell(session_id: str, input_text: str, enter: bool = True) -> dict:
-    session = _get_native_session(session_id)
+    session = await _get_native_session(session_id)
     if session.process.stdin is None:
         raise RuntimeError(f"Persistent shell session has no stdin: {session_id}")
     newline = "\r\n" if sys.platform == "win32" else "\n"
@@ -1011,13 +1058,18 @@ async def _native_stop_process(proc: asyncio.subprocess.Process) -> str:
 
 
 async def _native_kill_shell(session_id: str) -> dict:
-    session = _NATIVE_SHELL_SESSIONS.pop(session_id, None)
+    session = _NATIVE_SHELL_SESSIONS.get(session_id)
     if session is None:
         return {
             "session_id": session_id,
             "killed": False,
             "stderr": "Persistent shell session not found",
         }
+    if session.process.returncode is not None:
+        await _retire_exited_native_session(session_id, session)
+        audit("shell_kill", session=session_id, ok=True, backend="native")
+        return {"session_id": session_id, "killed": True, "stderr": ""}
+    _NATIVE_SHELL_SESSIONS.pop(session_id)
     stderr = await _native_stop_process(session.process)
     for reader in session.readers:
         reader.cancel()
@@ -1040,10 +1092,13 @@ async def shutdown_native_shells() -> int:
 
 
 async def _native_list_shells() -> dict:
+    exited = [(sid, session) for sid, session in _NATIVE_SHELL_SESSIONS.items()
+              if session.process.returncode is not None]
+    if exited:
+        await asyncio.gather(*(_retire_exited_native_session(sid, session) for sid, session in exited))
     sessions = []
-    for session_id, session in list(_NATIVE_SHELL_SESSIONS.items()):
+    for session_id, session in _NATIVE_SHELL_SESSIONS.items():
         if session.process.returncode is not None:
-            _NATIVE_SHELL_SESSIONS.pop(session_id, None)
             continue
         sessions.append(
             {
@@ -1061,6 +1116,7 @@ async def _start_shell_unlocked(
 ) -> dict:
     if _use_windows_persistent_shell_backend():
         if conpty_ops.is_available():
+            await _check_windows_session_capacity(name)
             return await conpty_ops.start_shell(cwd, name, command, check_command_policy)
         return await _native_start_shell(cwd, name, command)
 
@@ -1130,6 +1186,26 @@ def lookup_shell_idempotency(idempotency_key: str, operation: str = "start") -> 
     return {"session_id": result.get("session_id"), "status": "completed"}
 
 
+async def _check_windows_session_capacity(name: str | None) -> None:
+    """Preserve the shared shell-session budget across native jobs and ConPTY."""
+    sessions = (await list_shells())["sessions"]
+    if name is not None and any(
+        session["session_id"] in {_tmux_session_name(name), conpty_ops._session_name(name)}
+        for session in sessions
+    ):
+        raise RuntimeError(f"Persistent shell session already exists: {name}")
+    maximum = max(1, get_settings().max_tmux_sessions)
+    if len(sessions) >= maximum:
+        raise RuntimeError(f"Refusing to start more than {maximum} persistent shell sessions")
+
+
+async def start_windows_job_runner(cwd: str, name: str, command: str, argv: list[str]) -> dict:
+    """Start a non-interactive Job Runner under native tree ownership, not ConPTY."""
+    async with _shell_start_lock():
+        await _check_windows_session_capacity(name)
+        return await _native_start_shell(cwd, name, command, runner_argv=argv)
+
+
 async def start_shell(
     cwd: str = ".", name: str | None = None, command: str | None = None,
     idempotency_key: str | None = None,
@@ -1159,7 +1235,7 @@ def _validate_persistent_shell_size(cols: int, rows: int) -> tuple[int, int]:
 
 
 async def _native_resize_shell(session_id: str, cols: int, rows: int) -> dict:
-    _get_native_session(session_id)
+    await _get_native_session(session_id)
     return {
         "session_id": session_id,
         "cols": cols,

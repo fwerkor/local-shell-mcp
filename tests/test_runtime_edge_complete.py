@@ -243,10 +243,10 @@ def test_job_log_compaction_and_runner_error_status(tmp_path, monkeypatch):
 def test_job_start_tail_stop_and_retry_failures(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)
 
-    async def start_shell(cwd, name, command):
+    async def start_shell(cwd, name, command, **_kwargs):
         return {"session_id": "session", "backend": "native"}
 
-    monkeypatch.setattr(jobs, "start_shell", start_shell)
+    monkeypatch.setattr(jobs, "_launch_attempt", start_shell)
     started = asyncio.run(jobs.start_job("echo x", name="name"))
     assert started["status"] == "running"
     job_id = started["job_id"]
@@ -393,16 +393,16 @@ def test_shell_process_termination_native_sessions_and_dispatch(tmp_path, monkey
         assert "did not exit" in asyncio.run(shell._native_stop_process(proc))
 
     output = shell.TailBuffer(100, bytearray(b"one\ntwo\n"))
-    alive = SimpleNamespace(returncode=None)
+    alive = SimpleNamespace(returncode=None, stdin=None)
     session = shell.NativeShellSession("s", alive, tmp_path, "cmd", 1, output, [], asyncio.Lock())
     shell._NATIVE_SHELL_SESSIONS["s"] = session
     assert asyncio.run(shell._native_read_shell("s", 1))["output"] == "two\n"
     assert asyncio.run(shell._native_list_shells())["sessions"][0]["session_id"] == "s"
     alive.returncode = 2
     with pytest.raises(RuntimeError, match="exited"):
-        shell._get_native_session("s")
+        asyncio.run(shell._get_native_session("s"))
     with pytest.raises(RuntimeError, match="not found"):
-        shell._get_native_session("missing")
+        asyncio.run(shell._get_native_session("missing"))
     assert asyncio.run(shell._native_kill_shell("missing"))["killed"] is False
 
     monkeypatch.setattr(shell, "resolve_tmux", lambda: TmuxSelection(None, "native"))
