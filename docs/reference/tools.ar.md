@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 36379f6d3bebd7010032d4bb29f43dcb9e15dd68749e995d04fd418c6b07514d -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # مرجع الأدوات
 
 تُبنى هذه الصفحة من MCP tool schemas الفعلية. شغّل `python scripts/generate-tools-reference.py` بعد تغيير public tool surface لتحديث English reference.
@@ -789,7 +789,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `gui_action`
 
-ينفذ إجراءات GUI محلياً أو عن بعد على ملاحظة gui_state حديثة. state_id أحادي الاستخدام. فضّل الاستهداف الدلالي عبر element_id؛ إحداثيات x/y الخام نسبية للنافذة. الإجراءات المدعومة هي click وdouble_click وright_click وmove وscroll وdrag وtype وkey وset_value وfocus وwait. استخدم invoke مع element_id للتفعيل الدلالي دون الرجوع إلى مؤشر فعلي. تدعم أيضاً select وexpand وcollapse مع element_id دون الرجوع إلى المؤشر الفعلي؛ تفشل عناصر التحكم غير المدعومة صراحةً.
+نفّذ عمليات واجهة المستخدم محليًا أو عن بُعد استنادًا إلى ملاحظة gui_state حديثة. يُستخدم state_id مرة واحدة. فضّل element_id؛ إحداثيات x/y نسبية إلى النافذة. العمليات المدعومة: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. يفضّل click الموجّه إلى عنصر عمليات الوصول الأصلية. أعد الملاحظة عند تغيّر الواجهة.
 
 | المعامل | النوع | مطلوب/افتراضي | الوصف |
 |---|---|---|---|

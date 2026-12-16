@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 36379f6d3bebd7010032d4bb29f43dcb9e15dd68749e995d04fd418c6b07514d -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Tools referansı
 
 Bu page gerçek MCP tool schemas üzerinden oluşturulur. Public tool surface değiştiğinde English reference güncellemek için `python scripts/generate-tools-reference.py` çalıştırın.
@@ -789,7 +789,7 @@ OAuth kapsamları: `shell:read, shell:write, shell:execute, browser:use, file:sh
 
 ### `gui_action`
 
-Yeni bir gui_state gözlemine karşı yerel veya uzak GUI eylemleri yürütür. state_id tek kullanımlıktır. Semantik element_id hedeflemeyi tercih edin; ham x/y koordinatları pencereye göredir. click, double_click, right_click, move, scroll, drag, type, key, set_value, focus ve wait desteklenir. Fiziksel işaretçi girdisine başvurmadan anlamsal etkinleştirme için element_id ile invoke kullanın. select, expand ve collapse da element_id ile fiziksel işaretçiye başvurmadan kullanılabilir; desteklenmeyen denetimler açık hata verir.
+Yerel veya uzak GUI eylemlerini güncel gui_state gözlemine göre yürütür. state_id tek kullanımlıktır. element_id tercih edin; x/y pencereye göredir. Eylemler: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. Öğe hedefli click yerel erişilebilirlik işlemlerini tercih eder. Arayüz değişince yeniden gözlemleyin.
 
 | Parametre | Tür | Zorunlu/varsayılan | Açıklama |
 |---|---|---|---|

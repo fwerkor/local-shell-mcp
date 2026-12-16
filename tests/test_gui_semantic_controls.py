@@ -144,3 +144,93 @@ async def test_observation_distinguishes_locator_availability():
     assert [(row["id"], row["actionable"]) for row in result["elements"]] == [
         ("e1", True), ("e2", False),
     ]
+
+
+def test_model_schema_exposes_only_ten_actions():
+    props = GuiAction.model_json_schema()["properties"]
+    assert props["type"]["enum"] == [
+        "click", "double_click", "right_click", "move", "scroll", "drag",
+        "type", "key", "set_value", "focus",
+    ]
+    assert "seconds" not in props
+    assert GuiAction.model_validate({"type": "wait", "seconds": 0.1}).seconds == 0.1
+    assert GuiAction.model_validate({"type": "invoke", "element_id": "e1"}).type == "invoke"
+
+
+@pytest.mark.parametrize("state,method", [(0, "Expand"), (1, "Collapse"), (2, "Expand"), (3, "Select"), (None, "Select")])
+def test_windows_click_chooses_native_control(monkeypatch, state, method):
+    from local_shell_mcp.gui import windows
+
+    calls = []
+    expansion = SimpleNamespace(ExpandCollapseState=state,
+                                Expand=lambda: calls.append("Expand"),
+                                Collapse=lambda: calls.append("Collapse"))
+    selection = SimpleNamespace(Select=lambda: calls.append("Select"))
+    locator = SimpleNamespace(GetInvokePattern=lambda: None,
+                              GetSelectionItemPattern=lambda: selection,
+                              GetExpandCollapsePattern=lambda: expansion)
+    backend = windows.WindowsGuiBackend()
+    monkeypatch.setattr(windows, "_automation", lambda: SimpleNamespace())
+    monkeypatch.setattr(backend, "_resolve_element_locator", lambda *_: locator)
+    monkeypatch.setattr(backend, "_find_window", lambda *_: pytest.fail("unexpected physical focus"))
+    assert backend._perform_action_sync({"id": "w"}, {"path": [0]}, {"type": "click"}) == {
+        "semantic": True, "method": method,
+    }
+    assert calls == [method]
+
+
+@pytest.mark.parametrize("attribute,expanded,value", [("AXExpanded", False, True), ("AXExpanded", True, False),
+                                                       ("AXSelected", None, True)])
+def test_macos_click_chooses_native_control(monkeypatch, attribute, expanded, value):
+    from local_shell_mcp.gui import macos
+
+    calls = []
+    locator = object()
+    ax = SimpleNamespace(
+        AXIsProcessTrusted=lambda: True, kAXPressAction="press",
+        AXUIElementPerformAction=lambda *_: -25206,
+        AXUIElementIsAttributeSettable=lambda _, name, __: (0, name == attribute),
+        AXUIElementCopyAttributeValue=lambda *_: (0, expanded),
+        AXUIElementSetAttributeValue=lambda _, name, val: calls.append((name, val)) or 0,
+    )
+    backend = macos.MacOSGuiBackend()
+    monkeypatch.setattr(macos, "_native", lambda: (ax, object()))
+    monkeypatch.setattr(backend, "_current_record", lambda window: window)
+    monkeypatch.setattr(backend, "_resolve_ax_locator", lambda *_: locator)
+    monkeypatch.setattr(backend, "_find_ax_window", lambda *_: pytest.fail("unexpected physical focus"))
+    assert backend._perform_action_sync({"id": "w"}, {"path": [0]}, {"type": "click"}) == {
+        "semantic": True, "method": attribute,
+    }
+    assert calls == [(attribute, value)]
+
+
+@pytest.mark.parametrize("expanded,expandable,names,expected", [
+    (False, True, ["expand", "collapse", "select"], "expand"),
+    (True, True, ["expand", "collapse", "select"], "collapse"),
+    (False, False, ["expand", "select"], "select"),
+    (False, True, ["expand", "click"], "click"),
+    (False, False, ["expand"], None),
+])
+def test_atspi_click_chooses_native_control(monkeypatch, expanded, expandable, names, expected):
+    from local_shell_mcp.gui import linux_atspi_helper as helper
+
+    calls = []
+    iface = SimpleNamespace(get_n_actions=lambda: len(names), get_action_name=lambda index: names[index],
+                            do_action=lambda index: calls.append(names[index]) or True)
+    states = SimpleNamespace(contains=lambda s: {"expandable": expandable, "expanded": expanded}[s])
+    element = SimpleNamespace(get_action_iface=lambda: iface, get_state_set=lambda: states)
+    monkeypatch.setattr(helper, "Atspi", SimpleNamespace(StateType=SimpleNamespace(
+        EXPANDABLE="expandable", EXPANDED="expanded")))
+    monkeypatch.setattr(helper, "_resolve_window", lambda _: (None, object(), 0))
+    monkeypatch.setattr(helper, "_resolve_path", lambda *_: element)
+    monkeypatch.setattr(helper, "_accessible_id", lambda _: "observed")
+    monkeypatch.setattr(helper, "_element_signature", lambda _: "fp")
+    payload = {"window_id": "w", "locator": {"path": [0], "accessible_id": "observed", "fingerprint": "fp"},
+               "action": {"type": "click", "_auto_semantic": True}}
+    if expected is None:
+        with pytest.raises(ValueError, match="preferred AT-SPI activation"):
+            _semantic_action(payload)
+        assert not calls
+    else:
+        assert _semantic_action(payload) == {"semantic": True, "method": expected}
+        assert calls == [expected]

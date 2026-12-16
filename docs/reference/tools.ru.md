@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 36379f6d3bebd7010032d4bb29f43dcb9e15dd68749e995d04fd418c6b07514d -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Справочник tools
 
 Эта страница строится из фактических MCP tool schemas. После изменения public tool surface запустите `python scripts/generate-tools-reference.py`, чтобы обновить English reference.
@@ -789,7 +789,7 @@ OAuth scope: `shell:read, shell:write, shell:execute, browser:use, file:share, r
 
 ### `gui_action`
 
-Локально или удалённо выполняет GUI-действия над свежим наблюдением gui_state. state_id одноразовый. Предпочитайте семантический element_id; сырые x/y относятся к окну. Поддерживаются click, double_click, right_click, move, scroll, drag, type, key, set_value, focus и wait. Используйте invoke с element_id для семантической активации без перехода к физическому указателю. Также доступны select, expand и collapse с element_id без перехода к физическому указателю; неподдерживаемые элементы возвращают явную ошибку.
+Выполняет GUI-действия локально или удалённо по свежему наблюдению gui_state. state_id одноразовый. Предпочитайте element_id; x/y относятся к окну. Действия: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. click по элементу предпочитает нативные операции доступности. После изменения интерфейса выполните новое наблюдение.
 
 | Параметр | Тип | Обязателен/по умолчанию | Описание |
 |---|---|---|---|

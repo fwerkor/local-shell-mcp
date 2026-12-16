@@ -1945,7 +1945,7 @@ class LinuxGuiBackend:
                         "command": "semantic_action",
                         "window_id": window["id"],
                         "locator": locator["semantic"],
-                        "action": {**action, "type": "click"},
+                        "action": {**action, "type": "click", "_auto_semantic": kind == "click"},
                     },
                     env,
                 )

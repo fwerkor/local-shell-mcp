@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 36379f6d3bebd7010032d4bb29f43dcb9e15dd68749e995d04fd418c6b07514d -->
+<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
 # Tham chiếu tools
 
 Page này được xây từ MCP tool schemas thực tế. Chạy `python scripts/generate-tools-reference.py` sau khi thay đổi public tool surface để cập nhật English reference.
@@ -789,7 +789,7 @@ Khi cung cấp `machine`, lời gọi cũng yêu cầu `remote:use` và chạy q
 
 ### `gui_action`
 
-Thực thi hành động GUI cục bộ hoặc từ xa trên một quan sát gui_state mới. state_id chỉ dùng một lần. Ưu tiên định vị ngữ nghĩa bằng element_id; tọa độ x/y thô tương đối với cửa sổ. Hỗ trợ click, double_click, right_click, move, scroll, drag, type, key, set_value, focus và wait. Dùng invoke với element_id để kích hoạt ngữ nghĩa mà không chuyển sang con trỏ vật lý. select, expand và collapse cũng dùng được với element_id mà không chuyển sang con trỏ vật lý; điều khiển không hỗ trợ sẽ báo lỗi rõ ràng.
+Thực thi thao tác GUI cục bộ hoặc từ xa dựa trên quan sát gui_state mới. state_id chỉ dùng một lần. Ưu tiên element_id; x/y tương đối với cửa sổ. Thao tác: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. click vào phần tử ưu tiên thao tác trợ năng gốc. Quan sát lại khi giao diện thay đổi.
 
 | Tham số | Kiểu | Bắt buộc/mặc định | Mô tả |
 |---|---|---|---|

@@ -18,6 +18,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, Icon, ImageContent, TextContent, ToolAnnotations
 from pathspec.gitignore import GitIgnoreSpec
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from . import __version__
 from .audit import audit, audit_call_context, audit_result_ok
@@ -188,13 +189,8 @@ class GuiAction(BaseModel):
         "type",
         "key",
         "set_value",
-        "invoke",
-        "select",
-        "expand",
-        "collapse",
         "focus",
-        "wait",
-    ]
+    ] | SkipJsonSchema[Literal["invoke", "select", "expand", "collapse", "wait"]]
     element_id: str | None = None
     x: int | None = None
     y: int | None = None
@@ -205,7 +201,8 @@ class GuiAction(BaseModel):
     amount: int | None = None
     text: str | None = None
     keys: str | list[str] | None = None
-    seconds: float | None = None
+    # Keep legacy callers working without advertising fixed delays to models.
+    seconds: SkipJsonSchema[float | None] = None
 
     @model_validator(mode="after")
     def validate_payload_size(self) -> GuiAction:
@@ -4177,7 +4174,7 @@ def _register_gui_tools(
         actions: list[GuiAction],
         machine: str | None = None,
     ) -> ToolResult:
-        """Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions are click, double_click, right_click, move, scroll, drag, type, key, set_value, invoke, select, expand, collapse, focus, and wait. Use invoke, select, expand or collapse with element_id for semantic operations without physical pointer fallback; unsupported controls fail explicitly."""
+        """Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. Element-targeted click prefers native accessibility operations (activation, selection or expansion/collapse). Observe again after interface changes instead of waiting inside an action batch."""
         payload = [action.model_dump(exclude_none=True) for action in actions]
         args = {"window_id": window_id, "state_id": state_id, "actions": payload}
         if machine:

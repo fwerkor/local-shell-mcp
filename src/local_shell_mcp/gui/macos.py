@@ -763,6 +763,28 @@ class MacOSGuiBackend:
                 return {"semantic": True, "method": "AXPress"}
             if kind == "invoke":
                 raise GuiUnavailableError("Target element rejected AXPress; no pointer input was sent")
+            # Only try a different semantic action when AXPress is explicitly
+            # unsupported, not when a dispatched action may already have run.
+            if int(error) == getattr(AX, "kAXErrorActionUnsupported", -25206):
+                settable = getattr(AX, "AXUIElementIsAttributeSettable", None)
+                if callable(settable):
+                    for attribute in ("AXExpanded", "AXSelected"):
+                        status = settable(locator, attribute, None)
+                        if not (isinstance(status, tuple) and len(status) == 2
+                                and int(status[0]) == 0 and bool(status[1])):
+                            continue
+                        if attribute == "AXExpanded":
+                            expanded = _ax_copy(AX, locator, attribute)
+                            if not isinstance(expanded, bool):
+                                continue
+                            value = not expanded
+                        else:
+                            value = True
+                        _assert_action_fresh(action)
+                        result = AX.AXUIElementSetAttributeValue(locator, attribute, value)
+                        if int(result) != 0:
+                            raise GuiUnavailableError(f"Target rejected {attribute}: AX error {result}")
+                        return {"semantic": True, "method": attribute}
 
         requires_native_focus = kind in {
             "click",

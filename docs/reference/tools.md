@@ -784,7 +784,7 @@ When `machine` is supplied, the call additionally requires `remote:use` and runs
 
 ### `gui_action`
 
-Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions are click, double_click, right_click, move, scroll, drag, type, key, set_value, invoke, select, expand, collapse, focus, and wait. Use invoke, select, expand or collapse with element_id for semantic operations without physical pointer fallback; unsupported controls fail explicitly.
+Execute GUI actions against a fresh gui_state observation locally or remotely. The state_id is single-use. Prefer semantic element_id targeting; raw x/y coordinates are window-relative. Supported actions: click, double_click, right_click, move, scroll, drag, type, key, set_value, focus. Element-targeted click prefers native accessibility operations (activation, selection or expansion/collapse). Observe again after interface changes instead of waiting inside an action batch.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|
