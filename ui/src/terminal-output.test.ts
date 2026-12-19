@@ -5,7 +5,7 @@ import {
   terminalOutputLines,
   terminalScrollLimit,
   terminalViewportRows,
-  visibleTerminalOutput,
+  visibleTerminalLines,
   wrapTerminalLine,
 } from "./terminal-output"
 
@@ -17,14 +17,14 @@ describe("terminal output viewport", () => {
 
   test("shows the newest rows without overestimating the viewport", () => {
     const lines = Array.from({ length: 8 }, (_, index) => `line-${index + 1}`)
-    expect(visibleTerminalOutput(lines, 3, 0)).toBe("line-6\nline-7\nline-8")
+    expect(visibleTerminalLines(lines, 3, 0).join("\n")).toBe("line-6\nline-7\nline-8")
     expect(terminalScrollLimit(lines.length, 3)).toBe(5)
   })
 
   test("moves backward through history and clamps excessive offsets", () => {
     const lines = Array.from({ length: 8 }, (_, index) => `line-${index + 1}`)
-    expect(visibleTerminalOutput(lines, 3, 3)).toBe("line-3\nline-4\nline-5")
-    expect(visibleTerminalOutput(lines, 3, 99)).toBe("line-1\nline-2\nline-3")
+    expect(visibleTerminalLines(lines, 3, 3).join("\n")).toBe("line-3\nline-4\nline-5")
+    expect(visibleTerminalLines(lines, 3, 99).join("\n")).toBe("line-1\nline-2\nline-3")
   })
 
   test("wraps long rows and carries ANSI styles across render rows", () => {
