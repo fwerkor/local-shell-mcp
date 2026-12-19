@@ -160,7 +160,6 @@ class SteeringStore:
             # Receipt must be read BEFORE current-run epoch fencing: a lost
             # ACK from a previous run must replay even if this chat moved on.
             if row is None:
-                self._ensure_epoch(row, body.get("generationCreatedAt"))
                 raise SteerRejection(404, "NO_ACTIVE_RUN")
             state = self._state(row)
             steer = self._active_steers(state)
@@ -188,9 +187,9 @@ class SteeringStore:
                     replay = self._ack(cid, item, receipt["state"], receipt.get("position", 1))
                     replay["replayed"] = True
                     return replay
-            self._ensure_epoch(row, body.get("generationCreatedAt"))
             if row["status"] not in {"running", "requires_action"}:
                 raise SteerRejection(404, "NO_ACTIVE_RUN")
+            self._ensure_epoch(row, body.get("generationCreatedAt"))
             if row["status"] == "requires_action":
                 raise SteerRejection(409, "RUN_PAUSED")
             if len(steer["queue"]) >= QUEUE_LIMIT:
@@ -278,9 +277,9 @@ class SteeringStore:
                                    (_json(previous_state), _now(), previous["id"]))
                         return {"removed": True, "replayed": True}
                     break
-            self._ensure_epoch(row, body.get("generationCreatedAt"))
             if row is None:
                 return {"armed" if arm else "removed": False}
+            self._ensure_epoch(row, body.get("generationCreatedAt"))
             state = self._state(row)
             steer = self._active_steers(state)
             result = {"armed" if arm else "removed": False}
