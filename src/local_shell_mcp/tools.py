@@ -1791,7 +1791,11 @@ def _secret_scan_sync(cwd: str = ".", glob: str | None = None, max_results: int 
                         "truncated": True,
                         "truncated_files": truncated_files,
                     }
-    return {"findings": findings, "truncated": False, "truncated_files": truncated_files}
+    return {
+        "findings": findings,
+        "truncated": truncated_files > 0,
+        "truncated_files": truncated_files,
+    }
 
 
 async def _secret_scan(cwd: str = ".", glob: str | None = None, max_results: int = 200) -> dict:
@@ -4421,7 +4425,7 @@ def _register_maintenance_tools(mcp: FastMCP, read_only_tool: ToolAnnotations) -
         glob: str | None = None,
         max_results: int = 200,
     ) -> ToolResult:
-        """Scan local workspace text files for common secrets before commit or push."""
+        """Scan local workspace text files for common secrets before commit or push. truncated is true when findings hit max_results or any scanned file was only partially read."""
         return await _tool_call(_secret_scan, cwd, glob, max_results)
 
     @mcp.tool(structured_output=True, meta=shell_write_meta)

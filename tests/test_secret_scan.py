@@ -13,6 +13,8 @@ async def test_secret_scan(tmp_path, monkeypatch):
     write_text("x.py", f"TOKEN = '{fake_token}'")
     result = await _secret_scan(".")
     assert result["findings"]
+    assert result["truncated"] is False
+    assert result["truncated_files"] == 0
 
 
 @pytest.mark.asyncio
