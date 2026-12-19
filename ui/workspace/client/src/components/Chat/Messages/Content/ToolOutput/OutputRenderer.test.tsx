@@ -28,7 +28,7 @@ jest.mock('../Parts/useLazyHighlight', () => {
 
 const highlight = useLazyHighlight as jest.Mock;
 
-describe('tool result JSON highlighting', () => {
+describe('tool result rendering', () => {
   it('tokenizes structured JSON and renders highlighted elements, including nested values', () => {
     const value = { ok: true, count: 3, data: { message: '完成', next: null } };
     const { container } = render(<OutputRenderer text={JSON.stringify(value)} />);
@@ -60,17 +60,27 @@ describe('tool result JSON highlighting', () => {
     expect(highlight).toHaveBeenLastCalledWith(undefined, 'json');
   });
 
-  it('highlights only visible lines until expanded and copies the full result', () => {
+  it('highlights and copies the full JSON result without an extra toggle', () => {
     const value = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`key${i}`, i]));
     const pretty = JSON.stringify(value, null, 2);
     const { container } = render(<OutputRenderer text={JSON.stringify(value)} />);
 
-    expect(highlight).toHaveBeenLastCalledWith(pretty.split('\n').slice(0, 15).join('\n'), 'json');
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_show_more' }));
+    expect(screen.queryByRole('button', { name: /com_ui_show_(more|less)/ })).toBeNull();
+    expect(container.querySelector('pre')).toHaveClass('overflow-auto');
     expect(highlight).toHaveBeenLastCalledWith(pretty, 'json');
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_copy' }));
     expect(copy).toHaveBeenCalledWith(pretty, { format: 'text/plain' });
     expect(container.querySelector('code.language-json')).toHaveTextContent('"key29": 29');
+  });
+
+  it('shows every line of long plain text in the scroll area', () => {
+    const text = Array.from({ length: 100 }, (_, i) => 'line ' + i).join('\n');
+    const { container } = render(<OutputRenderer text={text} />);
+
+    const output = container.querySelector('pre');
+    expect(output).toHaveClass('overflow-auto');
+    expect(output?.textContent).toBe(text);
+    expect(screen.queryByRole('button', { name: /com_ui_show_(more|less)/ })).toBeNull();
   });
 
   it('renders JSON strings as text rather than HTML', () => {
@@ -81,10 +91,12 @@ describe('tool result JSON highlighting', () => {
     expect(container.querySelector('code')).toHaveTextContent('<img src=x onerror=alert(1)>');
   });
 
-  it('avoids expensive tokenization for very large expanded results', () => {
+  it('avoids expensive tokenization for very large results', () => {
     const value = { body: 'a'.repeat(100_001) };
     const { container } = render(<OutputRenderer text={JSON.stringify(value)} />);
     expect(highlight).toHaveBeenCalledWith(undefined, 'json');
-    expect(container.querySelector('code.language-json')).toHaveTextContent('"body"');
+    expect(container.querySelector('code.language-json')?.textContent).toBe(
+      JSON.stringify(value, null, 2),
+    );
   });
 });
