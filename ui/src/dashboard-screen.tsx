@@ -602,6 +602,7 @@ export function DashboardScreen({
   const [payload, setPayload] = useState<DashboardPayload | null>(null)
   const [history, setHistory] = useState<TrendSample[]>([])
   const [loading, setLoading] = useState(true)
+  const loadedRef = useRef(false)
   const request = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const layout = dashboardLayout(width, height)
@@ -624,10 +625,11 @@ export function DashboardScreen({
     const nextController = new AbortController()
     controller.current = nextController
     const requestId = ++request.current
-    setLoading(true)
+    if (!loadedRef.current || force) setLoading(true)
     try {
       const next = await api.dashboard(nextController.signal)
       if (nextController.signal.aborted || requestId !== request.current) return
+      loadedRef.current = true
       setPayload(next)
       setHistory((current) => [
         ...current,
