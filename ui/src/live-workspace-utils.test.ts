@@ -23,6 +23,7 @@ import {
   liveWorkspaceResumeHintFromOpenAiGlobals,
   liveWorkspaceWidgetStateWithHint,
   truncateContext,
+  preservedFileEditContent,
   type LiveEvent,
 } from "./live-workspace-utils"
 
@@ -620,6 +621,12 @@ describe("live workspace utilities", () => {
     })
     expect(JSON.stringify(state)).not.toContain("token")
     expect(JSON.stringify(state)).not.toContain("apiBase")
+  })
+
+  test("in-progress file edits survive a files view rebuild", () => {
+    expect(preservedFileEditContent(true, "saved", "typed more")).toBe("typed more")
+    expect(preservedFileEditContent(true, "saved", undefined)).toBe("saved")
+    expect(preservedFileEditContent(false, "saved", "typed more")).toBe("saved")
   })
 
   test("ChatGPT widget state ignores empty workspace hints", () => {

@@ -31,6 +31,7 @@ import {
   liveWorkspaceWidgetStateWithHint,
   toggleWorkspaceDisplayMode,
   parentPath,
+  preservedFileEditContent,
   reconnectDelayMs,
   restoreReverseFeedScrollTop,
   toolResultFromOpenAiGlobals,
@@ -1153,7 +1154,13 @@ async function copyTerminal(): Promise<void> {
   notify("Terminal selection copied", "success")
 }
 
+function captureFileEditor(): void {
+  const editor = qs<HTMLTextAreaElement>("[data-role=file-editor]")
+  fileEditContent = preservedFileEditContent(fileEditing, fileEditContent, editor?.value)
+}
+
 function renderFiles(): void {
+  captureFileEditor()
   if (!filesLoaded) {
     mainNode().innerHTML = '<section class="view files-view"><div class="loading view-loading"><span></span>Loading files…</div></section>'
     return
