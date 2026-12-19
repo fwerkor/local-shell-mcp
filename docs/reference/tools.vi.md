@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
+<!-- i18n-source-sha256: 9232e1f6b858daf0db43c457af5a7fa5d0c8d3fcdd09cf00e417e97dce6e89a2 -->
 # Tham chiếu tools
 
 Page này được xây từ MCP tool schemas thực tế. Chạy `python scripts/generate-tools-reference.py` sau khi thay đổi public tool surface để cập nhật English reference.
@@ -90,7 +90,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `secret_scan`
 
-Scan local workspace text files để tìm common secrets trước commit hoặc push.
+Scan local workspace text files để tìm common secrets trước commit hoặc push. truncated là true khi findings đạt max_results hoặc một file đã scan chỉ được đọc một phần.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|
