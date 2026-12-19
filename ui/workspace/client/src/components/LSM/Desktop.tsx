@@ -44,6 +44,15 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
       setHasFrame(false);
       setCoordinateInput(false);
     };
+    const holdFrame = () => {
+      observation.current = null;
+      pending = null;
+      latest = null;
+      frameVersion++;
+      paintedVersion = -1;
+      paintedFrameId = undefined;
+      setCoordinateInput(false);
+    };
     clearFrame();
     const connect = () => {
       if (stopped) return;
@@ -119,7 +128,7 @@ export default function Desktop({ machine, windowId, connection }: { machine: st
       };
       ws.onclose = event => {
         if (stopped || socket.current !== ws) return;
-        clearFrame();
+        holdFrame();
         setStatus('disconnected');
         if (event.reason) setError(event.reason);
         if (event.code === 4401 || event.code === 4403 || event.code === 1000) return;
