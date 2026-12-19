@@ -23,10 +23,10 @@ Local-Shell-MCP (LSM) is a self-hosted AI agent workspace and MCP server. Connec
 
 ```text
 WebUI (chat, projects, Agents) ──┐
-                                ├── Controller ── local workspace
-External MCP clients ── /mcp ───┘       │
-                                        ├── outbound-connected Workers
-                                        └── external MCP servers
+                                 ├── Controller ── local workspace
+External MCP clients ── /mcp ────┘       │
+                                         ├── outbound-connected Workers
+                                         └── external MCP servers
 
 Controller ── model channels ── model providers (WebUI chat)
 ```
