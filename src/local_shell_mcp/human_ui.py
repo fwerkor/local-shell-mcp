@@ -785,6 +785,27 @@ def _normalize_file_entries(
     return rows
 
 
+def _directory_preview_page(
+    listed: object, limit: int, windows: bool | None
+) -> dict[str, Any] | None:
+    if isinstance(listed, tuple) and len(listed) == 2:
+        entries, truncated = listed
+        rows = list(entries or [])
+    elif isinstance(listed, dict) and "entries" in listed:
+        rows = list(listed.get("entries") or [])
+        truncated = bool(listed.get("truncated")) or len(rows) > limit
+    elif isinstance(listed, list):
+        rows = listed
+        truncated = len(rows) >= limit
+    else:
+        return None
+    return {
+        "kind": "directory",
+        "entries": _normalize_file_entries(rows[:limit], windows),
+        "truncated": truncated,
+    }
+
+
 async def api_bootstrap(request: Request) -> Response:
     settings = get_settings()
     required = ["shell:read"]
@@ -1046,10 +1067,12 @@ async def api_file_preview(request: Request) -> Response:
         if machine == "local":
             resolved = await asyncio.to_thread(resolve_path, path, must_exist=True)
             if await asyncio.to_thread(resolved.is_dir):
+                entries, truncated = await asyncio.to_thread(list_dir_page, path, False, 100)
                 return _json_ok(
                     {
                         "kind": "directory",
-                        "entries": _normalize_file_entries(list_dir(path, False, 100), windows_paths),
+                        "entries": _normalize_file_entries(entries, windows_paths),
+                        "truncated": truncated,
                     }
                 )
         else:
@@ -1057,12 +1080,16 @@ async def api_file_preview(request: Request) -> Response:
                 listed = await _remote_call(
                     machine,
                     "list_files",
-                    {"path": path, "recursive": False, "max_entries": 100},
+                    {
+                        "path": path,
+                        "recursive": False,
+                        "max_entries": 101,
+                        "include_truncated": True,
+                    },
                 )
-                if isinstance(listed, list):
-                    return _json_ok(
-                        {"kind": "directory", "entries": _normalize_file_entries(listed, windows_paths)}
-                    )
+                preview = _directory_preview_page(listed, 100, windows_paths)
+                if preview is not None:
+                    return _json_ok(preview)
 
         if path.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp")):
             columns = max(8, min(int(request.query_params.get("columns", "96")), 200))
@@ -1115,13 +1142,21 @@ async def api_file_preview(request: Request) -> Response:
         return _json_ok({"kind": kind, **content})
     except (NotADirectoryError, IsADirectoryError):
         try:
-            entries = await _machine_dispatch(
+            listed = await _machine_dispatch(
                 machine,
-                lambda: list_dir(path, False, 100),
+                lambda: list_dir_page(path, False, 100),
                 "list_files",
-                {"path": path, "recursive": False, "max_entries": 100},
+                {
+                    "path": path,
+                    "recursive": False,
+                    "max_entries": 101,
+                    "include_truncated": True,
+                },
             )
-            return _json_ok({"kind": "directory", "entries": _normalize_file_entries(list(entries or []), windows_paths)})
+            preview = _directory_preview_page(listed, 100, windows_paths)
+            if preview is None:
+                raise TypeError("Directory preview returned an invalid payload")
+            return _json_ok(preview)
         except Exception as exc:
             return _json_error(exc)
     except Exception as exc:
