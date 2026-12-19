@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
+<!-- i18n-source-sha256: 9232e1f6b858daf0db43c457af5a7fa5d0c8d3fcdd09cf00e417e97dce6e89a2 -->
 # Referencia de herramientas
 
 Esta página se construye a partir de los schemas reales de las tools MCP. Ejecute `python scripts/generate-tools-reference.py` después de cambiar la superficie pública de tools para actualizar la referencia English.
@@ -90,7 +90,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `secret_scan`
 
-Escanea archivos de texto del workspace local en busca de secrets comunes antes de commit o push.
+Escanea archivos de texto del workspace local en busca de secrets comunes antes de commit o push. truncated es true cuando findings alcanza max_results o algún archivo escaneado se leyó solo parcialmente.
 
 | Parámetro | Tipo | Requerido/default | Descripción |
 |---|---|---|---|
