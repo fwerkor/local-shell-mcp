@@ -114,6 +114,17 @@ describe("live workspace utilities", () => {
     expect(css).toContain(".tabs { grid-column: 1 / -1; grid-row: 2;")
   })
 
+  test("file refresh keeps the selected preview and an in-progress editor", async () => {
+    const source = await Bun.file(new URL("./live-workspace.ts", import.meta.url)).text()
+    const refreshStart = source.indexOf("async function refreshFiles")
+    const refreshEnd = source.indexOf("async function createFile", refreshStart)
+    const refreshSource = source.slice(refreshStart, refreshEnd)
+    expect(refreshSource).toContain("await selectFile(selectedFile)")
+    expect(refreshSource).toContain("if (fileEditing && editor) fileEditContent = editor.value")
+    expect(refreshSource).toContain("if (fileEditing)")
+    expect(refreshSource).not.toContain("filePreview = null\n  fileEditing = false")
+  })
+
   test("workspace tabs distinguish initial loading from confirmed empty states", async () => {
     const source = await Bun.file(new URL("./live-workspace.ts", import.meta.url)).text()
     const css = await Bun.file(new URL("./live-workspace.css", import.meta.url)).text()

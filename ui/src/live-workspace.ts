@@ -1240,13 +1240,26 @@ async function refreshFiles(): Promise<void> {
   const requestPath = filePath
   const payload = await api<{ entries: FileEntry[]; path: string; machine: string }>(`/api/ui/files?machine=${encodeURIComponent(requestMachine)}&path=${encodeURIComponent(requestPath)}`)
   if (fileMachine !== requestMachine || filePath !== requestPath) return
+  const editor = qs<HTMLTextAreaElement>("[data-role=file-editor]")
+  if (fileEditing && editor) fileEditContent = editor.value
   fileEntries = payload.entries || []
   filePath = payload.path || filePath
   filesLoaded = true
-  if (!fileEntries.some((item) => item.path === selectedFile)) selectedFile = ""
-  filePreview = null
-  fileEditing = false
-  if (activeTab === "files") renderFiles()
+  const selectedStillPresent = Boolean(selectedFile && fileEntries.some((item) => item.path === selectedFile))
+  if (!selectedStillPresent) {
+    selectedFile = ""
+    filePreview = null
+    fileEditing = false
+    fileEditContent = ""
+    fileEditSha = ""
+    if (activeTab === "files") renderFiles()
+    return
+  }
+  if (fileEditing) {
+    if (activeTab === "files") renderFiles()
+    return
+  }
+  await selectFile(selectedFile)
 }
 
 async function createFile(directory: boolean): Promise<void> {
