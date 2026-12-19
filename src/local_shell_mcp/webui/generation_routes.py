@@ -576,6 +576,12 @@ async def _start_task(owner: str, generation: Generation, profile: ProviderConfi
     from .generation_actor_lease import ActorLease
 
     instructions = agent_instructions(agent, profile.provider, artifacts_mode)
+    if resume_history is None and wakeup_lease is None and event_delivery_lease is None and oauth_claim is None:
+        from .intelligent_ui import chat_instructions
+        from .storage import WorkspaceRepository
+
+        preferences = WorkspaceRepository(_database()).setting(owner, "user.preferences", {})
+        instructions = chat_instructions(instructions, preferences)
     previous = _TASKS.get(generation.run_id)
     if oauth_claim is not None and previous is not None and not previous.done():
         try:
