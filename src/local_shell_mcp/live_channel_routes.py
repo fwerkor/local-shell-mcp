@@ -15,7 +15,7 @@ from .models import CommandResult
 from .remote import remote_execution_rpc_timeout_s, remote_manager
 from .session_runtime import get_session_runtime_manager
 from .settings import get_settings
-from .shell_ops import public_run_shell_timeout, run_shell
+from .shell_ops import clamp_timeout, run_shell
 
 
 def _principal(request: Request) -> Principal:
@@ -74,7 +74,7 @@ async def _run_machine_shell(
             timeout_s=timeout_s,
             max_output_bytes=max_output_bytes,
         )
-    execution_timeout_s = public_run_shell_timeout(timeout_s)
+    execution_timeout_s = clamp_timeout(timeout_s)
     response = await remote_manager().call(
         machine,
         "run_shell_tool",

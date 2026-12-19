@@ -611,7 +611,7 @@ def test_tool_helpers_audit_serialization_timeout_and_tail(tmp_path, monkeypatch
     with pytest.raises(ValueError, match="explanation"):
         tools._audit_tool_purpose("x", explanation="x" * 2001)
 
-    generic = tools._timeout_payload_for_tool("other", TimeoutError("x"))
+    generic = tools._handled_error(TimeoutError("x"))
     assert isinstance(generic, CallToolResult)
     assert _handled_error_data(generic)["status"] == "error"
 

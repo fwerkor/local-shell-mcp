@@ -15,26 +15,6 @@ from local_shell_mcp.auth import Principal
 from local_shell_mcp.settings import get_settings
 
 
-@pytest.mark.parametrize(
-    ("tool_name", "arguments", "expected"),
-    [
-        (
-            "run_shell",
-            {"timeout_s": mcp_tools.PUBLIC_RUN_SHELL_TIMEOUT_CAP_S + 1},
-            mcp_tools.PUBLIC_RUN_SHELL_TIMEOUT_CAP_S + 15,
-        ),
-        ("run_shell", {"timeout_s": 5, "machine": "node"}, 155.0),
-        ("browser_run_script", {"timeout_s": 5}, 20.0),
-        ("browser_run_script", {"timeout_s": 5, "machine": "node"}, 155.0),
-        ("browser_snapshot", {}, 300.0),
-        ("file_read", {"machine": "node"}, 120.0),
-    ],
-)
-def test_public_tool_timeout_uncovered_paths(
-    tool_name: str, arguments: dict[str, object], expected: float
-) -> None:
-    assert mcp_tools._public_tool_timeout_s(tool_name, arguments) == expected
-
 def test_current_principal_scope_enforcement(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(auth, "current_principal", lambda: None)
     auth.require_current_scopes(["shell:write"])

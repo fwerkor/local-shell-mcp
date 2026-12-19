@@ -311,13 +311,10 @@ async def test_worker_cancels_cooperative_task_when_controller_rejects_heartbeat
 @pytest.mark.asyncio
 async def test_mcp_mutation_does_not_return_before_thread_finishes(tmp_path, monkeypatch):
     _configure_workspace(tmp_path, monkeypatch)
-    monkeypatch.setattr(tools_module, "PUBLIC_TOOL_TIMEOUT_S", 0.01)
     marker = tmp_path / "completed.txt"
 
     def delayed_write(path, content, overwrite=True, expected_sha256=None):
         del path, overwrite, expected_sha256
-        # Exceed even the watchdog's minimum wait, so accidental timeout wrapping
-        # fails reliably instead of depending on CI scheduling speed.
         time.sleep(0.2)
         marker.write_text(content, encoding="utf-8")
         return {"path": "target.txt", "bytes": len(content), "created": True}
@@ -332,7 +329,6 @@ async def test_mcp_mutation_does_not_return_before_thread_finishes(tmp_path, mon
 
 def test_rest_mutation_does_not_return_before_thread_finishes(tmp_path, monkeypatch):
     _configure_workspace(tmp_path, monkeypatch)
-    monkeypatch.setattr(http_app_module, "PUBLIC_TOOL_TIMEOUT_S", 0.01)
     marker = tmp_path / "rest-completed.txt"
 
     def delayed_write(path, content, overwrite=True):

@@ -44,9 +44,6 @@ from .state_store import get_state_store, state_lock
 from .tmux_helper import resolve_tmux, tmux_socket_name
 from .worker_compat import to_thread
 
-PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S = 10
-PUBLIC_RUN_SHELL_TIMEOUT_CAP_S = 3600
-PUBLIC_TOOL_WATCHDOG_TIMEOUT_S = 130
 # A cold PowerShell startup and its diagnostic commands can take over 10s
 # on slower hosts. Keep this bounded independently of ordinary shell calls.
 ENVIRONMENT_PROBE_TIMEOUT_S = 30
@@ -118,16 +115,6 @@ def clamp_timeout(timeout_s: int | None) -> int:
     settings = get_settings()
     timeout = timeout_s or settings.default_timeout_s
     return max(1, min(timeout, settings.max_timeout_s))
-
-
-def public_run_shell_timeout(timeout_s: int | None) -> int:
-    if timeout_s is not None and timeout_s > PUBLIC_RUN_SHELL_TIMEOUT_CAP_S:
-        raise ValueError(
-            f"timeout_s must be <= {PUBLIC_RUN_SHELL_TIMEOUT_CAP_S} seconds for public run_shell"
-        )
-    return max(
-        1, min(timeout_s or PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S, PUBLIC_RUN_SHELL_TIMEOUT_CAP_S)
-    )
 
 
 def _shared_tail_bytes(stdout: bytes, stderr: bytes, limit: int) -> tuple[bytes, bytes, bool]:
@@ -622,7 +609,7 @@ async def run_shell(
 async def public_run_shell(
     command: str, cwd: str = ".", timeout_s: int | None = None, max_output_bytes: int | None = None
 ) -> CommandResult:
-    return await run_shell(command, cwd, public_run_shell_timeout(timeout_s), max_output_bytes)
+    return await run_shell(command, cwd, timeout_s, max_output_bytes)
 
 
 async def _run_exec(
