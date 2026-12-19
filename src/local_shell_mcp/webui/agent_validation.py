@@ -158,7 +158,9 @@ def clean_subagents(value: Any) -> dict:
             validate_graph_topology(graph)
             result["graphs"].append(graph)
     types = set(result.get("agent_ids", []))
-    configured = set(types)
+    # Additional subagents, handoffs, and chain members have no count cap.
+    # The unique-agent bound applies only to graph-team members.
+    configured: set[str] = set()
     if result.get("allowSelf") is not False:
         types.add("self")
     for graph in result.get("graphs", []):
