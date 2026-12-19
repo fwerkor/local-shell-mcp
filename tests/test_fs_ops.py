@@ -16,6 +16,7 @@ from local_shell_mcp.fs_ops import (
     delete_path,
     edit_text,
     list_dir,
+    list_dir_page,
     perform_file_action,
     read_text,
     resolve_path,
@@ -386,3 +387,37 @@ def test_file_actions_exist_ok_requires_matching_object_type(tmp_path, monkeypat
 
     assert perform_file_action("mkdir", "directory", exist_ok=True)["action"] == "mkdir"
     assert perform_file_action("touch", "file", exist_ok=True)["action"] == "touch"
+
+
+def test_list_dir_page_sorts_directories_before_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    folder = tmp_path / "listed"
+    folder.mkdir()
+    (folder / "zeta.txt").write_text("z", encoding="utf-8")
+    (folder / "Alpha").mkdir()
+    (folder / "beta.txt").write_text("b", encoding="utf-8")
+
+    entries, truncated = list_dir_page("listed")
+
+    assert truncated is False
+    assert [entry["path"].rsplit("/", 1)[-1] for entry in entries] == [
+        "Alpha",
+        "beta.txt",
+        "zeta.txt",
+    ]
+
+
+def test_list_dir_page_truncated_prefix_keeps_sorted_names(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    folder = tmp_path / "listed"
+    folder.mkdir()
+    for name in ("zeta.txt", "mu.txt", "alpha.txt"):
+        (folder / name).write_text(name, encoding="utf-8")
+    (folder / "folder").mkdir()
+
+    entries, truncated = list_dir_page("listed", False, 2)
+
+    assert truncated is True
+    assert [entry["path"].rsplit("/", 1)[-1] for entry in entries] == ["folder", "alpha.txt"]
