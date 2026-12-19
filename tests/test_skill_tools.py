@@ -449,6 +449,28 @@ def test_bounded_skill_registry_keeps_sorted_names(tmp_path, monkeypatch):
     assert [skill["name"] for skill in listed["skills"]] == ["a-first"]
 
 
+def test_skill_list_stops_scanning_after_the_global_cap(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    monkeypatch.setenv("LOCAL_SHELL_MCP_MAX_SKILLS", "1")
+    get_settings.cache_clear()
+    _install_skill(tmp_path, "project-skill", source="project")
+    _install_skill(tmp_path, "managed-skill", source="managed")
+    scanned: list[tuple[str, int]] = []
+    original = skill_ops_module.scan_agent_skills
+
+    def wrapped(config_dir, directory="skills", **kwargs):
+        scanned.append((directory, int(kwargs.get("max_skills", 0))))
+        return original(config_dir, directory, **kwargs)
+
+    monkeypatch.setattr(skill_ops_module, "scan_agent_skills", wrapped)
+
+    listed = list_installed_skills()
+
+    assert [skill["name"] for skill in listed["skills"]] == ["project-skill"]
+    assert scanned == [(".agents/skills", 1)]
+    assert any("truncated at 1 skills" in warning for warning in listed["warnings"])
+
+
 def test_skill_file_paths_reject_windows_and_noncanonical_forms(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)
     _install_skill(tmp_path)
