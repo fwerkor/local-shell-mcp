@@ -215,6 +215,66 @@ async def test_automatic_save_failure_and_saved_key_boundary(setup_profiles, mon
 
 
 @pytest.mark.asyncio
+async def test_plugin_channel_catalog_refreshes_on_the_periodic_schedule(setup_profiles, monkeypatch, tmp_path):
+    import json
+    import shutil
+    from pathlib import Path
+
+    runtime = shutil.which('bun') or shutil.which('node')
+    if not runtime:
+        pytest.skip('requires Bun or Node')
+    source = Path(__file__).resolve().parent / 'fixtures/provider_plugins/refreshable.mjs'
+    fixture = tmp_path / 'refreshable.mjs'
+    shutil.copy(source, fixture)
+    catalog = tmp_path / 'models.json'
+    catalog.write_text(json.dumps({
+        'coder': {'id': 'wire-coder', 'name': 'Coder', 'limit': {'context': 200000, 'output': 32000}},
+    }))
+    manifest = tmp_path / 'plugins.json'
+    manifest.write_text(json.dumps({'acme': str(fixture)}))
+    monkeypatch.setenv('LOCAL_SHELL_MCP_PROVIDER_PLUGIN_MANIFEST', str(manifest))
+    monkeypatch.setenv('LOCAL_SHELL_MCP_PROVIDER_PLUGIN_BUN', runtime)
+
+    _, app = setup_profiles
+    native_fetches = []
+
+    async def fetch(*args, **kwargs):
+        native_fetches.append(args)
+        return FIRST
+
+    monkeypatch.setattr(model_discovery, '_fetch_models', fetch)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                base_url='https://lsm.invalid', headers=_ADMIN) as client:
+        saved = await client.post('/api/lsm/providers/plugins', json={
+            'action': 'connect', 'plugin': 'acme', 'provider': 'acme', 'method': 0,
+            'name': 'OpenAI-Codex', 'api_key': 'fixture-secret',
+        })
+        assert saved.status_code == 200, saved.text
+        assert profile('OpenAI-Codex')['models'] == ['coder']
+        assert profile('OpenAI-Codex')['auto_discover'] is False
+
+        catalog.write_text(json.dumps({
+            'coder': {'id': 'wire-coder', 'name': 'Coder', 'limit': {'context': 200000, 'output': 32000}},
+            'gpt-6.3-astra': {'id': 'gpt-6.3-astra', 'name': 'Astra', 'limit': {'context': 400000, 'output': 128000}},
+        }))
+        await model_discovery.refresh_model_channels(routes._repo().database)
+        current = profile('OpenAI-Codex')
+        assert current['models'] == ['coder', 'gpt-6.3-astra']
+        assert current['model_contexts']['gpt-6.3-astra'] == 400000
+        assert current['auto_discover'] is False
+        assert native_fetches == []
+        assert (await client.get('/api/models')).json()['OpenAI-Codex'] == ['coder', 'gpt-6.3-astra']
+
+        catalog.write_text('{}')
+        before = profile('OpenAI-Codex')
+        await model_discovery.refresh_model_channels(routes._repo().database)
+        retained = profile('OpenAI-Codex')
+        assert retained['models'] == before['models']
+        assert retained['model_contexts'] == before['model_contexts']
+        assert retained['provider_plugin']['identity'] == before['provider_plugin']['identity']
+
+
+@pytest.mark.asyncio
 async def test_refresh_loop_starts_immediately_and_recovers_after_cycle_failure(monkeypatch):
     rounds = 0
     done = asyncio.Event()

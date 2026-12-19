@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
+<!-- i18n-source-sha256: e18046a6760d7e485647995305836461691b89e77cfb204d1b6c7bed2fe88819 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanały i modele
 
@@ -42,6 +42,8 @@ Wbudowany profil OpenAI można konfigurować przed uruchomieniem za pomocą `LOC
 W ustawieniach kanału wybierz Integrację wtyczek (wtyczki dostawców V1/V2 są wykrywane automatycznie) i zainstaluj zaufany pakiet npm, repozytorium Git HTTPS lub moduł lokalny. Przejrzyj [ekosystem OpenCode](https://opencode.ai/docs/ecosystem/) lub [wtyczki Magpie](https://github.com/magpie-community/plugins), aby znaleźć zgodne wtyczki uwierzytelniania dostawców; wtyczki ogólnego przeznaczenia mogą nie działać. Postępuj zgodnie z instrukcjami uwierzytelniania i zapisz kanał. Wtyczki wykonują kod na Controllerze; używaj tylko zaufanego kodu i autoryzowanego dostępu do dostawcy.
 
 Dawny wbudowany kanał Codex został wycofany. Ponownie autoryzuj istniejący kanał konta za pomocą zgodnej wtyczki, aby zachować jego nazwę i odwołania do rozmów. Stare dane uwierzytelniające nie są importowane automatycznie.
+
+Kanały wtyczek odświeżają zapisane listy modeli w tym samym dziesięciominutowym cyklu Controllera. Ręczne odświeżanie pozostaje dostępne. Nieudane wykrywanie zachowuje wcześniej zapisane dane modeli. Jeśli wtyczka V1 korzysta z publicznego katalogu models.dev, katalog ten nadal używa wspólnej sześciogodzinnej pamięci podręcznej.
 
 ## Oznaczanie modeli i ograniczenia kontekstowe
 

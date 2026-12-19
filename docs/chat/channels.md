@@ -41,6 +41,8 @@ In channel settings, choose Plugin integration (V1/V2 provider plugins are detec
 
 The former built-in Codex channel has been retired. Reauthorize an existing account channel with a compatible plugin to keep its channel name and conversation references. Old credentials are not imported automatically.
 
+Plugin channels refresh their saved model lists on the same ten-minute Controller schedule. A manual refresh remains available. Failed discovery retains previously saved model data. If a V1 plugin falls back to the public models.dev catalog, that catalog still uses the shared six-hour cache.
+
 ## Model discovery and context limits
 
 Enable automatic discovery to request model information from the provider. The Controller refreshes it periodically (currently every ten minutes); a manual refresh is also available. Failed discovery retains previously saved model data. If the provider lacks a compatible model-list endpoint, turn off discovery and enter model identifiers manually, one per line.

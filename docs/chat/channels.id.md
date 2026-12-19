@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
+<!-- i18n-source-sha256: e18046a6760d7e485647995305836461691b89e77cfb204d1b6c7bed2fe88819 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanal-kanal dan model-modelnya
 
@@ -42,6 +42,8 @@ Profil yang disertakan dalam OpenAI dapat dikonfigurasi sebelum aplikasi dijalan
 Di pengaturan kanal, pilih Integrasi plugin (plugin penyedia V1/V2 terdeteksi otomatis) dan instal paket npm, repositori Git HTTPS, atau modul lokal tepercaya. Telusuri [ekosistem OpenCode](https://opencode.ai/docs/ecosystem/) atau [plugin Magpie](https://github.com/magpie-community/plugins) untuk menemukan plugin autentikasi penyedia yang kompatibel; plugin serbaguna mungkin tidak berfungsi. Ikuti petunjuk autentikasi lalu simpan kanal. Plugin menjalankan kode pada Controller; gunakan hanya kode tepercaya dan akses penyedia yang sah.
 
 Kanal Codex bawaan sebelumnya telah dihentikan. Otorisasi ulang kanal akun yang ada dengan plugin kompatibel agar nama dan referensi percakapan tetap terjaga. Kredensial lama tidak diimpor otomatis.
+
+Kanal plugin memperbarui daftar model tersimpan pada jadwal Controller yang sama setiap sepuluh menit. Penyegaran manual tetap tersedia. Jika penemuan gagal, data model yang tersimpan sebelumnya tetap dipertahankan. Jika plugin V1 memakai katalog publik models.dev, katalog itu tetap memakai cache bersama selama enam jam.
 
 ## Penemuan model dan batasan konteks
 
