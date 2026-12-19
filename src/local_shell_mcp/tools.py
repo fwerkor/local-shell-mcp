@@ -4425,7 +4425,7 @@ def _register_maintenance_tools(mcp: FastMCP, read_only_tool: ToolAnnotations) -
         glob: str | None = None,
         max_results: int = 200,
     ) -> ToolResult:
-        """Scan local workspace text files for common secrets before commit or push."""
+        """Scan local workspace text files for common secrets before commit or push. truncated is true when findings hit max_results or any scanned file was only partially read."""
         return await _tool_call(_secret_scan, cwd, glob, max_results)
 
     @mcp.tool(structured_output=True, meta=shell_write_meta)
