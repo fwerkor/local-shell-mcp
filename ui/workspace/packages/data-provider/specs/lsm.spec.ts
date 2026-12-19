@@ -29,4 +29,13 @@ describe('LSM controller errors', () => {
     const error = new Error('Connection lost');
     expect(controllerError(error)).toBe(error);
   });
+
+  it('shows a short excerpt when the controller returns a non-JSON error body', () => {
+    const error = {
+      isAxiosError: true,
+      message: 'Request failed with status code 502',
+      response: { data: '<html>\n  <body>Bad gateway</body>\n</html>' },
+    };
+    expect(controllerError(error).message).toBe('<html> <body>Bad gateway</body> </html>');
+  });
 });
