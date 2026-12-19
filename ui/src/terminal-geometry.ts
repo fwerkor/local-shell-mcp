@@ -8,18 +8,6 @@ function validCellAspect(value: number): number | null {
   return value
 }
 
-export function measureTerminalCellAspect(
-  screenWidth: number,
-  screenHeight: number,
-  columns: number,
-  rows: number,
-): number | null {
-  if (screenWidth <= 0 || screenHeight <= 0 || columns <= 0 || rows <= 0) return null
-  const cellWidth = screenWidth / columns
-  const cellHeight = screenHeight / rows
-  return validCellAspect(cellHeight / cellWidth)
-}
-
 export function parseTerminalCellAspect(raw: string | undefined): number {
   return validCellAspect(Number(raw)) ?? DEFAULT_TERMINAL_CELL_ASPECT
 }
