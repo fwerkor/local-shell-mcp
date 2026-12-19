@@ -34,11 +34,6 @@ from .transfer_ops import (
     transfer_refresh_stream_write,
     transfer_write_bytes,
 )
-from .transfer_ops import (
-    MAX_TRANSFER_CHUNK_BYTES as _LEGACY_MAX_TRANSFER_CHUNK_BYTES,
-)
-
-MAX_TRANSFER_CHUNK_BYTES = _LEGACY_MAX_TRANSFER_CHUNK_BYTES
 
 REMOTE_TRANSFER_PREFIX = "/remote/transfer"
 REMOTE_TRANSFER_UPLOAD_PREFIX = f"{REMOTE_TRANSFER_PREFIX}/upload/"
