@@ -79,6 +79,8 @@ export const hoverButtonClasses = ({
     'hover:text-text-primary hover:bg-surface-hover',
     'group-hover:visible group-focus-visible:visible group-has-[:focus-visible:not(:is(input,textarea,[contenteditable]))]:visible group-[.final-completion]:visible',
     !isLast && revealOnRowHoverClasses,
+    // Button's disabled:opacity-50 otherwise keeps disabled actions visible between hovers.
+    !isLast && '[@media(hover:hover)]:disabled:opacity-0',
     'group-has-[.hover-button-active]:visible group-has-[.hover-button-active]:opacity-100',
     'focus-visible:ring-2 focus-visible:ring-text-primary focus-visible:outline-none',
     isActive && 'hover-button-active active text-text-primary bg-surface-hover',
