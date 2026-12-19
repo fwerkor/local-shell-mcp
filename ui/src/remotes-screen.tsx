@@ -145,6 +145,7 @@ export function RemotesScreen({
   const [dialog, setDialog] = useState<RemoteDialog>({ type: "none" })
   const [loading, setLoading] = useState(true)
   const [loaded, setLoaded] = useState(false)
+  const loadedRef = useRef(false)
   const refreshRequest = useRef(0)
   const detailsScrollRef = useRef<ScrollBoxRenderable | null>(null)
   const refreshController = useRef<AbortController | null>(null)
@@ -161,7 +162,7 @@ export function RemotesScreen({
     const controller = new AbortController()
     refreshController.current = controller
     const requestId = ++refreshRequest.current
-    setLoading(true)
+    if (!loadedRef.current || force) setLoading(true)
     try {
       const payload = await api.remotes(controller.signal)
       if (requestId !== refreshRequest.current || controller.signal.aborted) return
@@ -169,6 +170,7 @@ export function RemotesScreen({
       setMachines(payload.machines)
       setEnabled(payload.enabled !== false)
       setSelected((value) => index >= 0 ? index : clampIndex(value, payload.machines.length))
+      loadedRef.current = true
       setLoaded(true)
       setStatus(
         payload.enabled === false

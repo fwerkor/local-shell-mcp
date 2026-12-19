@@ -96,6 +96,38 @@ test("refresh preserves the selected remote when a node is inserted before it", 
   expect(setup.captureCharFrame()).toContain("Reset worker-b?")
 })
 
+test("background refresh keeps the remotes controller ready", async () => {
+  let calls = 0
+  let release: (() => void) | undefined
+  globalThis.fetch = Object.assign(async () => {
+    calls += 1
+    if (calls > 1) {
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+    }
+    return success({
+      machines: [{ name: "worker-a", status: "online" }],
+      counts: { online: 1 },
+      enabled: true,
+    })
+  }, { preconnect: originalFetch.preconnect })
+  const setup = await testRender(
+    <RemotesScreen width={120} height={30} keyboardEnabled
+      setStatus={() => {}} onInteractionLockChange={() => {}} />,
+    { width: 120, height: 30 },
+  )
+  renderers.push(setup.renderer)
+  await renderUntil(setup, () => setup.captureCharFrame().includes("READY"))
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 4200))
+  })
+  await setup.renderOnce()
+  expect(setup.captureCharFrame()).toContain("READY")
+  expect(setup.captureCharFrame()).not.toContain("SYNCING")
+  release?.()
+})
+
 describe("RemotesScreen reset confirmation", () => {
   test("submits one reset while the first confirmation request is still in flight", async () => {
     let resetCalls = 0
