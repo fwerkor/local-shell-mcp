@@ -19,6 +19,10 @@ export function qs(params: Record<string, string | number | undefined>): string 
 export function controllerError(error: unknown): Error {
   if (axios.isAxiosError(error)) {
     const data: unknown = error.response?.data;
+    if (typeof data === 'string') {
+      const detail = data.replace(/\s+/g, ' ').trim().slice(0, 180);
+      if (detail) return new Error(detail);
+    }
     if (data && typeof data === 'object') {
       const envelope = data as { message?: unknown; error?: unknown };
       const detail = envelope.message || envelope.error;
