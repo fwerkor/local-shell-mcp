@@ -99,7 +99,7 @@ def test_atspi_window_without_stable_provider_identity_is_not_exposed():
     window = Window()
     assert helper._window_signature(window) is None
     with pytest.raises(LookupError, match="stable provider identity"):
-        helper._record(App(), window, 0)
+        helper._record(App(), window)
 
 def test_atspi_window_uses_stable_bus_object_identity_without_accessible_id(monkeypatch):
     import local_shell_mcp.gui.linux_atspi_helper as helper
@@ -150,7 +150,7 @@ def test_atspi_window_uses_stable_bus_object_identity_without_accessible_id(monk
     }
     monkeypatch.setattr(helper, "_bounds", lambda window: dict(bounds[window]))
 
-    first_id = helper._record(app, target, 0)["id"]
+    first_id = helper._record(app, target)["id"]
     first_signature = helper._window_signature(target)
     assert first_signature is not None
 
@@ -158,7 +158,7 @@ def test_atspi_window_uses_stable_bus_object_identity_without_accessible_id(monk
     bounds[target] = {"x": 50, "y": 60, "width": 500, "height": 400}
     app.children = [other, target]
 
-    assert helper._record(app, target, 1)["id"] == first_id
+    assert helper._record(app, target)["id"] == first_id
     assert helper._window_signature(target) == first_signature
     _resolved_app, resolved, index = helper._resolve_window(first_id)
     assert resolved is target
@@ -240,7 +240,7 @@ def test_atspi_window_rejects_oversized_accessible_id_before_fingerprinting():
     window = Window()
     assert helper._window_signature(window) is None
     with pytest.raises(LookupError, match="stable provider identity"):
-        helper._record(App(), window, 0)
+        helper._record(App(), window)
 
 def test_atspi_public_window_id_ignores_sibling_index(monkeypatch):
     import local_shell_mcp.gui.linux_atspi_helper as helper
@@ -282,9 +282,9 @@ def test_atspi_public_window_id_ignores_sibling_index(monkeypatch):
         lambda _window: {"x": 0, "y": 0, "width": 100, "height": 100},
     )
 
-    first_id = helper._record(app, target, 0)["id"]
+    first_id = helper._record(app, target)["id"]
     app.children = [other, target]
-    second_id = helper._record(app, target, 1)["id"]
+    second_id = helper._record(app, target)["id"]
     assert first_id == second_id
     assert first_id.count(":") == 2
     _resolved_app, resolved, index = helper._resolve_window(first_id)
