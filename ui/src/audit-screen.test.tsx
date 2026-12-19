@@ -85,6 +85,35 @@ async function renderUntil(
   throw new Error("Timed out waiting for OpenTUI state")
 }
 
+test("reloading the same audit record keeps the previous detail visible", async () => {
+  const entry = { id: "call:1", ts: 1, event: "tool_call", node: "local",
+    operation: "files", tool: "read", detail_revision: 1 }
+  let releaseReload: (() => void) | undefined
+  let detailCalls = 0
+  globalThis.fetch = (async (raw: RequestInfo | URL) => {
+    if (new URL(String(raw)).pathname.endsWith("/audit/detail")) {
+      detailCalls += 1
+      if (detailCalls > 1) {
+        await new Promise<void>(resolve => { releaseReload = resolve })
+      }
+      return success({ ...entry, output: "Stable output" })
+    }
+    return success({ entries: [entry], count: 1, total_matched: 1 })
+  }) as typeof fetch
+  const setup = await testRender(
+    <AuditScreen machines={[]} width={180} height={34} keyboardEnabled
+      setStatus={() => {}} onInteractionLockChange={() => {}} />,
+    { width: 180, height: 34 },
+  )
+  renderers.push(setup.renderer)
+  await renderUntil(setup, () => setup.captureCharFrame().includes("Stable output"))
+  await act(async () => { setup.mockInput.pressKey("r") })
+  await renderUntil(setup, () => detailCalls > 1)
+  expect(setup.captureCharFrame()).toContain("Stable output")
+  await act(async () => { releaseReload?.() })
+  await renderUntil(setup, () => setup.captureCharFrame().includes("Stable output"))
+})
+
 test("manual refresh recovers detail for the same audit revision", async () => {
   const entry = { id: "call:1", ts: 1, event: "tool_call", node: "local",
     operation: "files", tool: "read", detail_revision: 1 }
