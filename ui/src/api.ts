@@ -72,11 +72,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
         ...init?.headers,
       },
     })
+    const raw = await response.text()
     let payload: ApiEnvelope<T>
     try {
-      payload = (await response.json()) as ApiEnvelope<T>
+      payload = JSON.parse(raw) as ApiEnvelope<T>
     } catch {
-      throw new Error(`${response.status} ${response.statusText}`)
+      const detail = raw.replace(/\s+/g, " ").trim().slice(0, 180)
+      throw new Error(
+        detail
+          ? `${response.status} ${response.statusText}: ${detail}`
+          : `${response.status} ${response.statusText}`,
+      )
     }
     if (!response.ok || !payload.ok) {
       throw new Error(payload.message || payload.error || `${response.status} ${response.statusText}`)

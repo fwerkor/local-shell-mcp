@@ -118,7 +118,7 @@ describe("API response handling", () => {
   test("reports status text when JSON is unavailable or the envelope has no detail", async () => {
     globalThis.fetch = (async () =>
       new Response("not-json", { status: 502, statusText: "Bad Gateway" })) as unknown as typeof fetch
-    expect(api.machines()).rejects.toThrow("502 Bad Gateway")
+    expect(api.machines()).rejects.toThrow("502 Bad Gateway: not-json")
 
     globalThis.fetch = (async () =>
       new Response(JSON.stringify({ ok: true, data: null }), {
