@@ -14,32 +14,6 @@ import { ESide } from '~/common';
 /** Prominent heading for a top-level settings group (Essentials, Orchestration). */
 export const groupHeadingClass = 'text-sm font-semibold text-text-primary';
 
-/** Small count chip, e.g. "2 / 10". */
-export function CountPill({ children }: { children: ReactNode }) {
-  return (
-    <span className="inline-flex h-4 items-center justify-center whitespace-nowrap rounded-full bg-surface-tertiary px-1.5 text-[10px] font-medium tabular-nums text-text-secondary">
-      {children}
-    </span>
-  );
-}
-
-/**
- * "Beta" accent pill.
- *
- * Semantic `brand-purple` rather than the raw purple ramp: the label renders at
- * 10px on a tinted fill, so it has to keep clearing the text floor on every
- * canvas, and `purple-600/40` edges sit at 1.89:1 on the high contrast light
- * page. A palette utility does not move when the theme does.
- */
-export function BetaPill() {
-  const localize = useLocalize();
-  return (
-    <span className="rounded-full border border-brand-purple/40 bg-brand-purple/10 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-brand-purple">
-      {localize('com_ui_beta')}
-    </span>
-  );
-}
-
 /**
  * Focusable help trigger for an info HoverCard. Must be rendered inside a
  * `HoverCard` so the popover opens on hover or keyboard focus.

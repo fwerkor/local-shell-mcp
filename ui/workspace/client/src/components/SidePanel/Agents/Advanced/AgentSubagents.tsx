@@ -11,14 +11,12 @@ import { ToggleSetting } from './ui';
 interface AgentSubagentsProps {
   field: ControllerRenderProps<AgentForm, 'subagents'>;
   currentAgentId: string;
-  maxSubagents: number;
   fileSharingEnabled?: boolean;
 }
 
 const AgentSubagents: React.FC<AgentSubagentsProps> = ({
   field,
   currentAgentId,
-  maxSubagents,
   fileSharingEnabled = false,
 }) => {
   const localize = useLocalize();
@@ -79,7 +77,7 @@ const AgentSubagents: React.FC<AgentSubagentsProps> = ({
 
   const addAgent = useCallback(
     (agentId: string) => {
-      if (!agentId || agentIds.length >= maxSubagents || agentIds.includes(agentId)) {
+      if (!agentId || agentIds.includes(agentId)) {
         return;
       }
 
@@ -88,7 +86,7 @@ const AgentSubagents: React.FC<AgentSubagentsProps> = ({
        * to persist the enable toggles before the selected roster. */
       setAgentIds([...agentIds, agentId]);
     },
-    [agentIds, maxSubagents, setAgentIds],
+    [agentIds, setAgentIds],
   );
 
   const removeAgentAt = (index: number) => {
@@ -103,7 +101,6 @@ const AgentSubagents: React.FC<AgentSubagentsProps> = ({
       icon={<Network className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
       title={localize('com_ui_agent_subagents')}
       subtitle={localize('com_ui_agent_subagents_subtitle')}
-      beta
       info={
         <>
           <p className="text-sm text-text-secondary">{localize('com_ui_agent_subagents_info')}</p>
@@ -147,11 +144,7 @@ const AgentSubagents: React.FC<AgentSubagentsProps> = ({
           )}
 
           <div className="flex flex-col gap-0.5">
-            <ListMeta
-              label={localize('com_ui_agent_subagents_agents')}
-              count={agentIds.length}
-              max={maxSubagents}
-            />
+            <ListMeta label={localize('com_ui_agent_subagents_agents')} />
 
             {agentIds.map((agentId, idx) => {
               const details = getAgent(agentId);
@@ -168,20 +161,12 @@ const AgentSubagents: React.FC<AgentSubagentsProps> = ({
               );
             })}
 
-            {agentIds.length < maxSubagents && (
-              <AddAgentSelect
-                options={options}
-                onSelect={addAgent}
-                placeholder={localize('com_ui_agent_subagents_add')}
-                ariaLabel={localize('com_ui_agent_subagents_add')}
-              />
-            )}
-
-            {agentIds.length >= maxSubagents && (
-              <p className="pt-1 text-center text-xs italic text-text-tertiary">
-                {localize('com_ui_agent_subagents_max', { 0: maxSubagents })}
-              </p>
-            )}
+            <AddAgentSelect
+              options={options}
+              onSelect={addAgent}
+              placeholder={localize('com_ui_agent_subagents_add')}
+              ariaLabel={localize('com_ui_agent_subagents_add')}
+            />
           </div>
 
           {nothingToSpawn && (

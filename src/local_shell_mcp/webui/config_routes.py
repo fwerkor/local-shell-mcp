@@ -50,7 +50,6 @@ def _endpoint_info(*, memory_available: bool = False) -> dict:
         "agents": {
             "order": 0, "type": "agents", "name": "Agents",
             "modelDisplayLabel": "Agent", "allowedProviders": list(configs),
-            "maxSubagents": 10,
             "capabilities": ["tools", "web_search", "subagents", "chain", "ask_user_question", "end_after_tools", "skills", *(["memory"] if memory_available else [])],
             "availableTools": [],
         },
