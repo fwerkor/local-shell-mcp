@@ -1150,8 +1150,21 @@ async def abort_generation(request: Request):
     protocol = request_protocol(request, payload, stored_version=generation.protocol_version)
     expected = payload.get("generationCreatedAt")
     if expected is not None and str(generation.generation_created_at) != str(expected):
+        # The chat client only treats a replaced abort as RUN_REPLACED when the
+        # JSON body carries that code and a v2 protocol echo.
+        if protocol == 2:
+            return JSONResponse({"code": "RUN_REPLACED", "generationProtocolVersion": protocol},
+                                status_code=409, headers=_generator_headers(protocol))
         raise HTTPException(409, detail="Generation identity mismatch")
     if generation.status not in {"running", "requires_action"}:
+        # Stop racing a natural terminal must ACK as settled so the client
+        # releases the parked submission instead of waiting on a 409.
+        if protocol == 2:
+            body = {"success": True, "settled": True, "code": "RUN_ALREADY_SETTLED",
+                    "generationProtocolVersion": protocol}
+            if generation.status in {"complete", "error", "aborted"}:
+                body["terminalStatus"] = generation.status
+            return JSONResponse(body, headers=_generator_headers(protocol))
         raise HTTPException(409, detail="Generation is not active")
     from .chat_goal import pause as pause_goal
     from .durable_tasks import cancel_run

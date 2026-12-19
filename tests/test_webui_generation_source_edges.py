@@ -174,6 +174,38 @@ async def test_source_generation_abort_terminal_missing_epoch_and_task_paths(con
 
 
 @pytest.mark.asyncio
+async def test_v2_abort_acks_settled_runs_and_replaced_identity(context):
+    _db, store, _profile, _started, app = context
+    done, _ = store.begin('local', {'text': 'closed', 'generationProtocolVersion': 2})
+    store.finish('local', done.run_id, status='complete', text='closed')
+    live, _ = store.begin('local', {'text': 'pending', 'generationProtocolVersion': 2})
+    headers = {'X-LibreChat-Generation-Protocol': '2'}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+        settled = await client.post('/api/agents/chat/abort', headers=headers, json={
+            'conversationId': done.conversation_id,
+            'generationCreatedAt': done.generation_created_at,
+            'generationProtocolVersion': 2,
+        })
+        assert settled.status_code == 200
+        assert settled.json() == {
+            'success': True, 'settled': True, 'code': 'RUN_ALREADY_SETTLED',
+            'terminalStatus': 'complete', 'generationProtocolVersion': 2,
+        }
+        replaced = await client.post('/api/agents/chat/abort', headers=headers, json={
+            'conversationId': live.conversation_id,
+            'generationCreatedAt': live.generation_created_at - 1,
+            'generationProtocolVersion': 2,
+        })
+        assert replaced.status_code == 409
+        assert replaced.json() == {'code': 'RUN_REPLACED', 'generationProtocolVersion': 2}
+        assert store.latest('local', live.conversation_id).status == 'running'
+        legacy = await client.post('/api/agents/chat/abort', json={
+            'conversationId': done.conversation_id,
+        })
+        assert legacy.status_code == 409
+
+
+@pytest.mark.asyncio
 async def test_source_generation_resume_validation_and_pending_question(context, monkeypatch):
     db, store, profile, started, app = context
     job, _ = store.begin('local', {'text': 'question'})
