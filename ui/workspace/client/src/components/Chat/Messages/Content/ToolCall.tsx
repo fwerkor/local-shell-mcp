@@ -480,7 +480,12 @@ export default function ToolCall({
                 'overflow-hidden rounded-lg border border-border-light bg-surface-secondary',
               )}
             >
-              <ToolCallInfo input={args ?? ''} output={output} attachments={attachments} />
+              <ToolCallInfo
+                input={args ?? ''}
+                output={output}
+                attachments={attachments}
+                toolName={function_name || name}
+              />
             </div>
           )}
         </div>
