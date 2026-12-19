@@ -1,4 +1,7 @@
+import { useMemo } from "react"
 import { theme } from "./theme"
+
+const JSON_DETECT_LIMIT = 32_768
 
 export type HighlightKind =
   | "plain"
@@ -61,9 +64,15 @@ export function highlightModeForFilename(filename = ""): HighlightMode {
   return "plain"
 }
 
+function looksLikeJson(text: string): boolean {
+  const start = text[0]
+  return start === "{" || start === "[" || start === "\"" || start === "-"
+    || (start >= "0" && start <= "9") || start === "t" || start === "f" || start === "n"
+}
+
 function isJson(text: string): boolean {
   const trimmed = text.trim()
-  if (!trimmed) return false
+  if (!trimmed || trimmed.length > JSON_DETECT_LIMIT || !looksLikeJson(trimmed)) return false
   try {
     JSON.parse(trimmed)
     return true
@@ -291,7 +300,10 @@ export function HighlightedText({
   mode?: HighlightMode
   baseColor?: string
 }) {
-  const tokens = tokenizeHighlightedText(content, filename, mode)
+  const tokens = useMemo(
+    () => tokenizeHighlightedText(content, filename, mode),
+    [content, filename, mode],
+  )
   return (
     <text>
       {tokens.map((token, index) => (
