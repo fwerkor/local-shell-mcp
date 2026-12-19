@@ -1,4 +1,4 @@
-import { widgetAnnouncement } from '~/components/Chat/Messages/Content/IntelligentUI/schema';
+import { widgetAnnouncement } from '~/components/Chat/Messages/Content/IntelligentUI/remark';
 import { useCallback, useEffect, useRef } from 'react';
 import { v4 } from 'uuid';
 import { useQueryClient } from '@tanstack/react-query';

@@ -1,137 +1,72 @@
-import ReactMarkdown from 'react-markdown';
-import { remarkIntelligentUI } from './remark';
 import React from 'react';
+import ReactMarkdown from 'react-markdown';
 import { fireEvent, render, screen } from '@testing-library/react';
 import IntelligentUI from './index';
-import { calculate, parseWidget, widgetAnnouncement } from './schema';
+import { progressKey, readProgress, saveProgress } from './progress';
+import { remarkIntelligentUI, widgetAnnouncement } from './remark';
+import { MAX_SOURCE, MAX_STATE, frameDocument } from './sandbox';
 
 let mockEnabled = true;
 let mockStreaming = false;
 const mockSetValue = jest.fn();
 jest.mock('recoil', () => ({ useRecoilValue: () => mockEnabled }));
 jest.mock('~/store', () => ({ intelligentUI: 'intelligentUI' }));
+jest.mock('~/store/serverPreferences', () => ({ serverPreferences: { accountId: 'me' } }));
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/Providers', () => ({
-  useMessageContext: () => ({ isSubmitting: mockStreaming, isLatestMessage: true, messageId: 'a' }),
+  useMessageContext: () => ({
+    isSubmitting: mockStreaming,
+    isLatestMessage: true,
+    messageId: 'a',
+    conversationId: 'c',
+  }),
 }));
 jest.mock('~/Providers/ChatFormContext', () => ({
   useOptionalChatFormContext: () => ({ getValues: () => 'draft', setValue: mockSetValue }),
 }));
 
-const chart = {
-  type: 'chart',
-  title: 'Latency',
-  labels: ['Mon', 'Tue'],
-  series: [{ name: 'p95', values: [-12, 8] }],
+const props = {
+  source: '<b>Example</b><script>lsm.save(42)</script>',
+  title: 'Counter',
+  phase: 'ready',
+  slot: '0',
 };
+const markdown = [
+  'Intro',
+  '```lsmui Counter',
+  props.source,
+  '```',
+  '```html',
+  '<p>source</p>',
+  '```',
+].join('\n');
+
+const originalChannel = globalThis.MessageChannel;
+beforeAll(() => {
+  // jsdom has no transferable ports. The Chromium test exercises the actual channel.
+  Object.defineProperty(globalThis, 'MessageChannel', {
+    configurable: true,
+    value: class {
+      port1 = { close: jest.fn(), postMessage: jest.fn() };
+      port2 = {};
+    },
+  });
+});
+afterAll(() => {
+  Object.defineProperty(globalThis, 'MessageChannel', {
+    configurable: true,
+    value: originalChannel,
+  });
+});
 
 beforeEach(() => {
   mockEnabled = true;
   mockStreaming = false;
   mockSetValue.mockClear();
+  localStorage.clear();
 });
 
-test('validates bounds and rejects unsupported blocks', () => {
-  expect(parseWidget(JSON.stringify(chart))?.type).toBe('chart');
-  expect(parseWidget(JSON.stringify({ ...chart, labels: ['Mon'] }))).toBeNull();
-  expect(parseWidget(JSON.stringify({ type: 'html', title: 'test', html: '<script>' }))).toBeNull();
-  expect(parseWidget(' '.repeat(25000) + JSON.stringify(chart))).toBeNull();
-  expect(parseWidget('{"type":"form","title":"t","fields":[]}')).toBeNull();
-});
-
-test('only evaluates bounded arithmetic with known inputs', () => {
-  expect(calculate('-(A + B) * 2 / .5', [1, 2])).toBe(-12);
-  for (const invalid of [
-    'A / 0',
-    'A + C',
-    '(A',
-    'A+',
-    'A B',
-    'alert(1)',
-    'A.constructor',
-    'A'.repeat(200),
-  ]) {
-    expect(calculate(invalid, [1])).toBeNull();
-  }
-});
-
-test('does not dump partial JSON while streaming and preserves malformed text on completion', () => {
-  mockStreaming = true;
-  const { rerender } = render(<IntelligentUI source={'{"type":'} />);
-  expect(screen.getByRole('status').textContent).toBe('com_iui_loading');
-  mockStreaming = false;
-  rerender(<IntelligentUI source={'{"type":'} />);
-  expect(screen.getByText('{"type":')).toBeTruthy();
-});
-
-test('switches views and keeps a static data table when disabled', () => {
-  const source = JSON.stringify(chart);
-  const { rerender, container } = render(<IntelligentUI source={source} />);
-  fireEvent.click(screen.getByRole('button', { name: 'com_iui_line' }));
-  expect(container.querySelector('polyline')).toBeTruthy();
-  fireEvent.change(screen.getByRole('slider'), { target: { value: '0' } });
-  expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toContain('Mon');
-  fireEvent.click(screen.getByRole('button', { name: 'com_iui_table' }));
-  expect(screen.getByRole('table')).toBeTruthy();
-  mockEnabled = false;
-  rerender(<IntelligentUI source={source} />);
-  expect(screen.queryByRole('button')).toBeNull();
-  expect(screen.getByText('-12')).toBeTruthy();
-});
-
-test('updates results locally and only appends to the existing draft on request', () => {
-  render(
-    <IntelligentUI
-      source={JSON.stringify({
-        type: 'form',
-        title: 'Cost',
-        fields: [{ type: 'slider', label: 'Days', min: 1, max: 10, value: 2 }],
-        results: [{ label: 'Total', formula: 'A*5' }],
-      })}
-    />,
-  );
-  fireEvent.change(screen.getByRole('slider'), { target: { value: '3' } });
-  expect(screen.getByText('15')).toBeTruthy();
-  expect(mockSetValue).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('com_iui_insert'));
-  expect(mockSetValue).toHaveBeenCalledWith(
-    'text',
-    'draft\nCost\nDays: 3\nTotal: 15',
-    expect.anything(),
-  );
-  fireEvent.click(screen.getByLabelText('com_iui_reset'));
-  expect(screen.getByText('10', { selector: 'output' })).toBeTruthy();
-});
-
-test('renders labels as text and reveals the explanation after a correct answer', () => {
-  const { container } = render(
-    <IntelligentUI
-      source={JSON.stringify({
-        type: 'quiz',
-        title: '<img src=x>',
-        options: ['x', 'y'],
-        answer: 'y',
-        explanation: 'Because',
-      })}
-    />,
-  );
-  expect(container.querySelector('img')).toBeNull();
-  fireEvent.click(screen.getByText('x'));
-  expect(screen.queryByText('Because')).toBeNull();
-  fireEvent.click(screen.getByText('y'));
-  expect(screen.getByText('Because')).toBeTruthy();
-});
-
-test('only the assistant markdown plugin converts widget fences', () => {
-  const markdown = [
-    'Summary',
-    '```lsmui',
-    JSON.stringify(chart),
-    '```',
-    '```json',
-    '{}',
-    '```',
-  ].join('\n');
+test('only the full assistant pipeline recognizes dedicated, top-level app fences', () => {
   const { rerender, container } = render(<ReactMarkdown>{markdown}</ReactMarkdown>);
   expect(container.querySelectorAll('pre')).toHaveLength(2);
   rerender(
@@ -144,35 +79,79 @@ test('only the assistant markdown plugin converts widget fences', () => {
       {markdown}
     </ReactMarkdown>,
   );
-  expect(screen.getByRole('region', { name: 'Latency' })).toBeTruthy();
+  expect(container.querySelector('iframe[title="Counter"]')).toBeTruthy();
   expect(container.querySelectorAll('pre')).toHaveLength(1);
+  expect(container.querySelector('script')).toBeNull();
+  expect(widgetAnnouncement(markdown)).toBe('Intro\nCounter\n```html\n<p>source</p>\n```');
 });
 
-test('multiple choice and free text can be edited before inserting', () => {
-  render(
-    <IntelligentUI
-      source={JSON.stringify({
-        type: 'form',
-        title: 'Plan',
-        fields: [
-          { type: 'choice', label: 'Cities', multiple: true, options: ['Paris', 'Rome', 'Milan'] },
-          { type: 'text', label: 'Notes' },
-        ],
-      })}
-    />,
+test('a shorter fence cannot activate an unfinished app', () => {
+  const { container } = render(
+    <ReactMarkdown
+      remarkPlugins={[remarkIntelligentUI]}
+      components={
+        { 'lsm-widget': IntelligentUI } as React.ComponentProps<typeof ReactMarkdown>['components']
+      }
+    >
+      {'````lsmui Counter\n' + props.source + '\n```'}
+    </ReactMarkdown>,
   );
-  for (const city of ['Paris', 'Rome', 'Milan', 'Rome']) fireEvent.click(screen.getByText(city));
-  fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'Train' } });
-  fireEvent.click(screen.getByText('com_iui_insert'));
-  expect(mockSetValue).toHaveBeenCalledWith(
-    'text',
-    'draft\nPlan\nCities: Paris, Milan\nNotes: Train',
-    expect.anything(),
-  );
+  expect(container.querySelector('iframe')).toBeNull();
+  expect(container.querySelector('code')?.textContent).toContain(props.source);
 });
 
-test('announces titles without narrating JSON or revealing quiz answers', () => {
-  const block = ['```lsmui', JSON.stringify(chart), '```'].join('\n');
-  expect(widgetAnnouncement('Summary\n' + block + '\nDone')).toBe('Summary\nLatency\nDone');
-  expect(widgetAnnouncement('```json\n{}\n```')).toBe('```json\n{}\n```');
+test('static streaming preview is replaced on completion, stop, resume and opt-out', () => {
+  mockStreaming = true;
+  const { rerender, container } = render(<IntelligentUI {...props} phase="partial" />);
+  const preview = container.querySelector('iframe');
+  expect(screen.getByRole('status')).toBeTruthy();
+  expect(screen.queryByLabelText('com_ui_stop')).toBeNull();
+  rerender(<IntelligentUI {...props} />);
+  const frame = container.querySelector('iframe');
+  expect(frame).not.toBe(preview);
+  expect(frame?.getAttribute('sandbox')).toBe('allow-scripts');
+  expect(frame?.getAttribute('srcdoc')).not.toContain(props.source);
+  fireEvent.click(screen.getByLabelText('com_ui_stop'));
+  expect(container.querySelector('iframe')).not.toBe(frame);
+  fireEvent.click(screen.getByLabelText('com_ui_run_code'));
+  const running = container.querySelector('iframe');
+  mockEnabled = false;
+  rerender(<IntelligentUI {...props} />);
+  expect(container.querySelector('iframe')).not.toBe(running);
+  expect(screen.queryByLabelText('com_ui_stop')).toBeNull();
+});
+
+test('oversized apps stay as escaped source', () => {
+  const { container } = render(
+    <IntelligentUI {...props} source={props.source + 'x'.repeat(MAX_SOURCE)} />,
+  );
+  expect(container.querySelector('iframe,script')).toBeNull();
+});
+
+test('the bootstrap uses a fresh nonce and denies resource loads and form actions', () => {
+  const doc = frameDocument();
+  expect(doc).not.toBe(frameDocument());
+  expect(doc).toContain("default-src 'none'");
+  expect(doc).toContain("form-action 'none'");
+  expect(doc).toContain("script-src-attr 'none'");
+  expect(doc).not.toContain('allow-same-origin');
+});
+
+test('progress belongs to one local account, chat, message, part, slot and app version', () => {
+  const key = progressKey('me', 'chat', 'msg', 1, '2', 'body');
+  saveProgress(key, 'saved');
+  expect(readProgress(key)).toBe('saved');
+  for (const other of [
+    progressKey('other', 'chat', 'msg', 1, '2', 'body'),
+    progressKey('me', 'new', 'msg', 1, '2', 'body'),
+    progressKey('me', 'chat', 'msg', 1, '2', 'edited'),
+    progressKey('me', 'chat', 'msg', 1, '3', 'body'),
+    progressKey(undefined, 'chat', 'msg', 1, '2', 'body'),
+  ]) {
+    expect(readProgress(other)).toBeNull();
+  }
+  saveProgress(key, 'x'.repeat(MAX_STATE + 1));
+  expect(readProgress(key)).toBe('saved');
+  saveProgress(key, null);
+  expect(readProgress(key)).toBeNull();
 });

@@ -16,7 +16,6 @@ import { Citation, CompositeCitation, HighlightedText } from '~/components/Web/C
 import { langSubset, remarkApproxTilde, remarkSingleDollarMath } from '~/utils';
 import { Artifact, artifactPlugin } from '~/components/Artifacts/Artifact';
 import { code, a, p, img, table } from './MarkdownComponents';
-import { remarkIntelligentUI } from './IntelligentUI/remark';
 import IntelligentUI from './IntelligentUI';
 import { unicodeCitation } from '~/components/Web';
 
@@ -48,7 +47,6 @@ export const getRemarkPlugins = (latexParsing = true): PluggableList => [
   ...(latexParsing ? [remarkSingleDollarMath] : []),
   unicodeCitation,
   mcpUIResourcePlugin,
-  remarkIntelligentUI,
 ];
 
 export const getRehypePlugins = (): PluggableList => [

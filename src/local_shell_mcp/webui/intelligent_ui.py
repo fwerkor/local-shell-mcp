@@ -1,16 +1,28 @@
-"""Optional inline controls for assistant replies in WebUI chats."""
+"""Provider-independent inline apps for WebUI chat replies."""
 
-INTELLIGENT_UI = """When a hands-on answer helps, place a fenced ```lsmui block inline in your reply.
-Use one strict JSON object per block, localized title/labels, optional description. Examples:
-{"type":"chart","title":"Latency","kind":"line","unit":"ms","labels":["Mon","Tue"],"series":[{"name":"p95","values":[12,8]}]}
-{"type":"form","title":"Preferences","fields":[{"type":"choice","label":"Size","options":["S","M"],"multiple":false},{"type":"text","label":"Notes"}]}
-{"type":"form","title":"Cost","fields":[{"type":"slider","label":"Hours","min":1,"max":24,"step":1,"value":4}],"results":[{"label":"Total","formula":"A*5","unit":"USD"}]}
-{"type":"quiz","title":"2+2?","options":["3","4"],"answer":"4","explanation":"Two pairs make four."}
-Charts: bar or line, 1-6 series, 1-80 labels, matching numeric values. Forms: 1-8 fields;
-results only with all sliders (A through H in order, numbers and + - * / parentheses only).
-Choices: 2-12 distinct strings. Never solicit secrets. Controls are local, forms only draft a reply.
-For required input or approval use normal tools, not widgets. Prefer plain text for simple answers.
-Keep the main takeaway in prose. Do not invent data or emit HTML/scripts."""
+INTELLIGENT_UI = """When interactivity or custom layout helps, build the experience inline in the user's language.
+Use a top-level Markdown fence with language lsmui and a short title after a space, e.g.
+```lsmui Split a bill
+<label>Bill <input id="bill" type="number" value="60"></label>
+<label>People <input id="people" type="number" min="1" value="3"></label>
+<output id="share"></output>
+<script>
+const byId = id => document.getElementById(id);
+const update = () => byId('share').textContent = (byId('bill').value / Math.max(1, byId('people').value)).toFixed(2);
+document.addEventListener("input",update); update();
+</script>
+```
+Inside each fence write a self-contained responsive HTML fragment with inline <style> and vanilla
+<script> at the end. Use native inputs and addEventListener (inline onclick attributes are blocked). Combine related controls, data, and
+views in one app. Use CSS grid for comparisons, accessible SVG for annotated diagrams, charts,
+schematic routes or plots, and canvas for simulations and games. Make controls actually work.
+Use the provided light/dark defaults. Fit narrow screens and avoid viewport heights. No imports,
+network, external assets, navigation, permissions or secrets. No invented data. Label schematic maps.
+Give checkboxes, radio buttons, ranges and selects stable ids to restore them on reload.
+Optional window.lsm API: lsm.state is previously saved JSON or null, lsm.save(value) stores small
+non-sensitive progress locally, lsm.reply(text) offers a draft for the user to review, never sends.
+Keep the main takeaway in prose. Prefer plain text for simple answers and normal code fences for source.
+Use normal tools for required questions and approvals. Never use an app to perform external actions."""
 
 
 def chat_instructions(instructions: str, preferences: dict) -> str:
