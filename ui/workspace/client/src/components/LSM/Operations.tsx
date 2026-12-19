@@ -59,7 +59,6 @@ export default function Operations({ section }: { section: View }) {
 
   const refresh = async () => {
     const version = ++requestVersion.current;
-    setPayload(null);
     setBusy(true);
     try {
       const path = section === 'sessions' ? 'logical-sessions' : section;
@@ -167,7 +166,7 @@ export default function Operations({ section }: { section: View }) {
         <h3 className="mb-3 text-sm font-semibold">{section === 'sessions' ? localize('com_lsm_session_history') : section === 'remotes' ? localize('com_lsm_workers') : localize('com_lsm_events')}</h3>
         {(() => {
           const items = section === 'sessions' ? sessionRows : section === 'remotes' ? remoteRows : auditRows;
-          if (!payload) return <p className="text-sm text-text-secondary">{localize('com_lsm_loading')}</p>;
+          if (!payload) return error ? null : <p className="text-sm text-text-secondary">{localize('com_lsm_loading')}</p>;
           if (items.length === 0) return <p className="text-sm text-text-secondary">{localize('com_lsm_nothing_to_display')}</p>;
           return items.map((item, i) => {
             const id = keyFor(item, i);
