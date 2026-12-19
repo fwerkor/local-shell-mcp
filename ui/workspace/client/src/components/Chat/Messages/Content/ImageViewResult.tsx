@@ -7,7 +7,7 @@ import {
   fetchImageViewBlob,
   imageViewSucceeded,
   imageViewTarget,
-} from './imageViewResult';
+} from './imageViewFetch';
 
 export default function ImageViewResult({
   input,

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import ImageViewResult from './ImageViewResult';
-import { fetchImageViewBlob } from './imageViewResult';
+import { fetchImageViewBlob } from './imageViewFetch';
 
 jest.mock('@librechat/client', () => ({
   Spinner: () => <div data-testid="spinner" />,
@@ -17,8 +17,8 @@ jest.mock('./Image', () => ({
 jest.mock('./ToolOutput', () => ({
   OutputRenderer: ({ text }: { text: string }) => <pre>{text}</pre>,
 }));
-jest.mock('./imageViewResult', () => ({
-  ...jest.requireActual('./imageViewResult'),
+jest.mock('./imageViewFetch', () => ({
+  ...jest.requireActual('./imageViewFetch'),
   fetchImageViewBlob: jest.fn(),
 }));
 

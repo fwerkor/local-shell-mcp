@@ -8,7 +8,7 @@ import { useLocalize, useExpandCollapse, useLazyCollapseBody } from '~/hooks';
 import UIResourceCarousel from './UIResourceCarousel';
 import { OutputRenderer } from './ToolOutput';
 import ImageViewResult from './ImageViewResult';
-import { isImageViewTool } from './imageViewResult';
+import { isImageViewTool } from './imageViewFetch';
 import { handleUIAction, cn } from '~/utils';
 
 function isSimpleObject(obj: unknown): obj is Record<string, string | number | boolean | null> {

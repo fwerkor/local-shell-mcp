@@ -4,7 +4,7 @@ import {
   imageViewSucceeded,
   imageViewTarget,
   isImageViewTool,
-} from './imageViewResult';
+} from './imageViewFetch';
 
 jest.mock('librechat-data-provider', () => ({
   apiBaseUrl: () => '',
@@ -18,7 +18,7 @@ const fetchAttachment = jest.mocked(request.authenticatedFetch);
 
 const PNG_HEADER = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
-describe('imageViewResult helpers', () => {
+describe('imageViewFetch helpers', () => {
   it('recognizes native image_view tool names', () => {
     expect(isImageViewTool('image_view')).toBe(true);
     expect(isImageViewTool('view_image')).toBe(true);
