@@ -132,18 +132,14 @@ def validate_graph_topology(graph: dict) -> None:
         reject("prompts in a branched graph must target result_agent_id.")
 
 
-def clean_subagents(value: Any, *, max_subagents: int = 10) -> dict:
+def clean_subagents(value: Any) -> dict:
     obj = _require(value, dict, "subagents")
     result = {key: _require(obj[key], bool, "subagents." + key)
               for key in ("enabled", "allowSelf", "shareFiles") if key in obj}
     if "agent_ids" in obj:
         result["agent_ids"] = _strings(obj["agent_ids"], "subagents.agent_ids")
-        if len(result["agent_ids"]) > max_subagents:
-            raise ValueError(f"agent_ids must contain at most {max_subagents} item(s)")
     if "graphs" in obj:
         graphs = _require(obj["graphs"], list, "subagents.graphs")
-        if len(graphs) > max_subagents:
-            raise ValueError(f"graphs must contain at most {max_subagents} item(s)")
         result["graphs"] = []
         for item in graphs:
             item = _require(item, dict, "graph")

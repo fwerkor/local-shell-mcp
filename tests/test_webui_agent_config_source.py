@@ -154,14 +154,46 @@ def test_authoring_schema_matches_original_zod_behavior():
             actual.append({"ok": False})
     for index, case in enumerate(cases):
         value = case["payload"].get("recursion_limit", ...)
+        subagents = case["payload"].get("subagents")
         if value is None:
             # A cleared limit is LSM's explicit "unlimited" sentinel.
             assert actual[index] == {"ok": True, "value": {"recursion_limit": None}}
         elif type(value) is int and value == 0 or type(value) is float and value == 1.5:
             # A configured limit must be a positive whole number.
             assert actual[index] == {"ok": False}
+        elif subagents == {"agent_ids": ["id"] * 11}:
+            # LSM no longer caps explicit subagent lists at the LibreChat default of 10.
+            assert actual[index] == {
+                "ok": True,
+                "value": {"subagents": {"agent_ids": ["id"] * 11}},
+            }
         else:
             assert actual[index] == expected[index]
+
+
+def test_orchestration_lists_accept_more_than_ten_targets():
+    ids = [f"agent-{index}" for index in range(12)]
+    graphs = []
+    for index in range(12):
+        first, last = f"g{index}-first", f"g{index}-last"
+        graphs.append({
+            "type": f"team-{index}",
+            "name": f"Team {index}",
+            "description": "Work",
+            "agent_ids": [first, last],
+            "edges": [{"from": first, "to": last, "edgeType": "direct"}],
+            "entry_agent_id": first,
+            "result_agent_id": last,
+        })
+    cleaned = clean_agent_config({
+        "agent_ids": ids,
+        "edges": [{"from": "root", "to": agent_id, "edgeType": "handoff"} for agent_id in ids],
+        "subagents": {"enabled": True, "allowSelf": False, "agent_ids": ids[:11], "graphs": graphs[:1]},
+    })
+    assert cleaned["agent_ids"] == ids
+    assert [edge["to"] for edge in cleaned["edges"]] == ids
+    assert cleaned["subagents"]["agent_ids"] == ids[:11]
+    assert len(clean_agent_config({"subagents": {"graphs": graphs}})["subagents"]["graphs"]) == 12
 
 
 def _parameter_cases():
