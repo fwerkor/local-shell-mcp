@@ -6,6 +6,12 @@ export function jobPageLabel(offset: number, count: number): string {
   return start === end ? String(start) : `${start}–${end}`;
 }
 
+/** Keep the job the user opened, even when it is not on the current page. */
+export function selectedJobId(selected: string, jobs: { job_id?: string }[]): string {
+  if (selected) return selected;
+  return jobs.find((job) => job.job_id)?.job_id || '';
+}
+
 export function jobStatusClass(status: string): string {
   if (status === 'running' || status === 'starting' || status === 'stopping' || status === 'retrying') {
     return 'text-status-success';
