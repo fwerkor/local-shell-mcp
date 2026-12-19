@@ -145,7 +145,7 @@ function Preview({
           <text fg={colors.accent} attributes={1} content={entry.name} />
           <text fg={theme.faint} content={`${directoryEntries.length} visible entries`} />
           <text fg={theme.borderBright} content="" />
-          {directoryEntries.slice(0, 30).map((item) => (
+          {directoryEntries.map((item) => (
             <box
               key={item.path}
               onMouseUp={(event) => {
