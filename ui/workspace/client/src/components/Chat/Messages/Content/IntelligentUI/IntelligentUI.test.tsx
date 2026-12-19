@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import { fireEvent, render, screen } from '@testing-library/react';
 import IntelligentUI from './index';
 import { progressKey, readProgress, saveProgress } from './progress';
+import { createMarkdownSplitter } from '../splitMarkdown';
 import { remarkIntelligentUI, widgetAnnouncement } from './remark';
 import { MAX_SOURCE, MAX_STATE, frameDocument } from './sandbox';
 
@@ -154,4 +155,28 @@ test('progress belongs to one local account, chat, message, part, slot and app v
   expect(readProgress(key)).toBe('saved');
   saveProgress(key, null);
   expect(readProgress(key)).toBeNull();
+});
+
+test.each([
+  ['blockquote', '> ```lsmui Demo\n> <b>Example</b>\n> ```', 1],
+  ['list', '- ```lsmui Demo\n  <b>Example</b>\n  ```', 1],
+  ['top level', '```lsmui Demo\n<b>Example</b>\n```', 0],
+] as const)('keeps the following code index stable for a %s fence', (_, example, index) => {
+  const split = createMarkdownSplitter();
+  const message = example + '\n\n```python\nprint(42)\n```';
+  split(example + '\n\n```python\n');
+  const blocks = split(message);
+  expect(blocks.map((block) => block.codeBlockCount)).toEqual([index, 1]);
+
+  // Reopening a completed reply renders all blocks in one Markdown tree.
+  const { container } = render(
+    <ReactMarkdown remarkPlugins={[remarkIntelligentUI]}>{message}</ReactMarkdown>,
+  );
+  const code = container.querySelectorAll('pre > code');
+  expect(code).toHaveLength(index + 1);
+  expect(code[index].className).toBe('language-python');
+
+  // A reference definition also forces the splitter to count the entire tree.
+  const whole = split(message + '\n\n[ref]: /docs');
+  expect(whole.map((block) => block.codeBlockCount)).toEqual([index + 1]);
 });

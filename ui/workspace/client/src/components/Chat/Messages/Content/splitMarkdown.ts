@@ -29,7 +29,7 @@ type MdastNode = {
 /**
  * Mirror the `code` component's decision for whether a fenced block renders as a
  * runnable CodeBlock (and therefore consumes a block index). Every fenced code
- * block does, except `lsmui`, `math` and `mermaid` fences, which have dedicated
+ * block does, except top-level `lsmui` and all `math` and `mermaid` fences, which have dedicated
  * renderers. mdast strips a fenced block's trailing newline, but
  * react-markdown/remark-rehype re-add it, so the `code` component never treats a
  * fenced block as single-line inline code regardless of its language — only true
@@ -42,12 +42,12 @@ const renderedCodeLang = (lang: string): string =>
  * Normalize the fence info string the same way the `code` component does — it
  * reads the language from `className` via `/language-(\w+)/`, so only the leading
  * word characters survive (`mermaid-js` → `mermaid`, `math-tex` → `math`). A
- * fence is executable (consumes a CodeBlock index) unless it is `lsmui` or normalizes to
- * `math` or `mermaid`, which have dedicated renderers.
+ * nested `lsmui` fence is ordinary code because remarkIntelligentUI only
+ * transforms direct children of the Markdown root.
  */
-const isExecutableCode = (lang: string): boolean => {
+const isExecutableCode = (lang: string, topLevel: boolean): boolean => {
   const normalized = renderedCodeLang(lang);
-  return lang !== 'lsmui' && normalized !== 'math' && normalized !== 'mermaid';
+  return !(topLevel && lang === 'lsmui') && normalized !== 'math' && normalized !== 'mermaid';
 };
 
 const containsDefinition = (node: MdastNode): boolean => {
@@ -62,6 +62,7 @@ const ARTIFACT_DIRECTIVE_TYPES = new Set(['containerDirective', 'leafDirective']
 const countWithin = (
   node: MdastNode,
   counts: { code: number; artifact: number; mermaid: number },
+  topLevel = true,
 ): void => {
   if (ARTIFACT_DIRECTIVE_TYPES.has(node.type) && node.name === 'artifact') {
     // artifactPlugin renders container (`:::artifact:::`) and leaf
@@ -74,7 +75,7 @@ const countWithin = (
     return;
   }
   if (node.type === 'code') {
-    if (isExecutableCode(node.lang ?? '')) {
+    if (isExecutableCode(node.lang ?? '', topLevel)) {
       counts.code += 1;
     } else if (renderedCodeLang(node.lang ?? '') === 'mermaid') {
       counts.mermaid += 1;
@@ -82,7 +83,7 @@ const countWithin = (
   }
   if (node.children) {
     for (const child of node.children) {
-      countWithin(child, counts);
+      countWithin(child, counts, false);
     }
   }
 };
