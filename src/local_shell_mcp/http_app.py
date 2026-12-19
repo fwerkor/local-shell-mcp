@@ -36,8 +36,6 @@ from .playwright_ops import browser_capture, browser_get_text, playwright_run_sc
 from .search_ops import grep, tree
 from .settings import get_settings
 from .shell_ops import (
-    PUBLIC_RUN_SHELL_TIMEOUT_CAP_S,
-    PUBLIC_TOOL_WATCHDOG_TIMEOUT_S,
     kill_shell,
     list_shells,
     public_run_shell,
@@ -51,52 +49,6 @@ from .skill_ops import (
     read_installed_skill_file,
 )
 from .version import version_info
-
-PUBLIC_TOOL_TIMEOUT_S = PUBLIC_TOOL_WATCHDOG_TIMEOUT_S
-DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S = 30
-BROWSER_HTTP_TOOL_WATCHDOG_TIMEOUT_S = 75
-LONG_HTTP_TOOL_WATCHDOG_TIMEOUT_S = PUBLIC_RUN_SHELL_TIMEOUT_CAP_S + 15
-LONG_RUNNING_HTTP_ROUTES = frozenset({
-    ("POST", "/tools/run_shell"),
-    ("POST", "/tools/playwright/run_script"),
-})
-NON_CANCELLABLE_HTTP_MUTATIONS = frozenset(
-    {
-        ("POST", "/tools/shell_start"),
-        ("POST", "/tools/shell_send"),
-        ("POST", "/tools/shell_kill"),
-        ("POST", "/tools/download/create"),
-        ("POST", "/tools/download/revoke"),
-        ("POST", "/tools/write_file"),
-        ("POST", "/tools/edit_file"),
-        ("POST", "/tools/delete"),
-    }
-)
-HTTP_TOOL_WATCHDOG_TIMEOUTS_S: dict[tuple[str, str], float | None] = {
-    ("GET", "/tools/skills_list"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/skill_load"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/skill_read_file"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/run_shell"): LONG_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/shell_start"): None,
-    ("POST", "/tools/shell_send"): None,
-    ("POST", "/tools/shell_read"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/shell_kill"): None,
-    ("GET", "/tools/shell_list"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/list_files"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/tree"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/glob"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/grep"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/read_file"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/write_file"): None,
-    ("POST", "/tools/edit_file"): None,
-    ("POST", "/tools/delete"): None,
-    ("POST", "/tools/download/create"): None,
-    ("GET", "/tools/download/list"): DEFAULT_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/download/revoke"): None,
-    ("POST", "/tools/browser/capture"): BROWSER_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/browser/text"): BROWSER_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-    ("POST", "/tools/playwright/run_script"): LONG_HTTP_TOOL_WATCHDOG_TIMEOUT_S,
-}
 
 
 class SkillLoadRequest(BaseModel):
@@ -189,47 +141,6 @@ def _install_exception_handlers(app: FastAPI) -> None:
             content={"ok": False, "error": "http_error", "message": exc.detail},
             headers=exc.headers,
         )
-
-
-def _install_tool_timeout_middleware(app: FastAPI) -> None:
-    @app.middleware("http")
-    async def tools_timeout_middleware(request: Request, call_next):  # noqa: ANN001
-        route_key = (request.method.upper(), request.url.path)
-        if route_key not in HTTP_TOOL_WATCHDOG_TIMEOUTS_S:
-            return await call_next(request)
-        if route_key in NON_CANCELLABLE_HTTP_MUTATIONS:
-            return await call_next(request)
-        route_timeout_s = HTTP_TOOL_WATCHDOG_TIMEOUTS_S[route_key]
-        if route_timeout_s is None:
-            return await call_next(request)
-        # Long-running explicit shell/script requests must not inherit the
-        # short watchdog used for ordinary REST tools.
-        timeout_s = (
-            route_timeout_s
-            if route_key in LONG_RUNNING_HTTP_ROUTES
-            else min(route_timeout_s, PUBLIC_TOOL_TIMEOUT_S)
-        )
-        try:
-            return await asyncio.wait_for(call_next(request), timeout=timeout_s)
-        except TimeoutError:
-            # Authentication and authorization failures should keep their original
-            # status even when an aggressively short watchdog fires first.
-            try:
-                principal_dep(request)
-            except HTTPException as exc:
-                return JSONResponse(
-                    status_code=exc.status_code,
-                    content={"ok": False, "error": "http_error", "message": exc.detail},
-                    headers=exc.headers,
-                )
-            return JSONResponse(
-                status_code=504,
-                content={
-                    "ok": False,
-                    "error": "tool_timeout",
-                    "message": f"{request.url.path} exceeded {timeout_s:g} second public tool timeout",
-                },
-            )
 
 
 def _register_status_routes(app: FastAPI) -> None:
@@ -445,7 +356,6 @@ def build_http_app() -> FastAPI:
     app.add_middleware(RequestBodyLimitMiddleware)
 
     _install_exception_handlers(app)
-    _install_tool_timeout_middleware(app)
     _register_status_routes(app)
     if not settings.disable_local:
         _register_skill_routes(app, settings)

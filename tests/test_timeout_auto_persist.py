@@ -16,7 +16,7 @@ import local_shell_mcp.tools as tools
 from local_shell_mcp.fs_ops import prune_temp_dir, temp_dir
 from local_shell_mcp.jobs import retry_job, run_job_with_timeout, tail_job
 from local_shell_mcp.settings import get_settings
-from local_shell_mcp.shell_ops import PUBLIC_RUN_SHELL_TIMEOUT_CAP_S
+from local_shell_mcp.shell_ops import clamp_timeout
 
 
 @pytest.fixture
@@ -233,8 +233,6 @@ async def test_completed_output_is_captured_before_zero_retention_pruning(
 @pytest.mark.parametrize("runner", ["local", "worker"])
 async def test_python_invalid_calls_leave_no_durable_script(runner, isolated_job_workspace):
     entrypoint = tools._run_python if runner == "local" else remote._run_python
-    with pytest.raises(ValueError, match="timeout_s"):
-        await entrypoint("print('x')", ".", PUBLIC_RUN_SHELL_TIMEOUT_CAP_S + 1, True)
     with pytest.raises(Exception, match="missing|not found|exist"):
         await entrypoint("print('x')", "nonexistent-subdirectory", 3, True)
     assert not list((get_settings().state_dir / "jobs" / "scripts").glob("*.py"))
@@ -254,13 +252,13 @@ async def test_python_failed_start_cleans_unreferenced_script(runner, isolated_j
     assert not list((get_settings().state_dir / "jobs" / "scripts").glob("*.py"))
 
 
-def test_opted_in_local_command_is_not_cancelled_by_tool_watchdog():
+def test_opted_in_local_command_is_not_cancelled_mid_start():
     for name in ("run_shell", "run_python"):
-        assert tools._public_tool_timeout_s(name, {"persist_on_timeout": True}) is None
-        assert tools._public_tool_timeout_s(
+        assert tools._tool_call_is_non_cancellable(name, {"persist_on_timeout": True}) is True
+        assert tools._tool_call_is_non_cancellable(
             name, {"persist_on_timeout": True, "machine": "worker"}
-        ) is None
-        assert tools._public_tool_timeout_s(name, {}) is not None
+        ) is True
+        assert tools._tool_call_is_non_cancellable(name, {}) is False
 
 
 @pytest.mark.asyncio
@@ -338,16 +336,9 @@ async def test_local_mcp_opt_in_returns_tracked_job(isolated_job_workspace):
     assert data["stdout"].strip() == "hello"
 
 
-@pytest.mark.asyncio
-async def test_invalid_public_timeout_does_not_start_job(monkeypatch, isolated_job_workspace):
-    async def should_not_start(*args):
-        raise AssertionError("timeout must be validated before job creation")
-
-    import local_shell_mcp.jobs as jobs
-
-    monkeypatch.setattr(jobs, "start_job", should_not_start)
-    with pytest.raises(ValueError, match="timeout_s must be"):
-        await run_job_with_timeout("echo no", ".", PUBLIC_RUN_SHELL_TIMEOUT_CAP_S + 1)
+def test_job_timeout_uses_configured_shell_limits():
+    assert clamp_timeout(None) == get_settings().default_timeout_s
+    assert clamp_timeout(get_settings().max_timeout_s + 1) == get_settings().max_timeout_s
 
 
 @pytest.mark.asyncio

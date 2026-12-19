@@ -31,9 +31,9 @@ from .shell_environment import filtered_subprocess_env
 from .shell_ops import (
     _effective_output_limit,
     check_command_policy,
+    clamp_timeout,
     kill_shell,
     list_shells,
-    public_run_shell_timeout,
     read_shell,
     start_shell,
     start_windows_job_runner,
@@ -1624,7 +1624,7 @@ async def run_job_with_timeout(
     The job must be persistent from the outset. Starting a fresh job after a
     conventional run_shell timeout could execute a mutation twice.
     """
-    timeout = public_run_shell_timeout(timeout_s)
+    timeout = clamp_timeout(timeout_s)
     output_limit = _effective_output_limit(max_output_bytes)
     started = time.monotonic()
     job = await start_job(

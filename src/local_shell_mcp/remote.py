@@ -75,13 +75,11 @@ from .search_ops import grep, tree
 from .settings import get_settings, safe_settings_dump
 from .shell_ops import (
     ENVIRONMENT_PROBE_TIMEOUT_S,
-    PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S,
-    PUBLIC_RUN_SHELL_TIMEOUT_CAP_S,
+    clamp_timeout,
     environment_probe_command,
     kill_shell,
     list_shells,
     public_run_shell,
-    public_run_shell_timeout,
     python_script_command,
     quote_shell_argument,
     quote_shell_executable,
@@ -2100,7 +2098,7 @@ async def _run_python(
 ) -> dict[str, Any]:
     _assert_worker_text_input_size("Python script", code)
     if persist_on_timeout:
-        public_run_shell_timeout(timeout_s)
+        clamp_timeout(timeout_s)
         resolve_path(cwd, must_exist=True)
         script = await to_thread(write_durable_python_script, code)
     else:
@@ -2121,7 +2119,7 @@ async def _run_python(
             await run_shell(
                 command,
                 cwd=cwd,
-                timeout_s=public_run_shell_timeout(timeout_s),
+                timeout_s=clamp_timeout(timeout_s),
                 max_output_bytes=1_000_000,
             )
         ).model_dump()
@@ -3062,8 +3060,6 @@ async def execute_worker_tool(tool: str, args: dict[str, Any]) -> Any:
 async def _execute_environment_worker_tool(tool: str, args: dict[str, Any]) -> Any:
     if tool == "environment_info":
         public_settings = safe_settings_dump()
-        public_settings["default_timeout_s"] = PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S
-        public_settings["max_timeout_s"] = PUBLIC_RUN_SHELL_TIMEOUT_CAP_S
         result = await run_shell(
             environment_probe_command(), cwd=".", timeout_s=ENVIRONMENT_PROBE_TIMEOUT_S
         )

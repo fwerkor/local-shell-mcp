@@ -6,44 +6,21 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import python_shell_command
-from fastapi.testclient import TestClient
-from mcp.types import CallToolResult, TextContent
+from mcp.types import CallToolResult
 
-import local_shell_mcp.http_app as http_app_module
 import local_shell_mcp.shell_ops as shell_ops_module
-import local_shell_mcp.tools as tools_module
 from local_shell_mcp.errors import PathNotFoundError
-from local_shell_mcp.http_app import build_http_app
 from local_shell_mcp.models import CommandResult
 from local_shell_mcp.settings import get_settings
 from local_shell_mcp.shell_ops import (
-    PUBLIC_RUN_SHELL_TIMEOUT_CAP_S,
-    PUBLIC_TOOL_WATCHDOG_TIMEOUT_S,
     _close_process_transport,
-    public_run_shell_timeout,
+    clamp_timeout,
     resize_shell,
     run_shell,
     send_shell,
 )
 from local_shell_mcp.tmux_helper import TmuxSelection
 from local_shell_mcp.tools import build_mcp
-
-
-def _mcp_error_text(result: CallToolResult) -> str:
-    assert result.isError is True
-    return next(item.text for item in result.content if isinstance(item, TextContent))
-
-
-def test_public_tool_watchdog_allows_shell_timeout_cleanup():
-    assert PUBLIC_RUN_SHELL_TIMEOUT_CAP_S == 3600
-    assert PUBLIC_TOOL_WATCHDOG_TIMEOUT_S == 130
-    assert tools_module.PUBLIC_TOOL_TIMEOUT_S == 130
-    assert http_app_module.PUBLIC_TOOL_TIMEOUT_S == 130
-    assert tools_module._public_tool_timeout_s("run_shell", {"timeout_s": 3600}) == 3615
-    assert (
-        tools_module._public_tool_timeout_s("run_shell", {"timeout_s": 3600, "machine": "worker"})
-        == 3750
-    )
 
 
 @pytest.mark.asyncio
@@ -120,15 +97,15 @@ async def test_timeout_drains_output_from_late_registered_process(tmp_path, monk
 
 
 @pytest.mark.asyncio
-async def test_run_shell_tool_rejects_timeout_above_public_cap(tmp_path, monkeypatch):
+async def test_run_shell_tool_clamps_timeout_above_max(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
     get_settings.cache_clear()
 
-    response = await build_mcp().call_tool("run_shell", {"command": "echo ok", "timeout_s": 3601})
-    assert isinstance(response, CallToolResult)
-    payload = _mcp_error_text(response)
-
-    assert "timeout_s must be <= 3600 seconds for public run_shell" in payload
+    response = await build_mcp().call_tool(
+        "run_shell", {"command": python_shell_command("print('ok')"), "timeout_s": 3601}
+    )
+    assert response[1]["ok"] is True
+    assert response[1]["data"]["stdout"].strip() == "ok"
 
 
 @pytest.mark.asyncio
@@ -159,91 +136,21 @@ async def test_run_python_tool_accepts_one_hour_timeout(tmp_path, monkeypatch):
     assert "ok" not in response[1]["data"]
 
 
-@pytest.mark.asyncio
-async def test_mcp_tool_watchdog_returns_handled_timeout(tmp_path, monkeypatch):
+def test_run_shell_timeout_uses_configured_default(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setitem(tools_module.PUBLIC_TOOL_TIMEOUT_OVERRIDES_S, "file_tree", 0.01)
+    monkeypatch.setenv("LOCAL_SHELL_MCP_DEFAULT_TIMEOUT_S", "45")
     get_settings.cache_clear()
 
-    async def hanging_tree(cwd: str = ".", depth: int = 3, max_entries: int = 500):  # noqa: ARG001
-        await asyncio.sleep(5)
-
-    monkeypatch.setattr(tools_module, "tree", hanging_tree)
-
-    response = await build_mcp().call_tool("file_tree", {"cwd": "."})
-    assert isinstance(response, CallToolResult)
-    payload = _mcp_error_text(response)
-
-    assert "file_tree exceeded 0.01 second public tool timeout" in payload
+    assert clamp_timeout(None) == 45
+    assert clamp_timeout(0) == 45
 
 
-def test_rest_tool_watchdog_returns_timeout(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("LOCAL_SHELL_MCP_AUTH_MODE", "none")
-    monkeypatch.setattr(http_app_module, "PUBLIC_TOOL_TIMEOUT_S", 0.01)
-    get_settings.cache_clear()
-
-    async def hanging_tree(cwd: str = ".", depth: int = 3, max_entries: int = 500):  # noqa: ARG001
-        await asyncio.sleep(5)
-
-    monkeypatch.setattr(http_app_module, "tree", hanging_tree)
-
-    response = TestClient(build_http_app()).post("/tools/tree", json={"cwd": "."})
-
-    assert response.status_code == 504
-    assert response.json()["error"] == "tool_timeout"
-
-
-def test_rest_tool_watchdog_times_out_sync_tool(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("LOCAL_SHELL_MCP_AUTH_MODE", "none")
-    monkeypatch.setattr(http_app_module, "PUBLIC_TOOL_TIMEOUT_S", 0.01)
-    get_settings.cache_clear()
-
-    def blocking_list_dir(*args, **kwargs):  # noqa: ANN002, ANN003, ARG001
-        time.sleep(0.2)
-        return []
-
-    monkeypatch.setattr(http_app_module, "list_dir", blocking_list_dir)
-
-    response = TestClient(build_http_app()).post("/tools/list_files", json={"path": "."})
-
-    assert response.status_code == 504
-    assert response.json()["error"] == "tool_timeout"
-
-
-@pytest.mark.asyncio
-async def test_mcp_tool_watchdog_times_out_sync_tool(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setitem(tools_module.PUBLIC_TOOL_TIMEOUT_OVERRIDES_S, "file_list", 0.01)
-    get_settings.cache_clear()
-
-    def blocking_list_dir(*args, **kwargs):  # noqa: ANN002, ANN003, ARG001
-        time.sleep(0.2)
-        return []
-
-    monkeypatch.setattr(tools_module, "list_dir", blocking_list_dir)
-
-    response = await build_mcp().call_tool("file_list", {"path": "."})
-    assert isinstance(response, CallToolResult)
-    payload = _mcp_error_text(response)
-
-    assert "file_list exceeded 0.01 second public tool timeout" in payload
-
-
-def test_public_run_shell_timeout_uses_ten_second_default(tmp_path, monkeypatch):
-    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("LOCAL_SHELL_MCP_DEFAULT_TIMEOUT_S", "3600")
-    get_settings.cache_clear()
-
-    assert public_run_shell_timeout(None) == 10
-
-
-def test_public_run_shell_timeout_allows_explicit_cap(tmp_path, monkeypatch):
+def test_run_shell_timeout_clamps_to_configured_max(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
     get_settings.cache_clear()
 
-    assert public_run_shell_timeout(3600) == 3600
+    assert clamp_timeout(3600) == 3600
+    assert clamp_timeout(3601) == 3600
 
 
 @pytest.mark.asyncio
