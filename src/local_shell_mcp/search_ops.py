@@ -69,8 +69,13 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
                     stopped_early = True
                     proc.terminate()
                     break
-        with suppress(asyncio.TimeoutError, TimeoutError):
+        try:
             await asyncio.wait_for(proc.wait(), timeout=2 if stopped_early else 60)
+        except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
+            timed_out = True
+            proc.terminate()
+            with suppress(Exception):
+                await proc.wait()
     except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
         timed_out = True
         proc.terminate()
@@ -90,7 +95,8 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
         "ok": (not timed_out) and (stopped_early or proc.returncode in {0, 1}),
         "matches": matches,
         "count": len(matches),
-        "truncated": stopped_early or stderr_truncated,
+        "truncated": stopped_early or stderr_truncated or timed_out,
+        "timed_out": timed_out,
         "stderr": stderr_bytes.decode(errors="replace"),
     }
 

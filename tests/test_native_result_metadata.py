@@ -49,7 +49,7 @@ BROWSER = {
     ("file_list", {}, [{"path": "a", "type": "dir", "size": None, "modified": 1},
                         {"path": "b", "type": "link", "size": 2, "modified": 1, "target": "a"}],
      [{"path": "a", "type": "dir"}, {"path": "b", "type": "link", "size": 2, "target": "a"}]),
-    ("file_grep", {}, {"ok": True, "matches": [{"text": "x"}], "count": 1, "stderr": "", "truncated": False},
+    ("file_grep", {}, {"ok": True, "matches": [{"text": "x"}], "count": 1, "stderr": "", "truncated": False, "timed_out": False},
      {"matches": [{"text": "x"}]}),
     ("file_tree", {}, {"exists": True, "is_directory": True, "root": "a", "entries": ["b"],
                        "count": 1, "truncated": False}, {"root": "a", "entries": ["b"]}),
@@ -135,9 +135,11 @@ def test_keep_errors_truncation_and_nondefault_metadata():
     truncated = {**FILE, "bytes_read": 3, "truncated_bytes": 2, "truncated": True, "sha256": None}
     result = compact_native_result("file_read", {}, envelope(truncated))["data"]
     assert result["truncated"] and result["truncated_bytes"] == 2 and result["bytes_read"] == 3
-    warning = {"ok": True, "matches": [], "count": 0, "stderr": "warning", "truncated": True}
+    warning = {"ok": True, "matches": [], "count": 0, "stderr": "warning", "truncated": True, "timed_out": False}
     assert compact_native_result("file_grep", {}, envelope(warning))["data"] == {
         "matches": [], "stderr": "warning", "truncated": True}
+    timed_out = {"ok": False, "matches": [], "count": 0, "stderr": "", "truncated": True, "timed_out": True}
+    assert compact_native_result("file_grep", {}, envelope(timed_out)) == envelope(timed_out)
     raw = envelope({"job": {"job_id": "other", "status": "failed", "error": "failure",
                             "exit_code": 1, "log_truncated": True, "attempts": 2}, "output": "error"})
     assert compact_native_result("job_tail", {"job_id": "j"}, raw) == raw

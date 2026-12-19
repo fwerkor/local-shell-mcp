@@ -155,6 +155,7 @@ async def test_grep_cleans_up_cancelled_stderr_reader(tmp_path, monkeypatch):
     result = await grep("needle", cwd=".", regex=False)
 
     assert result["ok"] is True
+    assert result["timed_out"] is False
     assert events == ["transport-close"]
 
 
@@ -188,7 +189,62 @@ async def test_grep_returns_first_matches_when_output_is_large(tmp_path, monkeyp
 
     assert result["ok"] is True
     assert result["truncated"] is True
+    assert result["timed_out"] is False
     assert [item["line"] for item in result["matches"]] == [1, 2, 3]
+
+
+@pytest.mark.asyncio
+async def test_grep_reports_timeout_and_partial_results(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+
+    class FakeStdout:
+        async def readline(self):
+            await asyncio.Event().wait()
+            return b""
+
+    class FakeStderr:
+        async def read(self, limit):  # noqa: ARG002
+            return b""
+
+    class FakeTransport:
+        def close(self):
+            return None
+
+    class FakeProcess:
+        stdin = None
+        stdout = FakeStdout()
+        stderr = FakeStderr()
+        returncode = None
+        _transport = FakeTransport()
+
+        async def wait(self):
+            return self.returncode
+
+        def terminate(self):
+            self.returncode = -15
+
+    async def fake_create_subprocess_exec(*args, **kwargs):  # noqa: ANN002, ANN003, ARG001
+        return FakeProcess()
+
+    real_wait_for = asyncio.wait_for
+
+    async def fake_wait_for(awaitable, timeout):
+        if timeout == 60:
+            if asyncio.iscoroutine(awaitable):
+                awaitable.close()
+            raise TimeoutError
+        return await real_wait_for(awaitable, timeout)
+
+    monkeypatch.setattr(search_ops_module.asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+    monkeypatch.setattr(search_ops_module.asyncio, "wait_for", fake_wait_for)
+
+    result = await grep("needle", cwd=".", regex=False)
+
+    assert result["ok"] is False
+    assert result["timed_out"] is True
+    assert result["truncated"] is True
+    assert result["matches"] == []
 
 
 @pytest.mark.asyncio
