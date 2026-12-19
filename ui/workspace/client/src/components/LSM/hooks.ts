@@ -8,7 +8,7 @@ export function controllerKey(route: string, params: RecordValue = {}) {
 
 export function useControllerQuery<T>(
   route: string, params: Record<string, string | number | undefined> = {},
-  options: { enabled?: boolean; refetchInterval?: number | false } = {},
+  options: { enabled?: boolean; refetchInterval?: number | false; staleTime?: number } = {},
 ) {
   return useQuery({
     queryKey: controllerKey(route, params),

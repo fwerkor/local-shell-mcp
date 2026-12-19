@@ -46,7 +46,7 @@ function DirectoryTree({ machine, path, depth = 0, selected, onSelect, onFile, o
   onSelect: (path: string) => void; onFile: (path: string) => void; onMenu: (e: React.MouseEvent, path: string, directory: boolean) => void;
 }) {
   const localize = useLocalize();
-  const query = useControllerQuery<Listing>('files', { machine, path, include_parent: 'false' });
+  const query = useControllerQuery<Listing>('files', { machine, path, include_parent: 'false' }, { staleTime: 15_000 });
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const entries = query.data?.entries ?? [];
   return <div role={depth ? 'group' : 'tree'}>
@@ -138,7 +138,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   const workbench = useRef<HTMLDivElement>(null);
   const tab = tabs.find(t => t.id === active);
   const windows = useControllerQuery<{ windows?: RecordValue[]; available?: boolean; reason?: string }>('gui/windows', { machine }, { enabled: desktopPicker && !!machine });
-  const listing = useControllerQuery<Listing>('files', { machine, path: root, include_parent: 'false' }, { enabled: treeOpen && !!machine });
+  const listing = useControllerQuery<Listing>('files', { machine, path: root, include_parent: 'false' }, { enabled: treeOpen && !!machine, staleTime: 15_000 });
   useEffect(() => { setRootInput(root); setSelectedPath(''); setMenu(null); setComposer(null); }, [machine, root]);
   useEffect(() => { setPanel(panelFor(initialSection)); if (initialSection === 'desktop') setDesktopPicker(true); }, [initialSection]);
   useEffect(() => {
