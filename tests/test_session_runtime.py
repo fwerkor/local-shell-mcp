@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 import time
 
@@ -457,6 +458,38 @@ def test_shared_backend_refreshes_sessions_across_controller_instances(tmp_path,
         second.manage("user", action="report", session_id=session_id, summary="fresh state")
         refreshed = first.manage("user", action="get", session_id=session_id)
         assert refreshed["progress"]["summary"] == "fresh state"
+    finally:
+        get_settings.cache_clear()
+        clear_memory_state()
+
+
+def test_shared_backend_skips_reparsing_unchanged_session_payloads(tmp_path, monkeypatch):
+    clear_memory_state()
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND", "redis")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND_URL", "redis://state.test/0")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND_PREFIX", "shared-session-cache-test")
+    get_settings.cache_clear()
+    shared_store = MemoryStateStore("shared-session-cache-test")
+    monkeypatch.setattr("local_shell_mcp.session_runtime.get_state_store", lambda: shared_store)
+    try:
+        manager = SessionRuntimeManager()
+        started = manager.manage("user", action="start", objective="Cached task")
+        session_id = started["session_id"]
+        parses = {"count": 0}
+        original_loads = json.loads
+
+        def counting_loads(raw, *args, **kwargs):
+            parses["count"] += 1
+            return original_loads(raw, *args, **kwargs)
+
+        monkeypatch.setattr("local_shell_mcp.session_runtime.json.loads", counting_loads)
+        first = manager.list_sessions(subject="user")
+        second = manager.list_sessions(subject="user")
+        assert first[0]["session_id"] == session_id
+        assert second[0]["objective"] == "Cached task"
+        assert parses["count"] == 0
     finally:
         get_settings.cache_clear()
         clear_memory_state()

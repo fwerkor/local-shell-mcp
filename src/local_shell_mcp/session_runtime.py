@@ -198,6 +198,7 @@ class SessionRuntimeManager:
         self._state_dir_override = state_dir
         self._loaded_storage: tuple[str, ...] | None = None
         self._sessions: dict[str, LogicalSession] = {}
+        self._session_payloads: dict[str, bytes] = {}
 
     def _state_store(self):  # noqa: ANN202
         if self._state_dir_override is not None:
@@ -221,6 +222,7 @@ class SessionRuntimeManager:
             return
         store = self._state_store()
         loaded_sessions: dict[str, LogicalSession] = {}
+        loaded_payloads: dict[str, bytes] = {}
         for key in store.list_keys("sessions/"):
             if not key.endswith(".json"):
                 continue
@@ -239,7 +241,9 @@ class SessionRuntimeManager:
             ):
                 continue
             loaded_sessions[session.session_id] = session
+            loaded_payloads[session.session_id] = raw
         self._sessions = loaded_sessions
+        self._session_payloads = loaded_payloads
         self._loaded_storage = signature
 
     def _uses_shared_state_backend(self) -> bool:
@@ -248,10 +252,14 @@ class SessionRuntimeManager:
     def _load_session_from_store_locked(self, session_id: str) -> LogicalSession | None:
         raw = self._state_store().read_bytes(f"sessions/{session_id}.json")
         if raw is None:
+            self._session_payloads.pop(session_id, None)
             return None
+        cached = self._sessions.get(session_id)
+        if cached is not None and self._session_payloads.get(session_id) == raw:
+            return cached
         try:
             payload = json.loads(raw.decode("utf-8"))
-            return self._session_from_payload(payload)
+            session = self._session_from_payload(payload)
         except (
             OSError,
             UnicodeDecodeError,
@@ -259,7 +267,10 @@ class SessionRuntimeManager:
             TypeError,
             json.JSONDecodeError,
         ):
+            self._session_payloads.pop(session_id, None)
             return None
+        self._session_payloads[session_id] = raw
+        return session
 
     def _refresh_session_locked(self, session_id: str) -> None:
         if not self._uses_shared_state_backend():
@@ -483,6 +494,7 @@ class SessionRuntimeManager:
             separators=(",", ":"),
         ).encode("utf-8") + b"\n"
         self._state_store().write_bytes(f"sessions/{session.session_id}.json", data)
+        self._session_payloads[session.session_id] = data
 
     def _restore_snapshot_locked(
         self, snapshot: LogicalSession, exc: Exception, *, context: str
