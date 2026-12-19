@@ -1,6 +1,13 @@
 import { truncateTerminalText } from "./terminal-output"
 import { theme } from "./theme"
 
+export function statusDotColor(status: string): string {
+  const normalized = status.trim().toLowerCase()
+  if (normalized.startsWith("connection failed")) return theme.red
+  if (normalized.startsWith("connecting")) return theme.yellow
+  return theme.green
+}
+
 export function StatusBar({
   status,
   online,
@@ -27,7 +34,7 @@ export function StatusBar({
         backgroundColor: theme.canvas,
       }}
     >
-      <text fg={theme.green} content="● " />
+      <text fg={statusDotColor(status)} content="● " />
       <text fg={theme.muted} content={count} />
       <text fg={theme.faint} content={separator} />
       <text fg={theme.muted} content={visibleStatus} />
