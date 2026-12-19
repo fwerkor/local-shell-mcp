@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { OptimizedBuffer, Renderable } from "@opentui/core"
-import { drawClippedSuperSampleBuffer } from "./image-preview"
+import { decodeImagePreviewPixels, drawClippedSuperSampleBuffer } from "./image-preview"
 
 describe("image preview rendering", () => {
   test("clips supersampled pixels to the render box", () => {
@@ -45,5 +45,19 @@ describe("image preview rendering", () => {
 
     expect(() => drawClippedSuperSampleBuffer(buffer, renderable, new Uint8Array(16), 2)).toThrow("draw failed")
     expect(popped).toBe(true)
+  })
+
+  test("decodes a bounded RGBA preview once dimensions match", () => {
+    const rgba = Buffer.from(new Uint8Array(2 * 1 * 4)).toString("base64")
+    const decoded = decodeImagePreviewPixels({ rgba, width: 2, height: 1 })
+    expect(decoded.ok).toBe(true)
+    if (decoded.ok) {
+      expect(decoded.pixelWidth).toBe(2)
+      expect(decoded.pixels.byteLength).toBe(8)
+    }
+    expect(decodeImagePreviewPixels({ rgba, width: 3, height: 1 })).toEqual({
+      ok: false,
+      detail: "Invalid image preview dimensions",
+    })
   })
 })
