@@ -43,6 +43,8 @@ Nelle impostazioni del canale scegli Integrazione plugin (rilevamento automatico
 
 Il precedente canale Codex integrato è stato ritirato. Autorizza nuovamente un canale account esistente con un plugin compatibile per mantenere il nome e i riferimenti alle conversazioni. Le vecchie credenziali non vengono importate automaticamente.
 
+I canali plugin aggiornano gli elenchi di modelli salvati con lo stesso ciclo di dieci minuti del Controller. Resta disponibile un aggiornamento manuale. Se il rilevamento non riesce, vengono conservati i dati modello salvati in precedenza. Se un plugin V1 usa il catalogo pubblico models.dev, quel catalogo continua a usare la cache condivisa di sei ore.
+
 ## Scoperta dei modelli e limiti legati al contesto
 
 È possibile abilitare la scoperta automatica per richiedere informazioni sul modello al fornitore. Il controller aggiorna tali informazioni periodicamente (attualmente ogni dieci minuti); è anche possibile effettuare aggiornamenti manuali. I dati non trovati vengono comunque conservati. Se il fornitore non dispone di un endpoint per l’elenco dei modelli compatibili, è necessario disattivare la funzione di scoperta e inserire manualmente gli identificatori dei modelli, uno per riga.

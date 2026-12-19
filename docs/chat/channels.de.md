@@ -43,6 +43,8 @@ Wähle in den Kanaleinstellungen die Plugin-Integration (V1/V2-Provider-Plugins 
 
 Der frühere integrierte Codex-Kanal wurde eingestellt. Autorisiere einen vorhandenen Kontokanal mit einem kompatiblen Plugin erneut, um seinen Namen und Konversationsverweise zu behalten. Alte Zugangsdaten werden nicht automatisch importiert.
 
+Plugin-Kanäle aktualisieren ihre gespeicherten Modelllisten im gleichen Zehn-Minuten-Takt des Controllers. Eine manuelle Aktualisierung bleibt möglich. Bei einem Fehler bleiben die zuletzt gespeicherten Modelldaten erhalten. Wenn ein V1-Plugin auf den öffentlichen models.dev-Katalog zurückfällt, gilt weiterhin der gemeinsame Sechs-Stunden-Cache.
+
 ## Entdeckung von Modellen und Kontextbegrenzungen
 
 Ermöglichen Sie die automatische Erforschung, um Informationen über das Modell vom Anbieter zu erhalten. Der Controller aktualisiert diese Daten regelmäßig – derzeit alle zehn Minuten. Es ist auch möglich, die Daten manuell zu aktualisieren. Bei Fehlern bei der Erforschung werden die bisher gespeicherten Modelldaten beibehalten. Falls der Anbieter kein kompatibles Endpunkt für die Listung von Modellen hat, sollten Sie die Erforschung deaktivieren und die Modellidentifikatoren manuell eingeben – jeweils eine Identifikationsnummer pro Zeile.

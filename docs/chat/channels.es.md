@@ -43,6 +43,8 @@ En la configuración del canal, selecciona Integración de complementos (detecci
 
 El antiguo canal Codex integrado se ha retirado. Vuelve a autorizar un canal de cuenta existente con un complemento compatible para conservar su nombre y las referencias de conversación. Las credenciales antiguas no se importan automáticamente.
 
+Los canales de complemento actualizan sus listas de modelos guardadas con el mismo ciclo de diez minutos del Controller. Sigue disponible una actualización manual. Si falla el descubrimiento, se conservan los datos de modelo guardados anteriormente. Si un complemento V1 recurre al catálogo público models.dev, ese catálogo sigue usando la caché compartida de seis horas.
+
 ## Modelo de descubrimiento y limitaciones del contexto
 
 Habilite el descubrimiento automático para solicitar información sobre los modelos del proveedor. El controlador actualiza esta información periódicamente (actualmente cada diez minutos); también es posible realizar una actualización manual. En caso de fallo en el proceso de descubrimiento, los datos del modelo guardados anteriormente se mantienen. Si el proveedor no cuenta con un endpoint compatible para listar los modelos, desactive el proceso de descubrimiento y introduzca los identificadores de los modelos manualmente, uno por línea.

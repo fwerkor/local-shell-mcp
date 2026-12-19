@@ -43,6 +43,8 @@ W ustawieniach kanału wybierz Integrację wtyczek (wtyczki dostawców V1/V2 są
 
 Dawny wbudowany kanał Codex został wycofany. Ponownie autoryzuj istniejący kanał konta za pomocą zgodnej wtyczki, aby zachować jego nazwę i odwołania do rozmów. Stare dane uwierzytelniające nie są importowane automatycznie.
 
+Kanały wtyczek odświeżają zapisane listy modeli w tym samym dziesięciominutowym cyklu Controllera. Ręczne odświeżanie pozostaje dostępne. Nieudane wykrywanie zachowuje wcześniej zapisane dane modeli. Jeśli wtyczka V1 korzysta z publicznego katalogu models.dev, katalog ten nadal używa wspólnej sześciogodzinnej pamięci podręcznej.
+
 ## Oznaczanie modeli i ograniczenia kontekstowe
 
 Włącz automatyczne odkrywanie, aby uzyskać informacje o modelach od dostawcy. Kontroler aktualizuje te dane regularnie (obecnie co dziesięć minut); możliwe jest również manualne aktualizowanie danych. W przypadku niepowodzenia w odkrywaniu, dane z wcześniej zapisanych modeli pozostają zachowane. Jeśli dostawca nie posiada kompatybilnego endpointu do przesyłania listy modeli, wyłącz funkcję odkrywania i wprowadź identyfikatory modeli ręcznie, po jednym na wiersz.

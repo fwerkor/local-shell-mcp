@@ -43,6 +43,8 @@ Trong cài đặt kênh, chọn Tích hợp plugin (tự động phát hiện pl
 
 Kênh Codex tích hợp trước đây đã ngừng hoạt động. Xác thực lại kênh tài khoản hiện có bằng plugin tương thích để giữ tên và tham chiếu hội thoại. Thông tin xác thực cũ không được nhập tự động.
 
+Kênh plugin làm mới danh sách mô hình đã lưu theo cùng chu kỳ mười phút của Controller. Vẫn có thể làm mới thủ công. Nếu khám phá thất bại, dữ liệu mô hình đã lưu trước đó được giữ lại. Nếu plugin V1 dùng danh mục công khai models.dev, danh mục đó vẫn dùng bộ nhớ đệm dùng chung sáu giờ.
+
 ## Mô hình khám phá và các giới hạn liên quan đến bối cảnh
 
 Hãy bật tính năng tự động tìm kiếm để yêu cầu thông tin về mô hình từ nhà cung cấp dịch vụ. Thực thể Controller sẽ tự động cập nhật thông tin này định kỳ (hiện tại là mỗi mười phút). Người dùng cũng có thể tự động cập nhật thông tin đó. Nếu việc tìm kiếm không thành công, dữ liệu về mô hình vẫn được lưu giữ như trước. Nếu nhà cung cấp dịch vụ không có endpoint để truy xuất danh sách các mô hình phù hợp, hãy tắt tính năng tự động tìm kiếm và nhập các mã định danh của mô hình một lần cho mỗi dòng.

@@ -43,6 +43,8 @@ Di pengaturan kanal, pilih Integrasi plugin (plugin penyedia V1/V2 terdeteksi ot
 
 Kanal Codex bawaan sebelumnya telah dihentikan. Otorisasi ulang kanal akun yang ada dengan plugin kompatibel agar nama dan referensi percakapan tetap terjaga. Kredensial lama tidak diimpor otomatis.
 
+Kanal plugin memperbarui daftar model tersimpan pada jadwal Controller yang sama setiap sepuluh menit. Penyegaran manual tetap tersedia. Jika penemuan gagal, data model yang tersimpan sebelumnya tetap dipertahankan. Jika plugin V1 memakai katalog publik models.dev, katalog itu tetap memakai cache bersama selama enam jam.
+
 ## Penemuan model dan batasan konteks
 
 Aktifkan mekanisme penemuan otomatis untuk meminta informasi model dari penyedia layanan tersebut. Controller memperbarui informasi tersebut secara berkala (saat ini setiap sepuluh menit). Pengaturan manual juga tersedia. Jika penemuan model gagal, data model yang telah disimpan sebelumnya tetap akan dipertahankan. Jika penyedia layanan tidak memiliki endpoint yang sesuai untuk mengirimkan informasi model, maka aktivasi mekanisme penemuan harus dinonaktifkan, dan identifikasi model perlu dilakukan secara manual, satu per baris.

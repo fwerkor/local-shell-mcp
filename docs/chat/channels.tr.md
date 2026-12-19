@@ -43,6 +43,8 @@ Kanal ayarlarında Eklenti entegrasyonunu seçin (V1/V2 sağlayıcı eklentileri
 
 Önceki yerleşik Codex kanalı kaldırılmıştır. Kanal adını ve konuşma başvurularını korumak için mevcut hesap kanalını uyumlu bir eklentiyle yeniden yetkilendirin. Eski kimlik bilgileri otomatik içe aktarılmaz.
 
+Eklenti kanalları, kayıtlı model listelerini Controller’ın aynı on dakikalık zamanlamasıyla yeniler. Elle yenileme kullanılabilir kalır. Keşif başarısız olursa önceden kaydedilen model verileri korunur. Bir V1 eklentisi genel models.dev kataloğuna düşerse bu katalog paylaşılan altı saatlik önbelleği kullanmaya devam eder.
+
 ## Model keşfi ve bağlam sınırları
 
 Model bilgilerini talep etmek için otomatik keşif özelliğini etkinleştirin. Controller, bu bilgileri periyodik olarak yeniler (şu an her on dakika bir kez); manuel olarak da bilgileri yenileyebilirsiniz. Başarısız olan keşiflerde, daha önce kaydedilen model verileri korunur. Eğer sağlayıcı uyumlu bir model listesi sunucusuna sahip değilse, keşif özelliğini devre dışı bırakın ve model tanımlamalarını manuel olarak girin.
