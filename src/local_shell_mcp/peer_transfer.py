@@ -55,6 +55,8 @@ def open_peer_receiver(
     transfer_id = str(begin["transfer_id"])
     temporary = resolve_path(str(begin["temp_path"]), follow_final_symlink=False)
     token = secrets.token_urlsafe(32)
+    put_lock = threading.Lock()
+    put_started = False
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "local-shell-mcp-transfer"
@@ -64,15 +66,23 @@ def open_peer_receiver(
             del format, args
 
         def do_PUT(self) -> None:  # noqa: N802
+            nonlocal put_started
             if self.path != _RECEIVER_PREFIX + token:
                 _json_response(self, 404, {"ok": False, "error": "not_found"})
                 return
+            with put_lock:
+                if put_started:
+                    _json_response(self, 409, {"ok": False, "error": "transfer_in_progress"})
+                    return
+                put_started = True
             raw_length = self.headers.get("Content-Length")
             try:
                 content_length = int(raw_length or "-1")
             except ValueError:
                 content_length = -1
             if content_length != expected_size:
+                with put_lock:
+                    put_started = False
                 _json_response(
                     self,
                     400,
