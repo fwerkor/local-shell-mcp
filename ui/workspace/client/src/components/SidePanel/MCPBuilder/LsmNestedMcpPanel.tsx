@@ -30,7 +30,7 @@ export default function LsmNestedMcpPanel() {
   const queryClient = useQueryClient();
   const { write } = useControllerServices();
   const registry = useControllerQuery<{ servers: Server[] }>('nested-mcp', {}, {
-    refetchInterval: 5_000,
+    refetchInterval: 30_000,
   });
   const servers = registry.data?.servers ?? [];
   const loading = registry.isLoading;
