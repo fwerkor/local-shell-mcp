@@ -157,18 +157,21 @@ export default function ControllerSettings() {
     setRestarting(true);
     setNotice(localize('com_lsm_settings_restart_requested'));
     await write('settings/restart', {});
+    let sawOutage = false;
     for (let attempt = 0; attempt < 35 && mounted.current; attempt++) {
       await new Promise((resolve) => window.setTimeout(resolve, 1400));
       if (!mounted.current) return;
       try {
         const next = await read<ConfigSnapshot>('settings/view');
         if (!mounted.current) return;
-        if (attempt < 3) continue;
+        // Keep waiting while the old process is still answering. After a disconnect,
+        // the first successful poll is the restarted Controller.
+        if (!sawOutage && attempt < 3) continue;
         setSnapshot(next);
         setDraft({});
         setNotice(localize('com_lsm_settings_restart_done'));
         return;
-      } catch { /* A temporary disconnect is expected during restart. */ }
+      } catch { sawOutage = true; /* A temporary disconnect is expected during restart. */ }
     }
     if (mounted.current) setError(localize('com_lsm_settings_restart_unreachable'));
   };

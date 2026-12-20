@@ -110,9 +110,6 @@ function extractText(raw: string): ExtractedText {
   return { text: trimmed, rawError: '', error: false, isJson: false };
 }
 
-const TRUNCATE_LINES = 20;
-const VISIBLE_LINES = 15;
-
 interface OutputRendererProps {
   text: string;
   copyText?: string;
@@ -121,7 +118,6 @@ interface OutputRendererProps {
 export default function OutputRenderer({ text, copyText }: OutputRendererProps) {
   const localize = useLocalize();
   const { text: displayText, rawError, error, isJson } = useMemo(() => extractText(text), [text]);
-  const [isExpanded, setIsExpanded] = useState(false);
   const [showErrorDetails, setShowErrorDetails] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
@@ -131,15 +127,11 @@ export default function OutputRenderer({ text, copyText }: OutputRendererProps) 
     setTimeout(() => setIsCopied(false), 3000);
   }, [copyText, displayText]);
 
-  const lines = displayText.split('\n');
-  const needsTruncation = lines.length > TRUNCATE_LINES;
-  const visibleText =
-    needsTruncation && !isExpanded ? lines.slice(0, VISIBLE_LINES).join('\n') : displayText;
   // Reuse the lazy highlighter used by code tool calls. It produces safe React
   // nodes with hljs token classes; a bare `language-json` class does not tokenize
-  // anything. Cap highlighting work on very large expanded results.
+  // anything. Cap highlighting work on very large results.
   const highlightedJson = useLazyHighlight(
-    isJson && visibleText.length <= 100_000 ? visibleText : undefined,
+    isJson && displayText.length <= 100_000 ? displayText : undefined,
     'json',
   );
   const structured = !isJson && isStructuredText(displayText);
@@ -154,7 +146,7 @@ export default function OutputRenderer({ text, copyText }: OutputRendererProps) 
         {isJson ? (
           <pre className="max-h-[300px] overflow-auto rounded text-xs">
             <code className="hljs language-json !whitespace-pre-wrap !break-words">
-              {highlightedJson ?? visibleText}
+              {highlightedJson ?? displayText}
             </code>
           </pre>
         ) : (
@@ -166,7 +158,7 @@ export default function OutputRenderer({ text, copyText }: OutputRendererProps) 
               !error && !structured && 'font-sans text-sm text-text-primary',
             )}
           >
-            {visibleText}
+            {displayText}
           </pre>
         )}
         <div className="absolute right-0 top-1/2 -translate-y-1/2">
@@ -178,16 +170,6 @@ export default function OutputRenderer({ text, copyText }: OutputRendererProps) 
           />
         </div>
       </div>
-      {needsTruncation && (
-        <Button
-          variant="link"
-          size="sm"
-          className="mt-1 h-auto p-0 text-xs text-text-secondary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-heavy"
-          onClick={() => setIsExpanded((prev) => !prev)}
-        >
-          {isExpanded ? localize('com_ui_show_less') : localize('com_ui_show_more')}
-        </Button>
-      )}
       {error && rawError && rawError !== displayText && (
         <Button
           variant="link"

@@ -95,7 +95,7 @@ def list_installed_skills(settings: Settings | None = None) -> dict[str, Any]:
         result = scan_agent_skills(
             source.config_dir,
             source.directory,
-            max_skills=active_settings.max_skills,
+            max_skills=remaining_skills,
             max_related_files=active_settings.max_skill_related_files,
             max_scan_entries=remaining_scan_entries,
             max_path_bytes=remaining_path_bytes,

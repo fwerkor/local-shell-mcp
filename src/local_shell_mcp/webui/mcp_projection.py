@@ -251,7 +251,7 @@ def _native_history_message(message, raw, provider):
     return result
 
 
-def mcp_tool_history_message(call, raw: str, provider: str, max_chars=HARD_MAX_TOOL_RESULT_CHARS) -> dict:
+def mcp_tool_history_message(call, raw: str, provider: str) -> dict:
     """Split a real native MCP envelope before any text-only context clipping."""
     message = {"role": "tool", "tool_call_id": call.call_id, "content": raw}
     if call.name in NATIVE_MEDIA_TOOLS:

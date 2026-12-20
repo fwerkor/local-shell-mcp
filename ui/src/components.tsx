@@ -86,6 +86,11 @@ export function MachineSidebar({
   onSelect?: (machine: string) => void
 }) {
   const selectedIndex = machines.findIndex((machine) => machine.name === selected)
+  const terminal = useTerminalDimensions()
+  const visibleCount = Math.max(1, Math.floor((terminal.height - 12) / 2))
+  const { rows, start } = useVisibleRows(machines, Math.max(0, selectedIndex), visibleCount)
+  const hiddenAbove = start
+  const hiddenBelow = Math.max(0, machines.length - start - rows.length)
   return (
     <box
       title={` ${title} `}
@@ -110,7 +115,8 @@ export function MachineSidebar({
         paddingTop: 1,
       }}
     >
-      {machines.map((machine) => {
+      {hiddenAbove > 0 && <text fg={theme.faint} content={`  ↑ ${hiddenAbove} more`} />}
+      {rows.map((machine) => {
         const active = machine.name === selected
         const online = machine.status === "online"
         return (
@@ -131,6 +137,7 @@ export function MachineSidebar({
         )
       })}
       {machines.length === 0 && <text fg={theme.faint} content="  No machines" />}
+      {hiddenBelow > 0 && <text fg={theme.faint} content={`  ↓ ${hiddenBelow} more`} />}
       <box style={{ flexGrow: 1 }} />
       <text fg={theme.faint} content={shortcutHint} />
     </box>

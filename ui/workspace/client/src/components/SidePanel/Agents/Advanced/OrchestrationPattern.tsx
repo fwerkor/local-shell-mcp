@@ -1,6 +1,6 @@
 import { HoverCard, HoverCardPortal, HoverCardContent } from '@librechat/client';
 import type { ReactNode } from 'react';
-import { BetaPill, InfoTrigger } from './ui';
+import { InfoTrigger } from './ui';
 import { ESide } from '~/common';
 
 interface OrchestrationPatternProps {
@@ -8,7 +8,6 @@ interface OrchestrationPatternProps {
   title: string;
   subtitle: string;
   info: ReactNode;
-  beta?: boolean;
   /** Right-aligned status slot: a switch, count pill, etc. */
   trailing?: ReactNode;
   children?: ReactNode;
@@ -16,8 +15,8 @@ interface OrchestrationPatternProps {
 
 /**
  * One collaboration pattern inside the orchestration hub, rendered as a flat
- * section (no surrounding card): a leading topology icon, a title with optional
- * Beta tag and info popover, a one-line purpose, a trailing status slot, and the
+ * section (no surrounding card): a leading topology icon, a title with an
+ * info popover, a one-line purpose, a trailing status slot, and the
  * pattern's inline configuration body. Sections are separated by dividers, not
  * nested cards.
  */
@@ -26,7 +25,6 @@ export default function OrchestrationPattern({
   title,
   subtitle,
   info,
-  beta,
   trailing,
   children,
 }: OrchestrationPatternProps) {
@@ -41,7 +39,6 @@ export default function OrchestrationPattern({
             <div className="flex min-w-0 flex-col gap-0.5">
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-medium text-text-primary">{title}</span>
-                {beta && <BetaPill />}
                 <InfoTrigger />
               </div>
               <p className="text-xs text-text-secondary">{subtitle}</p>

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, RefreshCw, Square, RotateCcw } from 'lucide-
 import useLocalize from '~/hooks/useLocalize';
 import { asText, write, type RecordValue } from './api';
 import { useControllerQuery } from './hooks';
-import { jobPageLabel, jobStatusClass } from './jobPage';
+import { jobPageLabel, jobStatusClass, selectedJobId } from './jobPage';
 
 type Job = RecordValue & { job_id?: string; name?: string; status?: string; command?: string };
 const activeStatuses = new Set(['starting', 'running', 'stopping', 'retrying']);
@@ -16,7 +16,7 @@ export default function WorkspaceJobs({ machine }: { machine: string }) {
   const [error, setError] = useState('');
   const query = useControllerQuery<{ jobs: Job[]; next_offset?: number | null }>('jobs', { machine, limit: 50, offset }, { refetchInterval: 5000 });
   const jobs = query.data?.jobs ?? [];
-  const id = jobs.some(job => job.job_id === selected) ? selected : jobs[0]?.job_id || '';
+  const id = selectedJobId(selected, jobs);
   const output = useControllerQuery<{ job?: Job; output?: string }>('jobs/output', { machine, job_id: id, lines: 200 }, { enabled: !!id, refetchInterval: 3000 });
   const job = output.data?.job ?? jobs.find(row => row.job_id === id);
   const action = async (kind: 'stop' | 'retry') => {

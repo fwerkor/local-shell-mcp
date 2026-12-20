@@ -60,7 +60,6 @@ function ShellView({ machine, id, connection }: { machine: string; id: string; c
       ws.onopen = () => {
         if (stopped || socket !== ws) return;
         delay = 500;
-        term.reset();
         setStatus('connected');
         resize();
       };

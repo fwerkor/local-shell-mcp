@@ -8,8 +8,6 @@ import {
   AuthType,
   authTypeSchema,
 } from './schemas';
-import { getMaxSubagents } from './limits';
-
 type ModelSpecSubagentsConfig = Omit<AgentSubagentsConfig, 'graphs'>;
 
 export type TModelSpec = {
@@ -84,23 +82,12 @@ export type TModelSpec = {
   subagents?: ModelSpecSubagentsConfig;
 };
 
-export const modelSpecSubagentsSchema = z
-  .object({
-    enabled: z.boolean().optional(),
-    allowSelf: z.boolean().optional(),
-    shareFiles: z.boolean().optional(),
-    agent_ids: z.array(z.string()).optional(),
-  })
-  .superRefine((subagents, ctx) => {
-    const maxSubagents = getMaxSubagents();
-    if ((subagents.agent_ids?.length ?? 0) > maxSubagents) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['agent_ids'],
-        message: `agent_ids must contain at most ${maxSubagents} item(s)`,
-      });
-    }
-  });
+export const modelSpecSubagentsSchema = z.object({
+  enabled: z.boolean().optional(),
+  allowSelf: z.boolean().optional(),
+  shareFiles: z.boolean().optional(),
+  agent_ids: z.array(z.string()).optional(),
+});
 
 /**
  * The endpoint a spec targets. Only the agents endpoint can serve a preset that

@@ -208,6 +208,21 @@ def _clone(owner: str, values: dict, *, only_to_message: str | None = None) -> d
              source["agent_id"], source["model"], source["endpoint"], 0, 0,
              source["metadata"], now, now),
         )
+        # Conversation-scoped policy is keyed by id; copy it onto the clone.
+        for prefix in (
+            "agent.machine_policy.conversation.",
+            "conversation.permissions.",
+            "approval.conversation.",
+        ):
+            saved = db.execute(
+                "SELECT value FROM settings WHERE owner=? AND key=?",
+                (owner, prefix + cid),
+            ).fetchone()
+            if saved is not None:
+                db.execute(
+                    "INSERT INTO settings(owner,key,value) VALUES(?,?,?)",
+                    (owner, prefix + new_cid, saved["value"]),
+                )
         ids = {row["id"]: str(uuid.uuid4()) for row in messages}
         for i, row in enumerate(messages):
             metadata = json.loads(row["metadata"])

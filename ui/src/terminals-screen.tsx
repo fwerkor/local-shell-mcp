@@ -67,26 +67,30 @@ function encodeRawKey(key: {
 }
 
 function AuditRail({ entries }: { entries: AuditEntry[] }) {
+  if (entries.length === 0) {
+    return <EmptyState title="No MCP activity" detail="Manual commands are intentionally excluded" />
+  }
   return (
-    <box style={{ flexDirection: "column", flexGrow: 1, paddingLeft: 1, paddingRight: 1 }}>
-      {entries.length === 0 ? (
-        <EmptyState title="No MCP activity" detail="Manual commands are intentionally excluded" />
-      ) : (
-        entries.slice(0, 40).map((entry) => {
-          const ok = entry.ok
-          return (
-            <box key={`${entry.ts}-${entry.event}`} style={{ flexDirection: "column", marginBottom: 1 }}>
-              <box style={{ flexDirection: "row" }}>
-                <text fg={ok === false ? theme.red : ok === true ? theme.green : colors.accent} content="● " />
-                <text fg={theme.text} attributes={1} content={entry.tool || entry.event} />
-              </box>
-              <text fg={theme.faint} content={`${new Date(entry.ts * 1000).toLocaleTimeString()} · ${entry.node}`} />
-              {entry.command && <text fg={theme.muted} content={String(entry.command).slice(0, 100)} />}
+    <scrollbox
+      focused={false}
+      scrollY
+      verticalScrollbarOptions={{ visible: true }}
+      style={{ flexGrow: 1, paddingLeft: 1, paddingRight: 1 }}
+    >
+      {entries.map((entry, index) => {
+        const ok = entry.ok
+        return (
+          <box key={`${entry.ts}-${entry.event}-${index}`} style={{ flexDirection: "column", marginBottom: 1 }}>
+            <box style={{ flexDirection: "row" }}>
+              <text fg={ok === false ? theme.red : ok === true ? theme.green : colors.accent} content="● " />
+              <text fg={theme.text} attributes={1} content={entry.tool || entry.event} />
             </box>
-          )
-        })
-      )}
-    </box>
+            <text fg={theme.faint} content={`${new Date(entry.ts * 1000).toLocaleTimeString()} · ${entry.node}`} />
+            {entry.command && <text fg={theme.muted} content={String(entry.command).slice(0, 100)} />}
+          </box>
+        )
+      })}
+    </scrollbox>
   )
 }
 

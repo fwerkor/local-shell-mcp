@@ -66,6 +66,7 @@ export function SessionsScreen({
   const [dialog, setDialog] = useState<SessionDialog>({ type: "none" })
   const [loading, setLoading] = useState(true)
   const [loaded, setLoaded] = useState(false)
+  const loadedRef = useRef(false)
   const refreshController = useRef<AbortController | null>(null)
   const refreshRequest = useRef(0)
   const detailController = useRef<AbortController | null>(null)
@@ -108,7 +109,7 @@ export function SessionsScreen({
     const controller = new AbortController()
     refreshController.current = controller
     const requestId = ++refreshRequest.current
-    setLoading(true)
+    if (!loadedRef.current || force) setLoading(true)
     try {
       const next = await api.sessions(controller.signal)
       if (controller.signal.aborted || requestId !== refreshRequest.current) return
@@ -118,6 +119,7 @@ export function SessionsScreen({
         const byId = selectedId ? next.sessions.findIndex((session) => session.session_id === selectedId) : -1
         return byId >= 0 ? byId : clampIndex(value, next.sessions.length)
       })
+      loadedRef.current = true
       setLoaded(true)
       setStatus(`${next.counts.active || 0} active logical session(s) · ${next.counts.total || next.sessions.length} total`)
     } catch (error) {

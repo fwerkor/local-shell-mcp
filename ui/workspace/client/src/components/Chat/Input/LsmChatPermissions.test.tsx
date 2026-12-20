@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { request } from 'librechat-data-provider';
-import LsmChatPermissions, { useDraftMachinePermissions } from './LsmChatPermissions';
+import LsmChatPermissions, {
+  clearDraftMachinePermissions,
+  useDraftMachinePermissions,
+} from './LsmChatPermissions';
 import { changeLanguageSafely } from '~/locales/i18n';
 
 jest.mock('librechat-data-provider', () => ({
@@ -17,7 +20,7 @@ function Harness({ conversationId, projectId }: { conversationId: string; projec
   const draft = useDraftMachinePermissions(conversationId, projectId);
   return (
     <>
-      <button onClick={() => setOpen(!open)}>Manage</button>
+      <button aria-label="Manage" onClick={() => setOpen(!open)} />
       {open && (
         <LsmChatPermissions conversationId={conversationId} projectId={projectId} draft={draft} />
       )}
@@ -197,6 +200,25 @@ it('keeps new-chat machine overrides local to the draft without changing default
   );
 });
 
+it('clears new-chat machine overrides when that pane starts another draft', async () => {
+  const { client } = mount('new', 'project-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  const read = await screen.findByRole('button', { name: 'local 只读' });
+  await waitFor(() => expect(read).not.toBeDisabled());
+  fireEvent.click(read);
+  expect(client.getQueryData(['lsm', 'draft-machine-permissions', 0, 'project-1'])).toEqual({
+    local: 'read',
+  });
+  clearDraftMachinePermissions(client, 0);
+  expect(client.getQueryData(['lsm', 'draft-machine-permissions', 0, 'project-1'])).toEqual({});
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  expect(await screen.findByRole('button', { name: 'local 只读' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
 it('preserves draft permissions when the tool dialog closes and reopens', async () => {
   const { client } = mount('new', 'project-1');
   const trigger = screen.getByRole('button', { name: 'Manage' });
@@ -261,6 +283,126 @@ it('resets all saved overrides in the current scope only', async () => {
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith('/api/lsm/permissions/projects/project-1', {
       machines: {},
+    }),
+  );
+});
+
+const projectUrl = '/api/lsm/permissions/projects/project-1';
+
+async function openProject() {
+  const view = mount('chat-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: '项目默认' }));
+  const read = await screen.findByRole('button', { name: 'local 只读' });
+  await waitFor(() => expect(read).toBeEnabled());
+  return { ...view, read };
+}
+
+function delaySave() {
+  let resolve!: (value: unknown) => void;
+  let reject!: (error: Error) => void;
+  put.mockReturnValueOnce(
+    new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    }),
+  );
+  return { resolve, reject };
+}
+
+it('keeps project controls responsive and saves only the latest queued map without refetching', async () => {
+  const { read, client } = await openProject();
+  const first = delaySave();
+  const last = delaySave();
+  get.mockClear();
+
+  fireEvent.click(read);
+  await waitFor(() => expect(read).toHaveAttribute('aria-pressed', 'true'));
+  const none = screen.getByRole('button', { name: 'worker1 无' });
+  expect(none).toBeEnabled();
+  fireEvent.click(none);
+  fireEvent.click(screen.getByRole('button', { name: 'local 无' }));
+  await waitFor(() => expect(none).toHaveAttribute('aria-pressed', 'true'));
+  expect(put).toHaveBeenCalledTimes(1);
+  expect(put).toHaveBeenCalledWith(projectUrl, { machines: { local: 'read', worker1: 'write' } });
+
+  first.resolve({ machines: { local: 'read', worker1: 'write' } });
+  const machines = { local: 'none', worker1: 'none' };
+  await waitFor(() => expect(put).toHaveBeenNthCalledWith(2, projectUrl, { machines }));
+  expect(none).toHaveAttribute('aria-pressed', 'true');
+  last.resolve({ machines, effective: machines });
+  await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+  expect(client.getQueryData(['lsm', 'permission-project', 'project-1'])).toEqual({
+    machines,
+    effective: machines,
+  });
+  expect(get).not.toHaveBeenCalled();
+  expect(put).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a queued reset across reopening and derives chat inheritance from pending defaults', async () => {
+  const { read } = await openProject();
+  const first = delaySave();
+  fireEvent.click(read);
+  await waitFor(() => expect(read).toHaveAttribute('aria-pressed', 'true'));
+  fireEvent.click(screen.getByRole('button', { name: '全部恢复继承' }));
+  const trigger = screen.getByRole('button', { name: 'Manage' });
+  fireEvent.click(trigger);
+  fireEvent.click(trigger);
+  expect(await screen.findByText('继承 · 读写 · 全局默认')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '全局默认' }));
+  const globalRead = screen.getByRole('button', { name: 'worker1 只读' });
+  await waitFor(() => expect(globalRead).toBeEnabled());
+  fireEvent.click(globalRead);
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledWith('/api/lsm/permissions/defaults', {
+      machines: { worker1: 'read' },
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '当前会话' }));
+  expect(await screen.findByText('继承 · 只读 · 全局默认')).toBeInTheDocument();
+  first.resolve({ machines: { local: 'read', worker1: 'write' } });
+  await waitFor(() => expect(put).toHaveBeenLastCalledWith(projectUrl, { machines: {} }));
+});
+
+it('retains newer edits after an earlier failure and reconciles only the failed policy', async () => {
+  const { read } = await openProject();
+  const first = delaySave();
+  const last = delaySave();
+  get.mockClear();
+  fireEvent.click(read);
+  fireEvent.click(screen.getByRole('button', { name: 'worker1 无' }));
+  first.reject(new Error('timeout'));
+  await waitFor(() =>
+    expect(put).toHaveBeenNthCalledWith(2, projectUrl, {
+      machines: { local: 'read', worker1: 'none' },
+    }),
+  );
+  expect(get).not.toHaveBeenCalled();
+  last.reject(new Error('save failed'));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  await waitFor(() => expect(read).toBeEnabled());
+  expect(read).toHaveAttribute('aria-pressed', 'false');
+  expect(get.mock.calls).toEqual([[projectUrl]]);
+});
+
+it('updates chat machines without replacing newer feature settings from the shared cache', async () => {
+  const { client } = mount('chat-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  const none = await screen.findByRole('button', { name: 'local 无' });
+  await waitFor(() => expect(none).toBeEnabled());
+  const save = delaySave();
+  const key = ['lsm', 'chat-permissions', 'chat-1'];
+  const original = client.getQueryData<object>(key);
+  fireEvent.click(none);
+  client.setQueryData(key, { ...original, web: false });
+  await waitFor(() => expect(none).toHaveAttribute('aria-pressed', 'true'));
+  save.resolve({ ...original, machines: { local: 'none' } });
+  await waitFor(() =>
+    expect(client.getQueryData(key)).toMatchObject({
+      machines: { local: 'none' },
+      web: false,
+      projectId: 'project-1',
     }),
   );
 });

@@ -198,9 +198,11 @@ export function AuditScreen({
     const controller = new AbortController()
     detailController.current = controller
     const requestId = ++detailRequest.current
-    setDetail(null)
     setDetailError(null)
-    if (!current?.id) return () => controller.abort()
+    if (!current?.id) {
+      setDetail(null)
+      return () => controller.abort()
+    }
     void api
       .auditDetail(
         current.id,

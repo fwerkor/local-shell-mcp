@@ -31,4 +31,17 @@ describe("syntax highlighting", () => {
     expect(rendered(tokenizeHighlightedText(code, "main.ts"))).toBe(code)
     expect(rendered(tokenizeHighlightedText(config, "config.yaml"))).toBe(config)
   })
+
+  test("auto mode still detects small JSON payloads", () => {
+    const source = '{"ok":true}'
+    const tokens = tokenizeHighlightedText(source, "notes.txt")
+    expect(tokens.some((token) => token.kind === "key" && token.text === '"ok"')).toBe(true)
+  })
+
+  test("auto mode skips JSON parsing for large plain previews", () => {
+    const source = JSON.stringify({ payload: "x".repeat(40_000) })
+    const tokens = tokenizeHighlightedText(source, "notes.txt")
+    expect(tokens).toEqual([{ text: source, kind: "plain" }])
+    expect(tokenizeHighlightedText(source, "payload.json").some((token) => token.kind === "key")).toBe(true)
+  })
 })

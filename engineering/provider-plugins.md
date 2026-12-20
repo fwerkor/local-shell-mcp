@@ -29,7 +29,10 @@ API from unauthenticated callers. The JavaScript process is not an OS sandbox.
 
 The host implements provider metadata, ordered conditional prompts, API key
 and plugin-declared OAuth code/automatic callback flows, loader, model discovery,
-usage and refresh hooks. OAuth flows have a ten-minute expiry and cancellation.
+usage and refresh hooks. Saved plugin catalogs are refreshed on the same
+ten-minute Controller schedule as ordinary channels, through the plugin
+discover path rather than native `/models` requests. OAuth flows have a
+ten-minute expiry and cancellation.
 Credentials are encrypted in the local database, scoped to the channel and
 updated with compare-and-swap checks. Refresh operations are serialized until
 response headers arrive; independent streams can then proceed concurrently.
