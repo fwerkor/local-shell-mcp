@@ -31,6 +31,7 @@ import {
   liveWorkspaceWidgetStateWithHint,
   toggleWorkspaceDisplayMode,
   parentPath,
+  preservedFileEditContent,
   reconnectDelayMs,
   restoreReverseFeedScrollTop,
   toolResultFromOpenAiGlobals,
@@ -1153,7 +1154,13 @@ async function copyTerminal(): Promise<void> {
   notify("Terminal selection copied", "success")
 }
 
-function renderFiles(): void {
+function captureFileEditor(): void {
+  const editor = qs<HTMLTextAreaElement>("[data-role=file-editor]")
+  fileEditContent = preservedFileEditContent(fileEditing, fileEditContent, editor?.value)
+}
+
+function renderFiles(options?: { captureEditor?: boolean }): void {
+  if (options?.captureEditor !== false) captureFileEditor()
   if (!filesLoaded) {
     mainNode().innerHTML = '<section class="view files-view"><div class="loading view-loading"><span></span>Loading files…</div></section>'
     return
@@ -1270,7 +1277,7 @@ async function refreshFiles(): Promise<void> {
     if (activeTab === "files") renderFiles()
     return
   }
-  await selectFile(selectedFile)
+  if (activeTab === "files") await selectFile(selectedFile)
 }
 
 async function createFile(directory: boolean): Promise<void> {
@@ -1281,6 +1288,9 @@ async function createFile(directory: boolean): Promise<void> {
   const path = joinPath(requestParent, name.trim())
   await api(`/api/ui/files/${directory ? "mkdir" : "touch"}`, { method: "POST", body: JSON.stringify({ machine: requestMachine, path }) })
   if (fileMachine !== requestMachine || filePath !== requestParent) return
+  fileEditing = false
+  fileEditContent = ""
+  fileEditSha = ""
   selectedFile = path
   await refreshFiles()
 }
@@ -1307,7 +1317,7 @@ async function beginFileEdit(): Promise<void> {
   fileEditContent = String(content.content || "")
   fileEditSha = String(content.sha256 || "")
   fileEditing = true
-  renderFiles()
+  renderFiles({ captureEditor: false })
 }
 
 async function saveFileEdit(): Promise<void> {
