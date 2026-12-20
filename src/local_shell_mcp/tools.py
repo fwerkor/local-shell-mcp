@@ -136,7 +136,6 @@ from .skill_ops import (
 from .state_store import get_state_store
 from .tmux_helper import persistent_shell_backend_info
 from .transfer_ops import (
-    DEFAULT_HTTP_TRANSFER_CHUNK_BYTES,
     normalize_http_chunk_size,
     transfer_alloc_temp_path,
     transfer_pack_dir_async,
@@ -1804,9 +1803,7 @@ async def _stream_remote_file_to_upload_ticket(
     if put_tool == "transfer_put_url" and total_bytes > 0:
         if expected_sha256 is None:
             raise RemoteTransferError("chunked HTTP upload requires a verified source digest")
-        effective_chunk_size = normalize_http_chunk_size(
-            DEFAULT_HTTP_TRANSFER_CHUNK_BYTES if chunk_size is None else chunk_size
-        )
+        effective_chunk_size = normalize_http_chunk_size(chunk_size)
         offset = 0
         chunks = 0
         await _report_transfer_progress(
