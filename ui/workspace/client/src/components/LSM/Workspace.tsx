@@ -15,6 +15,7 @@ import Operations from './Operations';
 import { previewPixels } from './imagePreview';
 import type { WorkspaceConnection } from './workspaceTransport';
 import { resolveWorkspaceMachine, workspaceMachineNames } from './workspaceMachines';
+import { activeTabAfterMachineChange } from './workspaceTabs';
 import { workspaceEntryName } from './workspaceEntryName';
 
 loader.config({ paths: { vs: '/monaco/vs' } });
@@ -250,7 +251,7 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   return <main ref={workbench} className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-primary text-text-primary">
     <header className="flex shrink-0 items-center gap-2 border-b border-border-light px-2 py-1.5">
       <button className={tool} title={localize('com_lsm_workspace_toggle_explorer')} aria-label={localize('com_lsm_workspace_toggle_explorer')} aria-pressed={treeOpen} onClick={() => setTreeOpen(v => !v)}><PanelLeft size={18}/></button>
-      <select className={input} aria-label={localize('com_lsm_machine')} value={machine} disabled={!machineNames.length} onChange={e => { setMachine(e.target.value); setDesktopPicker(false); }}>
+      <select className={input} aria-label={localize('com_lsm_machine')} value={machine} disabled={!machineNames.length} onChange={e => { const next = e.target.value; setMachine(next); setActive(activeTabAfterMachineChange(tabs, active, next)); setDesktopPicker(false); }}>
         {!machine && <option value="">{localize(bootstrap.isLoading ? 'com_lsm_loading' : 'com_lsm_agent_machine_empty')}</option>}
         {machineNames.map(name => <option key={name} value={name}>{name}</option>)}
       </select>
