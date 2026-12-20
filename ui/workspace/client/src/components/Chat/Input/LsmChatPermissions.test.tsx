@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { request } from 'librechat-data-provider';
-import LsmChatPermissions, { useDraftMachinePermissions } from './LsmChatPermissions';
+import LsmChatPermissions, {
+  clearDraftMachinePermissions,
+  useDraftMachinePermissions,
+} from './LsmChatPermissions';
 import { changeLanguageSafely } from '~/locales/i18n';
 
 jest.mock('librechat-data-provider', () => ({
@@ -194,6 +197,25 @@ it('keeps new-chat machine overrides local to the draft without changing default
   fireEvent.click(reset);
   await waitFor(() =>
     expect(client.getQueryData(['lsm', 'draft-machine-permissions', 0, 'project-1'])).toEqual({}),
+  );
+});
+
+it('clears new-chat machine overrides when that pane starts another draft', async () => {
+  const { client } = mount('new', 'project-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  const read = await screen.findByRole('button', { name: 'local 只读' });
+  await waitFor(() => expect(read).not.toBeDisabled());
+  fireEvent.click(read);
+  expect(client.getQueryData(['lsm', 'draft-machine-permissions', 0, 'project-1'])).toEqual({
+    local: 'read',
+  });
+  clearDraftMachinePermissions(client, 0);
+  expect(client.getQueryData(['lsm', 'draft-machine-permissions', 0, 'project-1'])).toEqual({});
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  expect(await screen.findByRole('button', { name: 'local 只读' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
   );
 });
 

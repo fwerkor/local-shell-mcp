@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import ApprovalModeSetting from '../approval/ApprovalModeSetting';
 import { request } from 'librechat-data-provider';
 import useLocalize from '~/hooks/useLocalize';
@@ -152,6 +152,15 @@ function MachineAccessRow({
       </div>
     </div>
   );
+}
+
+/** Drop unsent machine overrides when this pane starts a fresh new-chat draft. */
+export function clearDraftMachinePermissions(client: QueryClient, index = 0) {
+  for (const query of client.getQueryCache().findAll({
+    queryKey: ['lsm', 'draft-machine-permissions', index],
+  })) {
+    client.setQueryData(query.queryKey, {});
+  }
 }
 
 /** Keep the unsent draft alive for the lifetime of the composer, not the dialog. */

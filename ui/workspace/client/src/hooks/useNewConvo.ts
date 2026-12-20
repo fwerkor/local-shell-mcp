@@ -26,6 +26,7 @@ import type {
   TEndpointsConfig,
 } from 'librechat-data-provider';
 import type { AssistantListItem } from '~/common';
+import { clearDraftMachinePermissions } from '~/components/Chat/Input/LsmChatPermissions';
 import {
   updateLastSelectedModel,
   getLocalStorageItems,
@@ -353,6 +354,7 @@ const useNewConvo = (index = 0) => {
           !nextConversationId.startsWith('_'));
       if (!keepsExistingDraft) {
         renewNewConversationDraftToken(index);
+        clearDraftMachinePermissions(queryClient, index);
       }
       pauseGlobalAudio();
       if (!saveBadgesState) {
