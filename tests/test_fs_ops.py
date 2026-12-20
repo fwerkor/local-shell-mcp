@@ -401,7 +401,7 @@ def test_list_dir_page_sorts_directories_before_files(tmp_path, monkeypatch):
     entries, truncated = list_dir_page("listed")
 
     assert truncated is False
-    assert [entry["path"].rsplit("/", 1)[-1] for entry in entries] == [
+    assert [Path(entry["path"]).name for entry in entries] == [
         "Alpha",
         "beta.txt",
         "zeta.txt",
@@ -420,4 +420,4 @@ def test_list_dir_page_truncated_prefix_keeps_sorted_names(tmp_path, monkeypatch
     entries, truncated = list_dir_page("listed", False, 2)
 
     assert truncated is True
-    assert [entry["path"].rsplit("/", 1)[-1] for entry in entries] == ["folder", "alpha.txt"]
+    assert [Path(entry["path"]).name for entry in entries] == ["folder", "alpha.txt"]
