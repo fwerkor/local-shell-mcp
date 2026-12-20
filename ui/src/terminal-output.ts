@@ -152,11 +152,3 @@ export function visibleTerminalLines(
   const end = lines.length - safeOffset
   return lines.slice(Math.max(0, end - viewportRows), end)
 }
-
-export function visibleTerminalOutput(
-  lines: string[],
-  rows: number,
-  scrollOffset: number,
-): string {
-  return visibleTerminalLines(lines, rows, scrollOffset).join("\n")
-}
