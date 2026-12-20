@@ -92,7 +92,6 @@ from .shell_ops import (
 from .state_store import get_state_store
 from .tmux_helper import persistent_shell_backend_info
 from .transfer_ops import (
-    DEFAULT_HTTP_TRANSFER_CHUNK_BYTES,
     DEFAULT_TRANSFER_CHUNK_BYTES,
     normalize_http_chunk_size,
     transfer_abort_write,
@@ -2513,9 +2512,7 @@ def _worker_upload_url(
         digest = transfer_stat(str(source), True).get("sha256")
         if str(digest or "").lower() != str(expected_sha256).lower():
             raise ValueError("file sha256 mismatch before upload")
-    effective_chunk_size = normalize_http_chunk_size(
-        DEFAULT_HTTP_TRANSFER_CHUNK_BYTES if chunk_size is None else chunk_size
-    )
+    effective_chunk_size = normalize_http_chunk_size(chunk_size)
     with source.open("rb") as handle:
         handle.seek(start)
         data = handle.read(min(effective_chunk_size, total - start))
