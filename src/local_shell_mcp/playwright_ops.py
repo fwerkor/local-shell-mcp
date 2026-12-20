@@ -5,7 +5,7 @@ import uuid
 
 from .fs_ops import prune_temp_dir, relative_display, resolve_path, temp_dir
 from .settings import get_settings
-from .shell_ops import public_run_shell_timeout, quote_shell_argument, run_shell
+from .shell_ops import quote_shell_argument, run_shell
 from .worker_compat import to_thread
 
 _VALID_BROWSERS = {"chromium", "firefox", "webkit"}
@@ -122,7 +122,7 @@ async def playwright_run_script(script: str, cwd: str = ".", timeout_s: int = 60
     result = await run_shell(
         f"{quote_shell_argument(get_settings().python_bin)} {quote_shell_argument(str(path))}",
         cwd=cwd,
-        timeout_s=public_run_shell_timeout(timeout_s),
+        timeout_s=timeout_s,
         max_output_bytes=1_000_000,
     )
     return {**result.model_dump(), "script_path": relative_display(path)}

@@ -95,7 +95,6 @@ from .remote import (
     REMOTE_RESULT_GRACE_S,
     REMOTE_WORKER_INTERACTIVE_LANE,
     REMOTE_WORKER_TRANSFER_LANE,
-    remote_execution_rpc_timeout_s,
     remote_manager,
 )
 from .remote_transfer import (
@@ -116,14 +115,11 @@ from .session_runtime import (
 from .settings import get_settings, safe_settings_dump
 from .shell_ops import (
     ENVIRONMENT_PROBE_TIMEOUT_S,
-    PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S,
-    PUBLIC_RUN_SHELL_TIMEOUT_CAP_S,
-    PUBLIC_TOOL_WATCHDOG_TIMEOUT_S,
+    clamp_timeout,
     environment_probe_command,
     kill_shell,
     list_shells,
     public_run_shell,
-    public_run_shell_timeout,
     python_script_command,
     quote_shell_argument,
     quote_shell_executable,
@@ -373,7 +369,7 @@ async def _run_python(
 ) -> dict:
     _assert_text_input_size("Python script", code)
     if persist_on_timeout:
-        public_run_shell_timeout(timeout_s)
+        clamp_timeout(timeout_s)
         resolve_path(cwd, must_exist=True)
         path = await asyncio.to_thread(write_durable_python_script, code, idempotency_key)
     else:
@@ -395,7 +391,7 @@ async def _run_python(
             await run_shell(
                 command,
                 cwd=cwd,
-                timeout_s=public_run_shell_timeout(timeout_s),
+                timeout_s=clamp_timeout(timeout_s),
                 max_output_bytes=1_000_000,
             )
         ).model_dump()
@@ -415,7 +411,6 @@ def _oauth_security_scheme(scopes: list[str] | tuple[str, ...]) -> dict[str, Any
 
 
 NOAUTH_SECURITY_SCHEMES = [{"type": "noauth"}]
-PUBLIC_TOOL_TIMEOUT_S = PUBLIC_TOOL_WATCHDOG_TIMEOUT_S
 MCP_BASE_INSTRUCTIONS = (
     "Skills: skill_list -> skill_load -> skill_read as needed. External MCP: "
     "mcp_tool_search -> mcp_tool_inspect -> mcp_tool_call."
@@ -433,10 +428,6 @@ LOGICAL_SESSION_ARGUMENT_DESCRIPTION = (
     "task. Use null only when no Logical Session is active. This is the same durable session_id used by "
     "session_manage."
 )
-
-
-class PublicToolTimeoutError(TimeoutError):
-    pass
 
 
 NON_CANCELLABLE_TOOL_NAMES = frozenset(
@@ -460,86 +451,13 @@ NON_CANCELLABLE_TOOL_NAMES = frozenset(
     }
 )
 
-PUBLIC_TOOL_TIMEOUT_OVERRIDES_S: dict[str, float] = {
-    "workspace_open": 90.0,
-    "open_live_workspace": 90.0,
-    "live_workspace_reconnect": 90.0,
-    "environment_get": 90.0,
-    "skill_list": 30.0,
-    "skill_load": 45.0,
-    "skill_read": 45.0,
-    "shell_read": 60.0,
-    "shell_list": 30.0,
-    "job_list": 60.0,
-    "job_get": 60.0,
-    "job_tail": 60.0,
-    "file_list": 60.0,
-    "file_tree": 90.0,
-    "file_glob": 90.0,
-    "file_grep": 120.0,
-    "file_read": 120.0,
-    "image_view": 90.0,
-    "link_list": 60.0,
-    "secret_scan": 300.0,
-    "session_manage": 60.0,
-    "plan_manage": 60.0,
-    "mcp_manage": 60.0,
-    "mcp_tool_search": 60.0,
-    "mcp_tool_inspect": 60.0,
-    "audit_tail": 60.0,
-    "remote_manage": 90.0,
-}
-
-
 REMOTE_MACHINE_ARGUMENTS = frozenset({"machine", "source_machine", "destination_machine"})
 
 
-def _public_tool_timeout_s(tool_name: str, arguments: dict[str, Any]) -> float | None:
-    """Return a watchdog budget derived from the public tool and its execution limit."""
+def _tool_call_is_non_cancellable(tool_name: str, arguments: dict[str, Any]) -> bool:
     if tool_name in NON_CANCELLABLE_TOOL_NAMES:
-        return None
-    if tool_name in {"run_shell", "run_python"} and arguments.get("persist_on_timeout") is True:
-        return None
-    if tool_name in {"run_shell", "run_python"}:
-        try:
-            execution_s = public_run_shell_timeout(arguments.get("timeout_s"))
-        except ValueError:
-            return float(PUBLIC_RUN_SHELL_TIMEOUT_CAP_S + 15)
-        return (
-            remote_execution_rpc_timeout_s(execution_s)
-            if arguments.get("machine")
-            else execution_s + 15.0
-        )
-    if tool_name == "browser_run_script":
-        execution_s = public_run_shell_timeout(arguments.get("timeout_s") or 60)
-        return (
-            remote_execution_rpc_timeout_s(execution_s)
-            if arguments.get("machine")
-            else execution_s + 15.0
-        )
-    if tool_name.startswith("browser_"):
-        return 300.0
-    if arguments.get("machine"):
-        return 120.0
-    return float(PUBLIC_TOOL_TIMEOUT_OVERRIDES_S.get(tool_name, PUBLIC_TOOL_TIMEOUT_S))
-
-
-async def _await_tool_watchdog(awaitable: Awaitable[Any], tool_name: str, timeout_s: float) -> Any:
-    task = asyncio.create_task(awaitable)
-    try:
-        await asyncio.wait({task}, timeout=max(0.1, timeout_s))
-        if task.done():
-            return task.result()
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        raise PublicToolTimeoutError(
-            f"{tool_name} exceeded {timeout_s:g} second public tool timeout"
-        )
-    except BaseException:
-        if not task.done():
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-        raise
+        return True
+    return tool_name in {"run_shell", "run_python"} and arguments.get("persist_on_timeout") is True
 
 
 def _security_meta(schemes: list[dict[str, Any]]) -> dict[str, Any]:
@@ -920,10 +838,6 @@ def _audit_tool_purpose(
     return details
 
 
-def _timeout_payload_for_tool(_tool_name: str, exc: Exception) -> CallToolResult:
-    return _handled_error(exc)
-
-
 def _install_logical_session_arguments(mcp: FastMCP) -> None:
     """Expose the active Logical Session id on tools that do not own a session_id field."""
 
@@ -1190,7 +1104,6 @@ def _install_mcp_tool_watchdogs(mcp: FastMCP, *, agent_dispatch: bool = False) -
             ) or None
 
             local_access_error = _disabled_local_access_error(__tool_name, call_arguments)
-            tool_timeout_s = _public_tool_timeout_s(__tool_name, call_arguments)
             if any(call_arguments.get(name) for name in REMOTE_MACHINE_ARGUMENTS):
                 require_current_scopes(("remote:use",))
             safe_call_arguments = _safe_audit_call_arguments(__tool_name, call_arguments)
@@ -1378,12 +1291,10 @@ def _install_mcp_tool_watchdogs(mcp: FastMCP, *, agent_dispatch: bool = False) -
                             result = _handled_error(RuntimeError(local_access_error))
                         else:
                             invocation = __original(*args, **invoke_kwargs)
-                            if tool_timeout_s is None:
+                            if _tool_call_is_non_cancellable(__tool_name, call_arguments):
                                 result = await _await_non_cancellable(invocation)
                             else:
-                                result = await _await_tool_watchdog(
-                                    invocation, __tool_name, tool_timeout_s,
-                                )
+                                result = await invocation
                 if __tool_name == "run_shell":
                     result = _annotate_command_preflight_result(result, preflight_decision)
                 serialized_result = _safe_audit_result(__tool_name, result)
@@ -1428,51 +1339,6 @@ def _install_mcp_tool_watchdogs(mcp: FastMCP, *, agent_dispatch: bool = False) -
                 )
                 logical_activity_finished = True
                 return compact_native_result(__tool_name, call_arguments, result)
-            except PublicToolTimeoutError as exc:
-                result = _timeout_payload_for_tool(__tool_name, exc)
-                audit(
-                    "tool_timeout",
-                    call_id=call_id,
-                    parent_call_id=call_id,
-                    tool=__tool_name,
-                    timeout_s=tool_timeout_s or PUBLIC_TOOL_TIMEOUT_S,
-                )
-                audit(
-                    "mcp_tool_call_end",
-                    call_id=call_id,
-                    tool=__tool_name,
-                    ok=False,
-                    duration_ms=round((time.monotonic() - started_at) * 1000),
-                    error=str(exc),
-                    error_type=type(exc).__name__,
-                    result=_serialize_audit_value(result),
-                    **audit_context,
-                )
-                failure_data = {
-                    "call_id": call_id,
-                    "ok": False,
-                    "duration_ms": round((time.monotonic() - started_at) * 1000),
-                    "error_type": type(exc).__name__,
-                    **live_arguments,
-                }
-                if live_lifecycle_channel_id is not None:
-                    live_manager.publish_channel(
-                        live_lifecycle_channel_id,
-                        "tool.failed",
-                        actor="agent",
-                        data=failure_data,
-                    )
-                await _finish_session_tool_activity(
-                    logical_manager,
-                    logical_lease,
-                    "tool.failed",
-                    failure_data,
-                    tool_name=__tool_name,
-                    call_id=call_id,
-                    stage="timeout",
-                )
-                logical_activity_finished = True
-                return result
             except Exception as exc:
                 audit(
                     "mcp_tool_call_end",
@@ -3713,8 +3579,6 @@ def _register_environment_tools(
             return await _remote_call(settings, machine, "environment_info", {})
         try:
             public_settings = safe_settings_dump(settings)
-            public_settings["default_timeout_s"] = PUBLIC_RUN_SHELL_DEFAULT_TIMEOUT_S
-            public_settings["max_timeout_s"] = PUBLIC_RUN_SHELL_TIMEOUT_CAP_S
             result = await run_shell(
                 environment_probe_command(), cwd=".", timeout_s=ENVIRONMENT_PROBE_TIMEOUT_S
             )
@@ -3774,7 +3638,7 @@ def _register_command_tools(mcp: FastMCP, settings: Any) -> None:
                     "max_output_bytes": max_output_bytes,
                     **({"idempotency_key": idempotency_key} if persist_on_timeout and idempotency_key else {}),
                 },
-                execution_timeout_s=public_run_shell_timeout(timeout_s) + (30 if persist_on_timeout else 0),
+                execution_timeout_s=clamp_timeout(timeout_s) + (30 if persist_on_timeout else 0),
             )
         try:
             if persist_on_timeout:
@@ -3805,9 +3669,9 @@ def _register_command_tools(mcp: FastMCP, settings: Any) -> None:
                 settings,
                 machine,
                 "run_python_persist_tool" if persist_on_timeout else "run_python_tool",
-                {"code": code, "cwd": cwd, "timeout_s": public_run_shell_timeout(timeout_s),
+                {"code": code, "cwd": cwd, "timeout_s": clamp_timeout(timeout_s),
                  **({"idempotency_key": idempotency_key} if persist_on_timeout and idempotency_key else {})},
-                execution_timeout_s=public_run_shell_timeout(timeout_s) + (30 if persist_on_timeout else 0),
+                execution_timeout_s=clamp_timeout(timeout_s) + (30 if persist_on_timeout else 0),
             )
         if persist_on_timeout:
             if idempotency_key:
@@ -4632,8 +4496,8 @@ def _register_browser_tools(mcp: FastMCP, settings: Any, read_only_tool: ToolAnn
                 settings,
                 machine,
                 "browser_run_script",
-                {"script": script, "cwd": cwd, "timeout_s": public_run_shell_timeout(timeout_s)},
-                execution_timeout_s=public_run_shell_timeout(timeout_s),
+                {"script": script, "cwd": cwd, "timeout_s": clamp_timeout(timeout_s)},
+                execution_timeout_s=clamp_timeout(timeout_s),
             )
         return await _tool_call(playwright_run_script, script, cwd, timeout_s)
 

@@ -29,13 +29,12 @@ def test_http_exception_uses_consistent_error_envelope(tmp_path, monkeypatch):
 
     response = TestClient(build_http_app()).post(
         "/tools/run_shell",
-        json={"command": "echo ok", "timeout_s": 3601},
+        json={"command": "echo ok", "timeout_s": "nope"},
     )
 
     assert response.status_code == 400
     assert response.json()["ok"] is False
     assert response.json()["error"] == "http_error"
-    assert "timeout_s must be <= 3600 seconds" in response.json()["message"]
 
 
 def test_http_shell_accepts_one_hour_timeout(tmp_path, monkeypatch):

@@ -64,9 +64,9 @@ from .session_runtime import get_session_runtime_manager
 from .settings import get_settings
 from .shell_environment import subprocess_env
 from .shell_ops import (
+    clamp_timeout,
     kill_shell,
     list_shells,
-    public_run_shell_timeout,
     read_shell,
     resize_shell,
     send_shell,
@@ -677,11 +677,11 @@ async def _remote_call(
     worker_args = {**args, "_human": True}
     execution_timeout_s = None
     if tool == "run_shell_tool":
-        execution_timeout_s = public_run_shell_timeout(args.get("timeout_s"))
+        execution_timeout_s = clamp_timeout(args.get("timeout_s"))
         worker_args["timeout_s"] = execution_timeout_s
         rpc_timeout_s = remote_execution_rpc_timeout_s(execution_timeout_s)
     elif tool == "run_python_tool":
-        execution_timeout_s = public_run_shell_timeout(args.get("timeout_s", 60))
+        execution_timeout_s = clamp_timeout(args.get("timeout_s", 60))
         worker_args["timeout_s"] = execution_timeout_s
         rpc_timeout_s = remote_execution_rpc_timeout_s(execution_timeout_s)
     elif tool in {"shell_start", "shell_send", "shell_kill", "job_start", "job_stop", "job_retry"}:

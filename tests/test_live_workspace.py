@@ -1578,7 +1578,11 @@ def test_live_route_generic_error_response():
     assert b"boom" in response.body
 
 @pytest.mark.asyncio
-async def test_live_remote_git_shell_rejects_failed_and_invalid_payloads(monkeypatch):
+async def test_live_remote_git_shell_rejects_failed_and_invalid_payloads(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path / "workspace"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    get_settings.cache_clear()
+
     class FakeRemote:
         def __init__(self):
             self.response = {"ok": False, "message": "remote failed"}

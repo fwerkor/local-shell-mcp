@@ -315,10 +315,9 @@ def test_shell_buffers_arguments_timeouts_and_reader_helpers(tmp_path, monkeypat
     assert shell._persistent_shell_args() == ["/bin/bash"]
     assert shell._persistent_shell_args("x")[-1] == "x"
 
-    assert shell.public_run_shell_timeout(None) == 10
-    assert shell.public_run_shell_timeout(0) == 10
-    with pytest.raises(ValueError):
-        shell.public_run_shell_timeout(shell.PUBLIC_RUN_SHELL_TIMEOUT_CAP_S + 1)
+    assert shell.clamp_timeout(None) == get_settings().default_timeout_s
+    assert shell.clamp_timeout(0) == get_settings().default_timeout_s
+    assert shell.clamp_timeout(get_settings().max_timeout_s + 1) == get_settings().max_timeout_s
 
     class Stream:
         def __init__(self, values):
