@@ -861,6 +861,7 @@ const ChatForm = memo(function ChatForm({
                 <BadgeRow
                   showTools={index === 0}
                   projectId={project?._id}
+                  agentId={isAgentsEndpoint(endpoint) ? conversation?.agent_id : null}
                   index={index}
                   showEphemeralBadges={
                     !!endpoint &&
