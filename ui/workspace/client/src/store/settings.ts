@@ -93,6 +93,7 @@ const preferenceAtoms = {
 
   // Beta features settings
   modularChat: atomWithServerPreference('modularChat', true),
+  intelligentUI: atomWithServerPreference('intelligentUI', true),
   LaTeXParsing: atomWithServerPreference('LaTeXParsing', true),
   centerFormOnLanding: atomWithServerPreference('centerFormOnLanding', true),
   /**

@@ -332,6 +332,19 @@ export const registry: SettingEntry[] = [
     Component: DisplayUsernameMessages,
   },
   {
+    id: 'intelligentUI',
+    tab: CHAT,
+    section: 'messages',
+    labelKey: 'com_nav_intelligent_ui',
+    keywords: ['intelligent ui', 'interactive', 'charts', 'forms', '交互', '图表', '表单'],
+    Component: toggleControl({
+      stateAtom: store.intelligentUI,
+      localizationKey: 'com_nav_intelligent_ui',
+      switchId: 'intelligentUI',
+      hoverCardText: 'com_nav_info_intelligent_ui',
+    }),
+  },
+  {
     id: 'latexParsing',
     tab: CHAT,
     section: 'messages',

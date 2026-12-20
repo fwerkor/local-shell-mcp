@@ -22,6 +22,10 @@ export class ServerPreferences {
     private readonly reportError: (error: unknown) => void,
   ) {}
 
+  get accountId() {
+    return this.owner;
+  }
+
   has(key: string) {
     return Object.hasOwn(this.values, key);
   }
