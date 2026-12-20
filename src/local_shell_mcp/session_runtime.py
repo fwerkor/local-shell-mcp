@@ -198,6 +198,7 @@ class SessionRuntimeManager:
         self._state_dir_override = state_dir
         self._loaded_storage: tuple[str, ...] | None = None
         self._sessions: dict[str, LogicalSession] = {}
+        self._session_payloads: dict[str, bytes] = {}
 
     def _state_store(self):  # noqa: ANN202
         if self._state_dir_override is not None:
@@ -221,6 +222,7 @@ class SessionRuntimeManager:
             return
         store = self._state_store()
         loaded_sessions: dict[str, LogicalSession] = {}
+        loaded_payloads: dict[str, bytes] = {}
         for key in store.list_keys("sessions/"):
             if not key.endswith(".json"):
                 continue
@@ -239,7 +241,9 @@ class SessionRuntimeManager:
             ):
                 continue
             loaded_sessions[session.session_id] = session
+            loaded_payloads[session.session_id] = raw
         self._sessions = loaded_sessions
+        self._session_payloads = loaded_payloads
         self._loaded_storage = signature
 
     def _uses_shared_state_backend(self) -> bool:
@@ -248,10 +252,14 @@ class SessionRuntimeManager:
     def _load_session_from_store_locked(self, session_id: str) -> LogicalSession | None:
         raw = self._state_store().read_bytes(f"sessions/{session_id}.json")
         if raw is None:
+            self._session_payloads.pop(session_id, None)
             return None
+        cached = self._sessions.get(session_id)
+        if cached is not None and self._session_payloads.get(session_id) == raw:
+            return cached
         try:
             payload = json.loads(raw.decode("utf-8"))
-            return self._session_from_payload(payload)
+            session = self._session_from_payload(payload)
         except (
             OSError,
             UnicodeDecodeError,
@@ -259,7 +267,10 @@ class SessionRuntimeManager:
             TypeError,
             json.JSONDecodeError,
         ):
+            self._session_payloads.pop(session_id, None)
             return None
+        self._session_payloads[session_id] = raw
+        return session
 
     def _refresh_session_locked(self, session_id: str) -> None:
         if not self._uses_shared_state_backend():
@@ -483,13 +494,28 @@ class SessionRuntimeManager:
             separators=(",", ":"),
         ).encode("utf-8") + b"\n"
         self._state_store().write_bytes(f"sessions/{session.session_id}.json", data)
+        self._session_payloads[session.session_id] = data
+
+    def _persist_locked(self, session: LogicalSession) -> None:
+        """Save the session, invalidating the payload cache if the write fails.
+
+        A failed write leaves the store holding the previous bytes while the
+        in-memory session may already carry the unsaved mutation; keeping the
+        cached payload would let the next load hand back that unpersisted
+        object as if it matched the store.
+        """
+        try:
+            self._save_locked(session)
+        except Exception:
+            self._session_payloads.pop(session.session_id, None)
+            raise
 
     def _restore_snapshot_locked(
         self, snapshot: LogicalSession, exc: Exception, *, context: str
     ) -> None:
         self._sessions[snapshot.session_id] = snapshot
         try:
-            self._save_locked(snapshot)
+            self._persist_locked(snapshot)
         except Exception as rollback_exc:  # noqa: BLE001 - preserve original error.
             exc.add_note(
                 f"{context} rollback warning: {type(rollback_exc).__name__}: {rollback_exc}"
@@ -535,7 +561,7 @@ class SessionRuntimeManager:
         if touch_plan and session.plan is not None and session.plan.status == "active":
             session.plan.last_agent_activity = now
             session.plan.updated_at = max(session.plan.updated_at, now)
-        self._save_locked(session)
+        self._persist_locked(session)
         return event
 
     @staticmethod
@@ -1010,7 +1036,7 @@ class SessionRuntimeManager:
             logical.in_flight_calls.pop(call_id, None)
             lease_persistence_error = None
             try:
-                self._save_locked(logical)
+                self._persist_locked(logical)
             except Exception as exc:  # noqa: BLE001 - completion must not mask tool results.
                 lease_persistence_error = f"{type(exc).__name__}: {exc}"
             try:
@@ -1054,7 +1080,7 @@ class SessionRuntimeManager:
             snapshot = copy.deepcopy(logical)
             logical.in_flight_calls.pop(call_id, None)
             try:
-                self._save_locked(logical)
+                self._persist_locked(logical)
             except Exception:
                 self._sessions[session_id] = snapshot
                 raise
@@ -1087,7 +1113,7 @@ class SessionRuntimeManager:
             previous = current.get("heartbeat_at")
             current["heartbeat_at"] = time.time()
             try:
-                self._save_locked(logical)
+                self._persist_locked(logical)
             except Exception:
                 if previous is None:
                     current.pop("heartbeat_at", None)
@@ -1505,7 +1531,7 @@ class SessionRuntimeManager:
             snapshot = copy.deepcopy(logical)
             try:
                 plan.chat_run_id = run_id
-                self._save_locked(logical)
+                self._persist_locked(logical)
             except Exception as exc:
                 self._restore_snapshot_locked(snapshot, exc, context="Chat plan adoption")
                 raise
@@ -1597,7 +1623,7 @@ class SessionRuntimeManager:
                     plan.continuation_claim_id = None
                     plan.continuation_reserved = False
                     plan.updated_at = now
-                    self._save_locked(logical)
+                    self._persist_locked(logical)
                 except Exception as exc:
                     self._restore_snapshot_locked(
                         snapshot, exc, context="Expired continuation cleanup"
@@ -1671,7 +1697,7 @@ class SessionRuntimeManager:
                     plan.continuation_reserved = True
                     plan.last_continuation_at = now
                     plan.updated_at = now
-                    self._save_locked(logical)
+                    self._persist_locked(logical)
                 except Exception as exc:
                     self._restore_snapshot_locked(
                         snapshot, exc, context="Continuation reservation"
@@ -1690,7 +1716,7 @@ class SessionRuntimeManager:
                     plan.continuation_claim_id = None
                     plan.continuation_reserved = False
                     plan.updated_at = now
-                    self._save_locked(logical)
+                    self._persist_locked(logical)
                 except Exception as exc:
                     self._restore_snapshot_locked(
                         snapshot, exc, context="Continuation invalidation"
@@ -1814,7 +1840,7 @@ class SessionRuntimeManager:
                 plan.continuation_claim_id = None
                 plan.continuation_reserved = False
                 plan.updated_at = now
-                self._save_locked(logical)
+                self._persist_locked(logical)
             except Exception as exc:
                 self._restore_snapshot_locked(
                     snapshot, exc, context="Continuation abandonment"
