@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
+<!-- i18n-source-sha256: 9232e1f6b858daf0db43c457af5a7fa5d0c8d3fcdd09cf00e417e97dce6e89a2 -->
 # Tools referansı
 
 Bu page gerçek MCP tool schemas üzerinden oluşturulur. Public tool surface değiştiğinde English reference güncellemek için `python scripts/generate-tools-reference.py` çalıştırın.
@@ -90,7 +90,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `secret_scan`
 
-Commit veya push öncesi local workspace text files içinde common secrets scan eder.
+Commit veya push öncesi local workspace text files içinde common secrets scan eder. findings max_results değerine ulaştığında veya taranan bir dosya yalnızca kısmen okunduğunda truncated true olur.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

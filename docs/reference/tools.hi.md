@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
+<!-- i18n-source-sha256: 9232e1f6b858daf0db43c457af5a7fa5d0c8d3fcdd09cf00e417e97dce6e89a2 -->
 # Tools reference
 
 यह page वास्तविक MCP tool schemas से बनती है। Public tool surface बदलने के बाद English reference update करने के लिए `python scripts/generate-tools-reference.py` चलाएँ।
@@ -90,7 +90,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `secret_scan`
 
-Commit या push से पहले local workspace text files में common secrets scan करती है।
+Commit या push से पहले local workspace text files में common secrets scan करती है। truncated तब true होता है जब findings max_results तक पहुँचते हैं या कोई scanned file केवल आंशिक रूप से पढ़ी गई हो।
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

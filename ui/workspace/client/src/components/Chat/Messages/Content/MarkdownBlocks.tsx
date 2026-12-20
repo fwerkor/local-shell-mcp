@@ -5,6 +5,7 @@ import type { ElementType } from 'react';
 import type { MarkdownSplitter } from './splitMarkdown';
 import { ArtifactProvider, CodeBlockProvider } from '~/Providers';
 import { createMarkdownSplitter } from './splitMarkdown';
+import { remarkIntelligentUI } from './IntelligentUI/remark';
 import { createFadePlugin } from './animate';
 
 type SharedProps = {
@@ -16,6 +17,7 @@ type SharedProps = {
 };
 
 type MarkdownBlockProps = SharedProps & {
+  blockIndex: number;
   content: string;
   codeBaseIndex: number;
   artifactBaseIndex: number;
@@ -32,6 +34,7 @@ type MarkdownBlockProps = SharedProps & {
 const MarkdownBlock = memo(
   function MarkdownBlock({
     content,
+    blockIndex,
     codeBaseIndex,
     artifactBaseIndex,
     mermaidBaseIndex,
@@ -65,7 +68,11 @@ const MarkdownBlock = memo(
         <CodeBlockProvider baseIndex={codeBaseIndex} mermaidBaseIndex={mermaidBaseIndex}>
           <ReactMarkdown
             /** @ts-ignore */
-            remarkPlugins={remarkPlugins}
+            remarkPlugins={
+              content.includes('lsmui')
+                ? [...remarkPlugins, [remarkIntelligentUI, blockIndex]]
+                : remarkPlugins
+            }
             /** @ts-ignore */
             rehypePlugins={blockRehypePlugins}
             components={components}
@@ -78,6 +85,7 @@ const MarkdownBlock = memo(
   },
   (prev, next) =>
     prev.content === next.content &&
+    prev.blockIndex === next.blockIndex &&
     prev.codeBaseIndex === next.codeBaseIndex &&
     prev.artifactBaseIndex === next.artifactBaseIndex &&
     prev.mermaidBaseIndex === next.mermaidBaseIndex &&
@@ -182,9 +190,10 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
 
   return (
     <>
-      {blocks.map((block) => (
+      {blocks.map((block, blockIndex) => (
         <MarkdownBlock
           key={block.key}
+          blockIndex={blockIndex}
           content={block.raw}
           codeBaseIndex={block.codeBaseIndex}
           artifactBaseIndex={block.artifactBaseIndex}

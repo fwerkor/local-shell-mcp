@@ -468,6 +468,34 @@ describe("live workspace utilities", () => {
     expect(merged[2]).toEqual(humanDiff)
   })
 
+  test("activity merge drops reconnect copies of the same lifecycle event", () => {
+    const durableOpened: LiveEvent = {
+      seq: 4,
+      ts: 20,
+      type: "channel.opened",
+      actor: "human",
+      data: { durable: true },
+    }
+    const liveOpened: LiveEvent = {
+      seq: 4,
+      ts: 20,
+      type: "channel.opened",
+      actor: "human",
+      data: {},
+    }
+    const laterOpened: LiveEvent = {
+      seq: 8,
+      ts: 30,
+      type: "channel.opened",
+      actor: "human",
+      data: {},
+    }
+
+    const merged = mergeActivityEvents([durableOpened], [liveOpened, laterOpened])
+
+    expect(merged).toEqual([durableOpened, laterOpened])
+  })
+
   test("large model context is bounded", () => {
     const value = truncateContext("x".repeat(100), 20)
     expect(value.startsWith("x".repeat(20))).toBeTrue()

@@ -252,24 +252,28 @@ function mergedActivityKey(event: LiveEvent): string | null {
   return null
 }
 
+function unkeyedActivityKey(event: LiveEvent): string {
+  return Number.isFinite(event.seq) ? `seq:${event.seq}` : `${event.type}:${event.ts}`
+}
+
 export function mergeActivityEvents(durable: LiveEvent[], live: LiveEvent[]): LiveEvent[] {
   const keyed = new Map<string, LiveEvent>()
-  const unkeyed: LiveEvent[] = []
+  const unkeyed = new Map<string, LiveEvent>()
 
   for (const event of live) {
     const key = mergedActivityKey(event)
     if (key) keyed.set(key, event)
-    else unkeyed.push(event)
+    else unkeyed.set(unkeyedActivityKey(event), event)
   }
   // Prefer durable copies of agent tool lifecycle events because they survive
   // reconnects/restarts, while retaining human/live-only channel events.
   for (const event of durable) {
     const key = mergedActivityKey(event)
     if (key) keyed.set(key, event)
-    else unkeyed.push(event)
+    else unkeyed.set(unkeyedActivityKey(event), event)
   }
 
-  return [...unkeyed, ...keyed.values()].sort((left, right) => {
+  return [...unkeyed.values(), ...keyed.values()].sort((left, right) => {
     if (left.ts !== right.ts) return left.ts - right.ts
     return left.seq - right.seq
   })

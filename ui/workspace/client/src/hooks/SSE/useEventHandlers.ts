@@ -1,3 +1,4 @@
+import { widgetAnnouncement } from '~/components/Chat/Messages/Content/IntelligentUI/remark';
 import { useCallback, useEffect, useRef } from 'react';
 import { v4 } from 'uuid';
 import { useQueryClient } from '@tanstack/react-query';
@@ -1067,7 +1068,7 @@ export default function useEventHandlers({
 
         /* a11y announcements */
         announcePolite({ message: 'end', isStatus: true });
-        announcePolite({ message: getAllContentText(responseMessage) });
+        announcePolite({ message: widgetAnnouncement(getAllContentText(responseMessage)) });
 
         const isNewConvo = conversation.conversationId !== submissionConvo.conversationId;
 

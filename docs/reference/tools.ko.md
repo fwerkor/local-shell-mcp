@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
+<!-- i18n-source-sha256: 9232e1f6b858daf0db43c457af5a7fa5d0c8d3fcdd09cf00e417e97dce6e89a2 -->
 # Tools reference
 
 이 페이지는 실제 MCP tool schema에서 구성됩니다. Public tool surface를 변경한 뒤 `python scripts/generate-tools-reference.py`를 실행해 English reference를 갱신하십시오.
@@ -90,7 +90,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `secret_scan`
 
-Commit/push 전에 local workspace text files에서 common secrets를 scan합니다.
+Commit/push 전에 local workspace text files에서 common secrets를 scan합니다. findings가 max_results에 도달하거나 scan한 file이 일부만 읽힌 경우 truncated는 true입니다.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|

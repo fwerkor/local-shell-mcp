@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: c042a6f9567cc6dba464e7174f68a46f4db42b73927b7940146812e56bf1f98b -->
+<!-- i18n-source-sha256: 9232e1f6b858daf0db43c457af5a7fa5d0c8d3fcdd09cf00e417e97dce6e89a2 -->
 # 工具參考
 
 本頁由實際 MCP tool schema 產生。公開工具介面變更後，執行 `python scripts/generate-tools-reference.py` 更新 English 參考頁。
@@ -90,7 +90,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `secret_scan`
 
-在 commit 或 push 前掃描 local workspace 文字檔案中的常見 secrets。
+在 commit 或 push 前掃描 local workspace 文字檔案中的常見 secrets。當 findings 達到 max_results，或任一掃描檔案只被部分讀取時，truncated 為 true。
 
 | 參數 | 類型 | 必填/預設值 | 說明 |
 |---|---|---|---|
