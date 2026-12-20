@@ -25,7 +25,6 @@ from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 import httpcore
 import httpx
 
-WEB_TOOL_NAMES = frozenset({"web_search", "web_fetch"})
 WEB_TOOLS = [
     {"type": "function", "function": {
         "name": "web_search", "description": (
