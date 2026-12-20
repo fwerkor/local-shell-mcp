@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "Nepodařilo se načíst nebo uložit oprávnění. Zkuste to prosím znovu.",
   "com_lsm_permission_global_help": "Nové chaty používají tato výchozí nastavení.",
   "com_lsm_permission_project_help": "Chaty v tomto projektu zdědí tato výchozí nastavení a mohou je jednotlivě přepsat.",
+  "com_lsm_permission_agent_help": "Změny platí pro všechny chaty a plány, které používají tohoto agenta. Oprávnění chatu nesmí překročit tento limit.",
+  "com_lsm_permission_agent_limit": "Omezeno agentem · {{access}}",
   "com_lsm_permission_chat_help": "Změny se týkají pouze tohoto chatu. Počítače bez přepsání zdědí výchozí nastavení.",
   "com_lsm_ui_save_changes": "Uložte změny",
   "com_lsm_ui_tool_options": "Nástroje Možnosti",

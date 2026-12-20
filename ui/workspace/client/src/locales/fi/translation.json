@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "Käyttöoikeuksien lataaminen tai tallentaminen epäonnistui. Yritä uudelleen.",
   "com_lsm_permission_global_help": "Uudet keskustelut käyttävät näitä oletusasetuksia.",
   "com_lsm_permission_project_help": "Tämän projektin chatit perivät nämä oletusasetukset ja voivat ohittaa ne yksitellen.",
+  "com_lsm_permission_agent_help": "Muutokset koskevat kaikkia tätä agenttia käyttäviä chatteja ja aikatauluja. Keskustelun käyttöoikeudet eivät voi ylittää tätä rajaa.",
+  "com_lsm_permission_agent_limit": "Agentin rajoittama · {{access}}",
   "com_lsm_permission_chat_help": "Muutokset koskevat vain tätä keskustelua. Koneet, joissa ei ole ohituksia, perivät oletusasetukset.",
   "com_lsm_ui_save_changes": "Tallenna muutokset",
   "com_lsm_ui_tool_options": "Työkalut Asetukset",

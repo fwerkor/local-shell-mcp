@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "No s'han pogut carregar ni desar els permisos. Si us plau, torna-ho a provar.",
   "com_lsm_permission_global_help": "Els xats nous utilitzen aquests valors predeterminats.",
   "com_lsm_permission_project_help": "Els xats d'aquest projecte hereten aquests valors predeterminats i poden substituir-los individualment.",
+  "com_lsm_permission_agent_help": "Els canvis s'apliquen a tots els xats i programacions que utilitzen aquest agent. Els permisos del xat no poden superar aquest límit.",
+  "com_lsm_permission_agent_limit": "Limitat per l'agent · {{access}}",
   "com_lsm_permission_chat_help": "Els canvis només s'apliquen a aquest xat. Les màquines sense substitucions hereten els valors predeterminats.",
   "com_lsm_ui_save_changes": "Desa els canvis",
   "com_lsm_ui_tool_options": "Opcions d'eines",

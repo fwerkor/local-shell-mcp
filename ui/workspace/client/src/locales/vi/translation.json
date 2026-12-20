@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "Không thể tải hoặc lưu quyền. Vui lòng thử lại.",
   "com_lsm_permission_global_help": "Các cuộc trò chuyện mới sử dụng các giá trị mặc định này.",
   "com_lsm_permission_project_help": "Các cuộc trò chuyện trong dự án này kế thừa các giá trị mặc định này và có thể ghi đè chúng một cách riêng lẻ.",
+  "com_lsm_permission_agent_help": "Thay đổi áp dụng cho tất cả cuộc trò chuyện và lịch trình sử dụng trợ lý này. Quyền của cuộc trò chuyện không thể vượt quá giới hạn này.",
+  "com_lsm_permission_agent_limit": "Giới hạn bởi trợ lý · {{access}}",
   "com_lsm_permission_chat_help": "Những thay đổi chỉ áp dụng cho cuộc trò chuyện này. Máy không có phần ghi đè sẽ kế thừa các giá trị mặc định.",
   "com_lsm_ui_save_changes": "Lưu thay đổi",
   "com_lsm_ui_tool_options": "Tùy chọn công cụ",

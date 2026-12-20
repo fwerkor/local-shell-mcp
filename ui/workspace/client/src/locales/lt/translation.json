@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "Nepavyko įkelti arba išsaugoti leidimų. Bandykite dar kartą.",
   "com_lsm_permission_global_help": "Naujuose pokalbiuose naudojami šie numatytieji nustatymai.",
   "com_lsm_permission_project_help": "Šio projekto pokalbiai paveldi šiuos numatytuosius nustatymus ir gali juos nepaisyti atskirai.",
+  "com_lsm_permission_agent_help": "Pakeitimai taikomi visiems šį agentą naudojantiems pokalbiams ir grafikams. Pokalbio leidimai negali viršyti šio apribojimo.",
+  "com_lsm_permission_agent_limit": "Apribota agento · {{access}}",
   "com_lsm_permission_chat_help": "Pakeitimai taikomi tik šiam pokalbiui. Mašinos be nepaisymo paveldi numatytuosius nustatymus.",
   "com_lsm_ui_save_changes": "Išsaugoti pakeitimus",
   "com_lsm_ui_tool_options": "Įrankių parinktys",

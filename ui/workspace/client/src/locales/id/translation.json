@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "Gagal memuat atau menyimpan izin. Silakan coba lagi.",
   "com_lsm_permission_global_help": "Obrolan baru menggunakan default ini.",
   "com_lsm_permission_project_help": "Obrolan dalam proyek ini mewarisi default ini dan mungkin menimpanya satu per satu.",
+  "com_lsm_permission_agent_help": "Perubahan berlaku untuk semua obrolan dan jadwal yang menggunakan agen ini. Izin obrolan tidak dapat melebihi batas ini.",
+  "com_lsm_permission_agent_limit": "Dibatasi oleh agen · {{access}}",
   "com_lsm_permission_chat_help": "Perubahan hanya berlaku untuk obrolan ini. Mesin tanpa penggantian mewarisi default.",
   "com_lsm_ui_save_changes": "Simpan perubahan",
   "com_lsm_ui_tool_options": "Opsi Alat",

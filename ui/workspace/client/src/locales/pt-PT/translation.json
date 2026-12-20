@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "Falha ao carregar ou guardar permissões. Por favor, tente novamente.",
   "com_lsm_permission_global_help": "Os novos chats usam esses padrões.",
   "com_lsm_permission_project_help": "Os chats neste projeto herdam estes padrões e podem substituí-los individualmente.",
+  "com_lsm_permission_agent_help": "As alterações aplicam-se a todos os chats e agendamentos que usam este agente. As permissões do chat não podem exceder este limite.",
+  "com_lsm_permission_agent_limit": "Limitado pelo agente · {{access}}",
   "com_lsm_permission_chat_help": "As alterações aplicam-se apenas a este chat. As máquinas sem substituições herdam os padrões.",
   "com_lsm_ui_save_changes": "Guardar alterações",
   "com_lsm_ui_tool_options": "Opções de ferramentas",

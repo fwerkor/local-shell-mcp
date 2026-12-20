@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "Mistókst að hlaða eða vista heimildir. Vinsamlegast reyndu aftur.",
   "com_lsm_permission_global_help": "Ný spjall notar þessar sjálfgefnar stillingar.",
   "com_lsm_permission_project_help": "Spjall í þessu verkefni erfa þessar sjálfgefnu stillingar og kunna að hnekkja þeim hver fyrir sig.",
+  "com_lsm_permission_agent_help": "Breytingar eiga við alla spjalla og áætlanir sem nota þennan umboðsmann. Spjallheimildir geta ekki farið yfir þessi mörk.",
+  "com_lsm_permission_agent_limit": "Takmarkað af umboðsmanni · {{access}}",
   "com_lsm_permission_chat_help": "Breytingar eiga aðeins við um þetta spjall. Vélar án hnekkja erfa sjálfgefin.",
   "com_lsm_ui_save_changes": "Vista breytingar",
   "com_lsm_ui_tool_options": "Verkfæri Valkostir",

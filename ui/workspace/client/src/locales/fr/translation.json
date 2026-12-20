@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "Échec du chargement ou de l'enregistrement des autorisations. Veuillez réessayer.",
   "com_lsm_permission_global_help": "Les nouvelles discussions utilisent ces valeurs par défaut.",
   "com_lsm_permission_project_help": "Les discussions de ce projet héritent de ces valeurs par défaut et peuvent les remplacer individuellement.",
+  "com_lsm_permission_agent_help": "Les modifications s'appliquent à toutes les discussions et planifications utilisant cet agent. Les autorisations de discussion ne peuvent pas dépasser cette limite.",
+  "com_lsm_permission_agent_limit": "Limité par l'agent · {{access}}",
   "com_lsm_permission_chat_help": "Les modifications s'appliquent uniquement à ce chat. Les machines sans remplacement héritent des valeurs par défaut.",
   "com_lsm_ui_save_changes": "Enregistrer les modifications",
   "com_lsm_ui_tool_options": "Options des outils",

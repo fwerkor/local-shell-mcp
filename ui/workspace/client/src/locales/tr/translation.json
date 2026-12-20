@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "İzinler yüklenemedi veya kaydedilemedi. Lütfen tekrar deneyin.",
   "com_lsm_permission_global_help": "Yeni sohbetler bu varsayılanları kullanır.",
   "com_lsm_permission_project_help": "Bu projedeki sohbetler bu varsayılanları devralır ve bunları ayrı ayrı geçersiz kılabilir.",
+  "com_lsm_permission_agent_help": "Değişiklikler bu ajanı kullanan tüm sohbetler ve zamanlamalar için geçerlidir. Sohbet izinleri bu sınırı aşamaz.",
+  "com_lsm_permission_agent_limit": "Ajan tarafından sınırlandı · {{access}}",
   "com_lsm_permission_chat_help": "Değişiklikler yalnızca bu sohbet için geçerlidir. Geçersiz kılma özelliği olmayan makineler varsayılanları devralır.",
   "com_lsm_ui_save_changes": "Değişiklikleri kaydet",
   "com_lsm_ui_tool_options": "Araç Seçenekleri",

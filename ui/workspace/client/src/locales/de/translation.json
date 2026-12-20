@@ -2980,6 +2980,8 @@
   "com_lsm_permission_error": "Die Berechtigungen konnten nicht geladen oder gespeichert werden. Bitte versuchen Sie es erneut.",
   "com_lsm_permission_global_help": "Neue Chats verwenden diese Standardeinstellungen.",
   "com_lsm_permission_project_help": "Chats in diesem Projekt übernehmen diese Standardeinstellungen und können sie einzeln überschreiben.",
+  "com_lsm_permission_agent_help": "Änderungen gelten für alle Chats und Zeitpläne, die diesen Agenten verwenden. Chat-Berechtigungen können dieses Limit nicht überschreiten.",
+  "com_lsm_permission_agent_limit": "Durch Agent begrenzt · {{access}}",
   "com_lsm_permission_chat_help": "Änderungen gelten nur für diesen Chat. Maschinen ohne Überschreibungen erben die Standardeinstellungen.",
   "com_lsm_ui_save_changes": "Änderungen speichern",
   "com_lsm_ui_tool_options": "Extras-Optionen",
