@@ -1923,10 +1923,7 @@ async def _stream_remote_file_to_upload_ticket(
                 try:
                     status = get_upload_ticket_status(ticket["token"])
                 except FileNotFoundError as status_error:
-                    try:
-                        await task
-                    except Exception:
-                        raise
+                    await task
                     raise status_error
                 received = int(status.get("received_bytes") or 0)
                 if received != last_reported:
