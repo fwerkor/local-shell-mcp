@@ -540,16 +540,27 @@ async function handleAction(action: string, target: HTMLElement): Promise<void> 
     else if (action === "activity-open-files") {
       const path = target.dataset.path || ""
       const tool = target.dataset.tool || ""
-      fileMachine = target.dataset.machine || "local"
+      const nextMachine = target.dataset.machine || "local"
+      let nextPath = filePath
+      let nextSelected = selectedFile
       if (path) {
         if (["file_list", "file_tree", "file_glob", "file_grep", "list_files", "tree_view", "glob_search", "grep_search", "search"].includes(tool)) {
-          filePath = path
-          selectedFile = ""
+          nextPath = path
+          nextSelected = ""
         } else {
-          filePath = parentPath(path)
-          selectedFile = path
+          nextPath = parentPath(path)
+          nextSelected = path
         }
       }
+      if (nextMachine !== fileMachine || nextPath !== filePath || nextSelected !== selectedFile) {
+        fileEditing = false
+        fileEditContent = ""
+        fileEditSha = ""
+        filePreview = null
+      }
+      fileMachine = nextMachine
+      filePath = nextPath
+      selectedFile = nextSelected
       await switchTab("files")
       if (selectedFile && fileEntries.some((entry) => entry.path === selectedFile)) await selectFile(selectedFile)
     }
