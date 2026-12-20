@@ -1679,6 +1679,32 @@ def test_web_file_list_exact_page_is_not_truncated(tmp_path, monkeypatch):
     assert payload["truncated"] is False
     assert len(payload["entries"]) == 2
 
+def test_directory_preview_reports_truncated_listings(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    folder = tmp_path / "preview"
+    folder.mkdir()
+    for index in range(101):
+        (folder / f"file-{index:03d}.txt").write_text("x", encoding="utf-8")
+    client = TestClient(build_http_app())
+    result = client.get("/api/ui/files/preview", params={"machine": "local", "path": "preview"})
+    assert result.status_code == 200
+    payload = result.json()["data"]
+    assert payload["kind"] == "directory"
+    assert payload["truncated"] is True
+    assert len(payload["entries"]) == 100
+
+def test_directory_preview_exact_page_is_not_truncated(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    folder = tmp_path / "preview"
+    folder.mkdir()
+    (folder / "only.txt").write_text("x", encoding="utf-8")
+    client = TestClient(build_http_app())
+    result = client.get("/api/ui/files/preview", params={"machine": "local", "path": "preview"})
+    assert result.status_code == 200
+    payload = result.json()["data"]
+    assert payload["truncated"] is False
+    assert [entry["name"] for entry in payload["entries"]] == ["only.txt"]
+
 @pytest.mark.parametrize(
     ("worker_page", "expected_count", "expected_truncated"),
     [

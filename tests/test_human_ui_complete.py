@@ -719,7 +719,9 @@ def test_local_preview_recovery_and_api_errors(tmp_path, monkeypatch):
     assert missing.status_code == 400
 
     monkeypatch.setattr(ui, "read_text", lambda *args, **kwargs: (_ for _ in ()).throw(IsADirectoryError()))
-    monkeypatch.setattr(ui, "list_dir", lambda *args, **kwargs: [{"path": "folder/child", "type": "file"}])
+    monkeypatch.setattr(
+        ui, "list_dir_page", lambda *args, **kwargs: ([{"path": "folder/child", "type": "file"}], False)
+    )
     recovered = client.get("/api/ui/files/preview", params={"path": "text.txt"})
     assert recovered.json()["data"]["kind"] == "directory"
 
