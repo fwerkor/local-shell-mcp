@@ -1,4 +1,4 @@
-import { jobPageLabel, jobStatusClass } from './jobPage';
+import { jobPageLabel, jobStatusClass, selectedJobId } from './jobPage';
 
 describe('job list presentation', () => {
   test('shows the jobs on this page instead of a bare offset', () => {
@@ -12,5 +12,11 @@ describe('job list presentation', () => {
     expect(jobStatusClass('running')).toBe('text-status-success');
     expect(jobStatusClass('failed')).toBe('text-status-error');
     expect(jobStatusClass('succeeded')).toBe('text-text-secondary');
+  });
+
+  test('keeps the opened job when the list moves to another page', () => {
+    expect(selectedJobId('job-b', [{ job_id: 'job-c' }, { job_id: 'job-d' }])).toBe('job-b');
+    expect(selectedJobId('', [{ job_id: 'job-a' }, { job_id: 'job-b' }])).toBe('job-a');
+    expect(selectedJobId('', [])).toBe('');
   });
 });
