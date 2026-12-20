@@ -137,6 +137,11 @@ def test_secret_scan_sync_handles_binary_truncated_errors_and_limit(
     assert result["truncated_files"] == 1
     assert len(result["findings"]) == 1
 
+    complete = mcp_tools._secret_scan_sync(".", max_results=20)
+    assert complete["truncated"] is True
+    assert complete["truncated_files"] == 1
+    assert len(complete["findings"]) == 1
+
 def test_gui_temp_path_rejects_outside_and_symlink_escape(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

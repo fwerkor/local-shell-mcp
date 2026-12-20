@@ -89,7 +89,7 @@ OAuth scopes: `shell:read, shell:write, shell:execute, browser:use, file:share, 
 
 ### `secret_scan`
 
-Scan local workspace text files for common secrets before commit or push.
+Scan local workspace text files for common secrets before commit or push. truncated is true when findings hit max_results or any scanned file was only partially read.
 
 | Parameter | Type | Required/default | Description |
 |---|---|---|---|
