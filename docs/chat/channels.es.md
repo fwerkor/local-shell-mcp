@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
+<!-- i18n-source-sha256: e18046a6760d7e485647995305836461691b89e77cfb204d1b6c7bed2fe88819 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canales y modelos
 
@@ -42,6 +42,8 @@ El perfil integrado de OpenAI puede configurarse antes del lanzamiento, utilizan
 En la configuración del canal, selecciona Integración de complementos (detección automática de complementos de proveedores V1/V2) e instala un paquete npm, repositorio Git HTTPS o módulo local de confianza. Consulta el [ecosistema de OpenCode](https://opencode.ai/docs/ecosystem/) o los [complementos de Magpie](https://github.com/magpie-community/plugins) para encontrar complementos compatibles de autenticación de proveedores; los complementos de uso general podrían no funcionar. Sigue las instrucciones de autenticación y guarda el canal. Los complementos ejecutan código en el Controller; usa solo código de confianza y acceso autorizado al proveedor.
 
 El antiguo canal Codex integrado se ha retirado. Vuelve a autorizar un canal de cuenta existente con un complemento compatible para conservar su nombre y las referencias de conversación. Las credenciales antiguas no se importan automáticamente.
+
+Los canales de complemento actualizan sus listas de modelos guardadas con el mismo ciclo de diez minutos del Controller. Sigue disponible una actualización manual. Si falla el descubrimiento, se conservan los datos de modelo guardados anteriormente. Si un complemento V1 recurre al catálogo público models.dev, ese catálogo sigue usando la caché compartida de seis horas.
 
 ## Modelo de descubrimiento y limitaciones del contexto
 

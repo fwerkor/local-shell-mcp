@@ -19,12 +19,13 @@ from .memory_protection import (
 from .routes import _body, _owner, _repo
 
 
-def _context(request: Request, *, write: bool = False):
+def _context(request: Request):
     owner = _owner(request)
     repo = _repo()
-    if memory_config(repo, owner) is None:
+    config = memory_config(repo, owner)
+    if config is None:
         raise HTTPException(403, detail='Memory is unavailable or disabled')
-    return owner, repo, MemoryRepository(repo.database), memory_config(repo, owner) or {}
+    return owner, repo, MemoryRepository(repo.database), config
 
 
 def _partition(owner: str, repo, request: Request, *, create: bool = False, allow_missing: bool = False) -> str:

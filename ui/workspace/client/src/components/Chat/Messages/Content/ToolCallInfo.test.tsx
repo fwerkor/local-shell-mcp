@@ -24,6 +24,10 @@ jest.mock('./UIResourceCarousel', () => () => null);
 jest.mock('./ToolOutput', () => ({
   OutputRenderer: ({ text }: { text: string }) => <pre>{text}</pre>,
 }));
+jest.mock('./ImageViewResult', () => ({
+  __esModule: true,
+  default: ({ output }: { output: string }) => <div data-testid="image-view-result">{output}</div>,
+}));
 jest.mock('~/utils', () => ({
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(' '),
   handleUIAction: jest.fn(),
@@ -71,5 +75,15 @@ describe('ToolCallInfo', () => {
     render(<ToolCallInfo input="{}" output="done" />);
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_result' }));
     expect(screen.getByText('done')).toBeInTheDocument();
+  });
+
+  it('renders image_view details through the image result view', () => {
+    const output =
+      '/tmp/ui_table_R.png (image/png, 22405 bytes)\n{"ok":true,"path":"/tmp/ui_table_R.png"}';
+    render(
+      <ToolCallInfo input='{"path":"/tmp/ui_table_R.png"}' output={output} toolName="image_view" />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_result' }));
+    expect(screen.getByTestId('image-view-result')).toBeInTheDocument();
   });
 });

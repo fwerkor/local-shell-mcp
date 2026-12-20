@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
+<!-- i18n-source-sha256: e18046a6760d7e485647995305836461691b89e77cfb204d1b6c7bed2fe88819 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanallar ve modeller
 
@@ -42,6 +42,8 @@ Güçlendirilmiş OpenAI profili, uygulama başlatılmadan önce `LOCAL_SHELL_MC
 Kanal ayarlarında Eklenti entegrasyonunu seçin (V1/V2 sağlayıcı eklentileri otomatik algılanır) ve güvenilir bir npm paketi, HTTPS Git deposu veya yerel modül kurun. Uyumlu sağlayıcı kimlik doğrulama eklentileri için [OpenCode ekosistemine](https://opencode.ai/docs/ecosystem/) veya [Magpie eklentilerine](https://github.com/magpie-community/plugins) göz atın; genel amaçlı eklentiler çalışmayabilir. Kimlik doğrulama adımlarını izleyip kanalı kaydedin. Eklentiler Controller üzerinde kod çalıştırır; yalnızca güvenilir kod ve yetkili sağlayıcı erişimi kullanın.
 
 Önceki yerleşik Codex kanalı kaldırılmıştır. Kanal adını ve konuşma başvurularını korumak için mevcut hesap kanalını uyumlu bir eklentiyle yeniden yetkilendirin. Eski kimlik bilgileri otomatik içe aktarılmaz.
+
+Eklenti kanalları, kayıtlı model listelerini Controller’ın aynı on dakikalık zamanlamasıyla yeniler. Elle yenileme kullanılabilir kalır. Keşif başarısız olursa önceden kaydedilen model verileri korunur. Bir V1 eklentisi genel models.dev kataloğuna düşerse bu katalog paylaşılan altı saatlik önbelleği kullanmaya devam eder.
 
 ## Model keşfi ve bağlam sınırları
 

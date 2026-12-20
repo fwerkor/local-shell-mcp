@@ -20,7 +20,7 @@ from local_shell_mcp.remote_transfer import (
     revoke_transfer_ticket,
 )
 from local_shell_mcp.settings import get_settings
-from local_shell_mcp.transfer_ops import transfer_finish_write
+from local_shell_mcp.transfer_ops import MAX_TRANSFER_CHUNK_BYTES, transfer_finish_write
 
 
 def _client(tmp_path, monkeypatch, *, request_limit: int = 1024) -> TestClient:
@@ -138,7 +138,7 @@ def test_chunk_upload_rejects_bad_hash_and_oversized_legacy_request(tmp_path, mo
     assert response.status_code == 400
     revoke_transfer_ticket(ticket["token"])
 
-    oversized_data = b"x" * (remote_transfer.MAX_TRANSFER_CHUNK_BYTES + 1)
+    oversized_data = b"x" * (MAX_TRANSFER_CHUNK_BYTES + 1)
     ticket = create_upload_ticket(
         "oversized.bin",
         len(oversized_data),

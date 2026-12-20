@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
+<!-- i18n-source-sha256: e18046a6760d7e485647995305836461691b89e77cfb204d1b6c7bed2fe88819 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kênh truyền và các mô hình
 
@@ -42,6 +42,8 @@ Các thông tin về OpenAI có thể được cấu hình trước khi bắt đ
 Trong cài đặt kênh, chọn Tích hợp plugin (tự động phát hiện plugin nhà cung cấp V1/V2) và cài đặt gói npm, kho Git HTTPS hoặc mô-đun cục bộ đáng tin cậy. Xem [hệ sinh thái OpenCode](https://opencode.ai/docs/ecosystem/) hoặc [plugin Magpie](https://github.com/magpie-community/plugins) để tìm plugin xác thực nhà cung cấp tương thích; plugin đa dụng có thể không hoạt động. Làm theo hướng dẫn xác thực rồi lưu kênh. Plugin chạy mã trên Controller; chỉ dùng mã đáng tin cậy và quyền truy cập nhà cung cấp được cấp phép.
 
 Kênh Codex tích hợp trước đây đã ngừng hoạt động. Xác thực lại kênh tài khoản hiện có bằng plugin tương thích để giữ tên và tham chiếu hội thoại. Thông tin xác thực cũ không được nhập tự động.
+
+Kênh plugin làm mới danh sách mô hình đã lưu theo cùng chu kỳ mười phút của Controller. Vẫn có thể làm mới thủ công. Nếu khám phá thất bại, dữ liệu mô hình đã lưu trước đó được giữ lại. Nếu plugin V1 dùng danh mục công khai models.dev, danh mục đó vẫn dùng bộ nhớ đệm dùng chung sáu giờ.
 
 ## Mô hình khám phá và các giới hạn liên quan đến bối cảnh
 

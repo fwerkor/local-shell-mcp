@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test"
 import { testRender } from "@opentui/react/test-utils"
 import { act } from "react"
-import { StatusBar } from "./status-bar"
+import { StatusBar, statusDotColor } from "./status-bar"
+import { theme } from "./theme"
+
+test("status dot follows connection state", () => {
+  expect(statusDotColor("Ready · 3 machines")).toBe(theme.green)
+  expect(statusDotColor("Dashboard ready")).toBe(theme.green)
+  expect(statusDotColor("Connecting to local-shell-mcp…")).toBe(theme.yellow)
+  expect(statusDotColor("Connection failed: machine list unavailable")).toBe(theme.red)
+})
 
 test("long status messages leave the online count and brand on the same row", async () => {
   for (const width of [45, 60, 89, 90, 100]) {

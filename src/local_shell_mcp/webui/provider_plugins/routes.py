@@ -137,13 +137,11 @@ async def _remove(plugin):
     await packages.remove(plugin)
 
 
-async def _refresh(name, *, usage=False):
+async def refresh_saved_plugin_models(name):
+    """Discover and persist a plugin channel catalog through the plugin host."""
     async with open_account(name) as (host, _, snapshot, auth):
         binding = snapshot["provider_plugin"]
-        params = {"provider": binding["provider"], "auth": auth}
-        if usage:
-            return result({"usage": await host.call("usage", params)})
-        discovered = await host.call("discover", params)
+        discovered = await host.call("discover", {"provider": binding["provider"], "auth": auth})
         # open_account may have persisted a refreshed credential.
         current = load(name)
         if current["provider_plugin"].get("identity") != binding.get("identity"):
@@ -162,7 +160,16 @@ async def _refresh(name, *, usage=False):
                 raise HTTPException(409, detail="Channel changed; retry refreshing")
             db.execute("UPDATE settings SET value=? WHERE owner=? AND key=?",
                        (json.dumps(updated), _OWNER, _CHANNEL_PREFIX + name))
-        return result({"name": name})
+
+
+async def _refresh(name, *, usage=False):
+    if usage:
+        async with open_account(name) as (host, _, snapshot, auth):
+            binding = snapshot["provider_plugin"]
+            return result({"usage": await host.call("usage", {
+                "provider": binding["provider"], "auth": auth})})
+    await refresh_saved_plugin_models(name)
+    return result({"name": name})
 
 
 async def plugin_routes(request):

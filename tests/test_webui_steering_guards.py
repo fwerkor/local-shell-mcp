@@ -71,6 +71,16 @@ def test_owner_missing_active_paused_and_terminal_denials(context):
     with pytest.raises(SteerRejection) as unknown:
         steering.enqueue("local", {**body, "conversationId": "missing"}, preempt_capable=True)
     assert unknown.value.body["code"] == "NO_ACTIVE_RUN"
+    with pytest.raises(SteerRejection) as unknown_epoch:
+        steering.enqueue("local", {
+            **body, "conversationId": "missing",
+            "generationCreatedAt": job.generation_created_at,
+        }, preempt_capable=True)
+    assert unknown_epoch.value.body["code"] == "NO_ACTIVE_RUN"
+    assert steering.mutate("local", {
+        "conversationId": "missing", "steerId": "s",
+        "generationCreatedAt": job.generation_created_at,
+    }, arm=False, preempt_capable=True) == {"removed": False}
     queued_before_pause = _enqueue(steering, job, "before-pause", "Queued first")
     assert generations.pause_for_question("local", job.run_id, {"actionId": "hold"}, [], "")
     assert steering.mutate("local", {
@@ -83,6 +93,11 @@ def test_owner_missing_active_paused_and_terminal_denials(context):
     with pytest.raises(SteerRejection) as done:
         steering.enqueue("local", body, preempt_capable=True)
     assert done.value.body["code"] == "NO_ACTIVE_RUN"
+    with pytest.raises(SteerRejection) as stale_done:
+        steering.enqueue("local", {
+            **body, "generationCreatedAt": job.generation_created_at + 100,
+        }, preempt_capable=True)
+    assert stale_done.value.body["code"] == "NO_ACTIVE_RUN"
 
 
 def test_non_idempotent_ordinary_steer_and_strict_delivery(context):

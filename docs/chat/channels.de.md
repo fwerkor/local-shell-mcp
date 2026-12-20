@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
+<!-- i18n-source-sha256: e18046a6760d7e485647995305836461691b89e77cfb204d1b6c7bed2fe88819 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Kanäle und Modelle
 
@@ -42,6 +42,8 @@ Das integrierte OpenAI-Profil kann vor dem Start mit den Parametern `LOCAL_SHELL
 Wähle in den Kanaleinstellungen die Plugin-Integration (V1/V2-Provider-Plugins werden automatisch erkannt) und installiere ein vertrauenswürdiges npm-Paket, HTTPS-Git-Repository oder lokales Modul. Suche im [OpenCode-Ökosystem](https://opencode.ai/docs/ecosystem/) oder unter [Magpie-Plugins](https://github.com/magpie-community/plugins) nach kompatiblen Plugins zur Provider-Authentifizierung; allgemeine Plugins funktionieren möglicherweise nicht. Folge den Authentifizierungsanweisungen und speichere den Kanal. Plugins führen Code auf dem Controller aus; nutze nur vertrauenswürdigen Code und autorisierten Providerzugriff.
 
 Der frühere integrierte Codex-Kanal wurde eingestellt. Autorisiere einen vorhandenen Kontokanal mit einem kompatiblen Plugin erneut, um seinen Namen und Konversationsverweise zu behalten. Alte Zugangsdaten werden nicht automatisch importiert.
+
+Plugin-Kanäle aktualisieren ihre gespeicherten Modelllisten im gleichen Zehn-Minuten-Takt des Controllers. Eine manuelle Aktualisierung bleibt möglich. Bei einem Fehler bleiben die zuletzt gespeicherten Modelldaten erhalten. Wenn ein V1-Plugin auf den öffentlichen models.dev-Katalog zurückfällt, gilt weiterhin der gemeinsame Sechs-Stunden-Cache.
 
 ## Entdeckung von Modellen und Kontextbegrenzungen
 

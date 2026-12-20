@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: fd888f8601475f0d4d1b7ec86d63c9f81eaec6c22c9108714b56028067f4f6e7 -->
+<!-- i18n-source-sha256: e18046a6760d7e485647995305836461691b89e77cfb204d1b6c7bed2fe88819 -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Canali e modelli
 
@@ -42,6 +42,8 @@ Il profilo integrato di OpenAI può essere configurato prima dell’avvio del se
 Nelle impostazioni del canale scegli Integrazione plugin (rilevamento automatico dei plugin dei provider V1/V2) e installa un pacchetto npm, un repository Git HTTPS o un modulo locale affidabile. Consulta l’[ecosistema OpenCode](https://opencode.ai/docs/ecosystem/) o i [plugin Magpie](https://github.com/magpie-community/plugins) per trovare plugin compatibili per l’autenticazione dei provider; i plugin generici potrebbero non funzionare. Segui le istruzioni di autenticazione e salva il canale. I plugin eseguono codice sul Controller; usa solo codice affidabile e accesso autorizzato al provider.
 
 Il precedente canale Codex integrato è stato ritirato. Autorizza nuovamente un canale account esistente con un plugin compatibile per mantenere il nome e i riferimenti alle conversazioni. Le vecchie credenziali non vengono importate automaticamente.
+
+I canali plugin aggiornano gli elenchi di modelli salvati con lo stesso ciclo di dieci minuti del Controller. Resta disponibile un aggiornamento manuale. Se il rilevamento non riesce, vengono conservati i dati modello salvati in precedenza. Se un plugin V1 usa il catalogo pubblico models.dev, quel catalogo continua a usare la cache condivisa di sei ore.
 
 ## Scoperta dei modelli e limiti legati al contesto
 

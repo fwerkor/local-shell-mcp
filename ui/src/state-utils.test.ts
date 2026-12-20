@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 import {
   clampIndex,
   nextPreviewMeasurement,
-  nextValue,
   payloadMatches,
   scopedItems,
 } from "./state-utils"
@@ -37,14 +36,6 @@ describe("preview measurement", () => {
     })
   })
 })
-
-describe("ordered value cycling", () => {
-  test("cycles unknown and known values safely", () => {
-    expect(nextValue("pending", ["pending", "in_progress", "completed"] as const)).toBe("in_progress")
-    expect(nextValue("unknown", ["low", "medium", "high"] as const)).toBe("low")
-  })
-})
-
 
 describe("machine-scoped state", () => {
   test("hides items from a previous machine immediately", () => {

@@ -980,6 +980,36 @@ async def test_stop_failure_restores_retryable_job_state(tmp_path, monkeypatch):
     assert "stop failed" in (await get_job(job["job_id"]))["job"]["error"]
 
 @pytest.mark.asyncio
+async def test_stop_keeps_running_when_kill_fails_and_session_remains(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    get_settings.cache_clear()
+    active = {"session-a"}
+
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):
+        return {"session_id": "session-a", "cwd": cwd, "command": command, "backend": "fake"}
+
+    async def fake_list_shells():
+        return {"sessions": [{"session_id": item} for item in active]}
+
+    async def unsuccessful_kill_shell(session_id):
+        assert session_id == "session-a"
+        return {"session_id": session_id, "killed": False, "stderr": "kill-session failed"}
+
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "list_shells", fake_list_shells)
+    monkeypatch.setattr(jobs_module, "kill_shell", unsuccessful_kill_shell)
+
+    job = await start_job("sleep 10")
+    stopped = await stop_job(job["job_id"])
+
+    assert stopped["killed"] is False
+    assert stopped["job"]["status"] == "running"
+    assert "stop failed" in stopped["job"]["error"]
+    listed = await list_jobs()
+    assert listed["jobs"][0]["status"] == "running"
+
+@pytest.mark.asyncio
 async def test_job_list_recovers_interrupted_stopping_and_retrying_states(tmp_path, monkeypatch):
     state_dir = tmp_path / ".state"
     runtime_dir = state_dir / "jobs"

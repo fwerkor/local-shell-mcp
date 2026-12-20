@@ -12,15 +12,11 @@ import {
 } from './AgentList';
 import OrchestrationPattern from './OrchestrationPattern';
 import { useLocalize } from '~/hooks';
-import { CountPill } from './ui';
 
 interface AgentChainProps {
   field: ControllerRenderProps<AgentForm, 'agent_ids'>;
   currentAgentId: string;
 }
-
-/** TODO: make configurable */
-const MAX_AGENTS = 10;
 
 const Connector = () => (
   <Link2 className="mx-auto text-text-tertiary" size={14} aria-hidden="true" />
@@ -34,7 +30,7 @@ const AgentChain: React.FC<AgentChainProps> = ({ field, currentAgentId }) => {
   const { options, getAgent } = useSelectableAgents({ currentAgentId });
 
   useEffect(() => {
-    if (newAgentId && agentIds.length < MAX_AGENTS) {
+    if (newAgentId) {
       field.onChange([...agentIds, newAgentId]);
       setNewAgentId('');
     }
@@ -59,11 +55,6 @@ const AgentChain: React.FC<AgentChainProps> = ({ field, currentAgentId }) => {
       title={localize('com_ui_agent_chain')}
       subtitle={localize('com_ui_agent_chain_subtitle')}
       info={<p className="text-sm text-text-secondary">{localize('com_ui_agent_chain_info')}</p>}
-      trailing={
-        <CountPill>
-          {agentIds.length} / {MAX_AGENTS}
-        </CountPill>
-      }
     >
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2 px-1 py-1">
@@ -100,23 +91,13 @@ const AgentChain: React.FC<AgentChainProps> = ({ field, currentAgentId }) => {
           </React.Fragment>
         ))}
 
-        {agentIds.length < MAX_AGENTS && (
-          <>
-            <Connector />
-            <AddAgentSelect
-              options={options}
-              onSelect={setNewAgentId}
-              placeholder={localize('com_ui_agent_var', { 0: localize('com_ui_add') })}
-              ariaLabel={localize('com_ui_agent_var', { 0: localize('com_ui_add') })}
-            />
-          </>
-        )}
-
-        {agentIds.length >= MAX_AGENTS && (
-          <p className="pt-1 text-center text-xs italic text-text-tertiary">
-            {localize('com_ui_agent_chain_max', { 0: MAX_AGENTS })}
-          </p>
-        )}
+        <Connector />
+        <AddAgentSelect
+          options={options}
+          onSelect={setNewAgentId}
+          placeholder={localize('com_ui_agent_var', { 0: localize('com_ui_add') })}
+          ariaLabel={localize('com_ui_agent_var', { 0: localize('com_ui_add') })}
+        />
       </div>
     </OrchestrationPattern>
   );

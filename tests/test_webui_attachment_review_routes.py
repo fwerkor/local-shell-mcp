@@ -130,6 +130,36 @@ def test_duplicate_and_fork_keep_canonical_tool_links_without_reviving_deleted_f
     assert fresh and followup.conversation_id == duplicate["conversationId"]
 
 
+def test_duplicate_and_fork_keep_conversation_permission_overrides(workspace):
+    from local_shell_mcp.webui.approval_settings import CHAT_PREFIX, effective_mode
+    from local_shell_mcp.webui.machine_permissions import resolve_access
+    from local_shell_mcp.webui.misc_routes import effective_features
+
+    generations = GenerationStore(workspace)
+    generation, _ = generations.begin("alice", {"text": "Restrict this chat"})
+    assert generations.finish("alice", generation.run_id, status="complete", text="Restricted")
+    source = generation.conversation_id
+    repository = WorkspaceRepository(workspace)
+    repository.save_setting("alice", "agent.machine_policy.conversation." + source, {"local": "none"})
+    repository.save_setting("alice", "conversation.permissions." + source, {
+        "web": False, "mcp": False, "memory": False, "mcpServers": [],
+    })
+    repository.save_setting("alice", CHAT_PREFIX + source, "all")
+
+    duplicate = conversation_routes._clone("alice", {"conversationId": source})
+    fork = conversation_routes._clone(
+        "alice", {"conversationId": source}, only_to_message=generation.user_message_id,
+    )
+    for copy in (duplicate, fork):
+        cid = copy["conversationId"]
+        assert resolve_access("alice", cid, repo=repository)["local"] == "none"
+        features = effective_features("alice", cid, repo=repository)
+        assert features["web"] is False and features["mcp"] is False and features["memory"] is False
+        assert features["mcpServers"] == []
+        assert effective_mode(repository, "alice", cid) == "all"
+        assert repository.setting("alice", "agent.machine_policy.conversation." + cid) == {"local": "none"}
+
+
 def test_duplicate_ignores_expired_files_and_cannot_copy_foreign_conversation(workspace):
     repository = WorkspaceRepository(workspace)
     created = repository.create_conversation("alice", {"title": "Source"})

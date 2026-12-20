@@ -99,7 +99,7 @@ def config_snapshot() -> dict[str, Any]:
     document, revision = _read_config(path)
     flat = _flatten_values(document)
     current = get_settings().model_dump(mode="json")
-    next_values = _validate_candidate(document, set()).model_dump(mode="json")
+    next_values = _validate_candidate(document).model_dump(mode="json")
     fields = []
     for name, value in next_values.items():
         sensitive = _is_secret(name)
@@ -149,7 +149,7 @@ def _apply_change(document: dict[str, Any], name: str, value: Any) -> None:
         document[name] = value
 
 
-def _validate_candidate(document: dict[str, Any], changed: set[str]) -> Settings:
+def _validate_candidate(document: dict[str, Any]) -> Settings:
     flat = _flatten_values(document)
     base = Settings()
     merged = base.model_dump()
@@ -217,7 +217,7 @@ def save_config(changes: dict[str, Any], expected_revision: str) -> dict[str, An
             if isinstance(value, list) and not all(isinstance(item, str) for item in value):
                 raise ValueError(f"{name} must be a list of strings")
             _apply_change(document, name, value)
-        _validate_candidate(document, set(changes))
+        _validate_candidate(document)
         content = yaml.safe_dump(document, allow_unicode=True, sort_keys=False).encode("utf-8")
         if len(content) > _MAX_CONFIG_BYTES:
             raise ValueError("Configuration file exceeds 256 KiB")

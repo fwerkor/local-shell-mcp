@@ -59,18 +59,3 @@ export const screenTheme = {
     panel: "#151f2e",
   },
 } as const
-
-export const borders = {
-  panel: {
-    border: true,
-    borderStyle: "rounded" as const,
-    borderColor: theme.border,
-    backgroundColor: theme.canvas,
-  },
-  active: {
-    border: true,
-    borderStyle: "rounded" as const,
-    borderColor: theme.cyan,
-    backgroundColor: theme.panelAlt,
-  },
-}
