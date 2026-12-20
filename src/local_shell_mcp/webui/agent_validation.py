@@ -132,18 +132,14 @@ def validate_graph_topology(graph: dict) -> None:
         reject("prompts in a branched graph must target result_agent_id.")
 
 
-def clean_subagents(value: Any, *, max_subagents: int = 10) -> dict:
+def clean_subagents(value: Any) -> dict:
     obj = _require(value, dict, "subagents")
     result = {key: _require(obj[key], bool, "subagents." + key)
               for key in ("enabled", "allowSelf", "shareFiles") if key in obj}
     if "agent_ids" in obj:
         result["agent_ids"] = _strings(obj["agent_ids"], "subagents.agent_ids")
-        if len(result["agent_ids"]) > max_subagents:
-            raise ValueError(f"agent_ids must contain at most {max_subagents} item(s)")
     if "graphs" in obj:
         graphs = _require(obj["graphs"], list, "subagents.graphs")
-        if len(graphs) > max_subagents:
-            raise ValueError(f"graphs must contain at most {max_subagents} item(s)")
         result["graphs"] = []
         for item in graphs:
             item = _require(item, dict, "graph")
@@ -162,7 +158,9 @@ def clean_subagents(value: Any, *, max_subagents: int = 10) -> dict:
             validate_graph_topology(graph)
             result["graphs"].append(graph)
     types = set(result.get("agent_ids", []))
-    configured = set(types)
+    # Additional subagents, handoffs, and chain members have no count cap.
+    # The unique-agent bound applies only to graph-team members.
+    configured: set[str] = set()
     if result.get("allowSelf") is not False:
         types.add("self")
     for graph in result.get("graphs", []):

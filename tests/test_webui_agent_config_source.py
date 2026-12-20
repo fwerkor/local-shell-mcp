@@ -154,14 +154,69 @@ def test_authoring_schema_matches_original_zod_behavior():
             actual.append({"ok": False})
     for index, case in enumerate(cases):
         value = case["payload"].get("recursion_limit", ...)
+        subagents = case["payload"].get("subagents")
         if value is None:
             # A cleared limit is LSM's explicit "unlimited" sentinel.
             assert actual[index] == {"ok": True, "value": {"recursion_limit": None}}
         elif type(value) is int and value == 0 or type(value) is float and value == 1.5:
             # A configured limit must be a positive whole number.
             assert actual[index] == {"ok": False}
+        elif subagents == {"agent_ids": ["id"] * 11}:
+            # LSM no longer caps explicit subagent lists at the LibreChat default of 10.
+            assert actual[index] == {
+                "ok": True,
+                "value": {"subagents": {"agent_ids": ["id"] * 11}},
+            }
         else:
             assert actual[index] == expected[index]
+
+
+def test_orchestration_lists_have_no_count_cap():
+    ids = [f"agent-{index}" for index in range(51)]
+    graphs = []
+    for index in range(12):
+        first, last = f"g{index}-first", f"g{index}-last"
+        graphs.append({
+            "type": f"team-{index}",
+            "name": f"Team {index}",
+            "description": "Work",
+            "agent_ids": [first, last],
+            "edges": [{"from": first, "to": last, "edgeType": "direct"}],
+            "entry_agent_id": first,
+            "result_agent_id": last,
+        })
+    cleaned = clean_agent_config({
+        "agent_ids": ids,
+        "edges": [{"from": "root", "to": agent_id, "edgeType": "handoff"} for agent_id in ids],
+        "subagents": {"enabled": True, "allowSelf": False, "agent_ids": ids, "graphs": graphs[:1]},
+    })
+    assert cleaned["agent_ids"] == ids
+    assert [edge["to"] for edge in cleaned["edges"]] == ids
+    assert cleaned["subagents"]["agent_ids"] == ids
+    assert len(clean_agent_config({"subagents": {"graphs": graphs}})["subagents"]["graphs"]) == 12
+
+    oversized = [f"member-{index}" for index in range(33)]
+    with pytest.raises(ValueError, match="1–32"):
+        clean_agent_config({"subagents": {"graphs": [{
+            "type": "wide", "name": "Wide", "description": "Too many members",
+            "agent_ids": oversized,
+            "edges": [{"from": oversized[0], "to": member, "edgeType": "direct"} for member in oversized[1:]],
+            "entry_agent_id": oversized[0], "result_agent_id": oversized[-1],
+        }]}})
+    def chain_graph(prefix: str, count: int) -> dict:
+        members = [f"{prefix}-{index}" for index in range(count)]
+        return {
+            "type": prefix, "name": prefix, "description": "Graph members only",
+            "agent_ids": members,
+            "edges": [{"from": members[index], "to": members[index + 1], "edgeType": "direct"}
+                      for index in range(count - 1)],
+            "entry_agent_id": members[0], "result_agent_id": members[-1],
+        }
+    with pytest.raises(ValueError, match="maximum of 50 unique agents"):
+        clean_agent_config({"subagents": {
+            "agent_ids": ids,
+            "graphs": [chain_graph("left", 26), chain_graph("right", 26)],
+        }})
 
 
 def _parameter_cases():

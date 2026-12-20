@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useFormContext, Controller } from 'react-hook-form';
-import { AgentCapabilities, MAX_SUBAGENTS } from 'librechat-data-provider';
+import { AgentCapabilities } from 'librechat-data-provider';
 import type { AgentForm } from '~/common';
 import { useAgentPanelContext } from '~/Providers';
 import AgentSubagents from './AgentSubagents';
@@ -31,8 +31,6 @@ export default function OrchestrationHub({ currentAgentId }: OrchestrationHubPro
     () => agentsConfig?.capabilities.includes(AgentCapabilities.chain) ?? false,
     [agentsConfig],
   );
-  const maxSubagents = agentsConfig?.maxSubagents ?? MAX_SUBAGENTS;
-
   return (
     <section className="flex flex-col gap-1">
       <div className="flex flex-col gap-0.5">
@@ -48,7 +46,6 @@ export default function OrchestrationHub({ currentAgentId }: OrchestrationHubPro
               <AgentSubagents
                 field={field}
                 currentAgentId={currentAgentId}
-                maxSubagents={maxSubagents}
                 fileSharingEnabled={agentsConfig?.fileSharing?.enabled === true}
               />
             )}

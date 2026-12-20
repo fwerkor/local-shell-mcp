@@ -13,15 +13,11 @@ import {
 } from './AgentList';
 import OrchestrationPattern from './OrchestrationPattern';
 import { useLocalize } from '~/hooks';
-import { CountPill } from './ui';
 
 interface AgentHandoffsProps {
   field: ControllerRenderProps<AgentForm, 'edges'>;
   currentAgentId: string;
 }
-
-/** TODO: make configurable */
-const MAX_HANDOFFS = 10;
 
 const Connector = () => (
   <Waypoints className="mx-auto text-text-tertiary" size={14} aria-hidden="true" />
@@ -53,7 +49,7 @@ const AgentHandoffs: React.FC<AgentHandoffsProps> = ({ field, currentAgentId }) 
       return;
     }
 
-    if (edges.length < MAX_HANDOFFS && !selectedAgentIds.has(newAgentId)) {
+    if (!selectedAgentIds.has(newAgentId)) {
       const newEdge: GraphEdge = { from: currentAgentId, to: newAgentId, edgeType: 'handoff' };
       field.onChange([...edges, newEdge]);
     }
@@ -108,17 +104,11 @@ const AgentHandoffs: React.FC<AgentHandoffsProps> = ({ field, currentAgentId }) 
       icon={<Waypoints className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />}
       title={localize('com_ui_agent_handoffs')}
       subtitle={localize('com_ui_agent_handoffs_subtitle')}
-      beta
       info={
         <>
           <p className="text-sm text-text-secondary">{localize('com_ui_agent_handoff_info')}</p>
           <p className="text-sm text-text-secondary">{localize('com_ui_agent_handoff_info_2')}</p>
         </>
-      }
-      trailing={
-        <CountPill>
-          {edges.length} / {MAX_HANDOFFS}
-        </CountPill>
       }
     >
       <div className="flex flex-col gap-1.5">
@@ -234,23 +224,13 @@ const AgentHandoffs: React.FC<AgentHandoffsProps> = ({ field, currentAgentId }) 
           );
         })}
 
-        {edges.length < MAX_HANDOFFS && (
-          <>
-            {edges.length > 0 && <Connector />}
-            <AddAgentSelect
-              options={addAgentOptions}
-              onSelect={setNewAgentId}
-              placeholder={localize('com_ui_agent_handoff_add')}
-              ariaLabel={localize('com_ui_agent_var', { 0: localize('com_ui_add') })}
-            />
-          </>
-        )}
-
-        {edges.length >= MAX_HANDOFFS && (
-          <p className="pt-1 text-center text-xs italic text-text-tertiary">
-            {localize('com_ui_agent_handoff_max', { 0: MAX_HANDOFFS })}
-          </p>
-        )}
+        {edges.length > 0 && <Connector />}
+        <AddAgentSelect
+          options={addAgentOptions}
+          onSelect={setNewAgentId}
+          placeholder={localize('com_ui_agent_handoff_add')}
+          ariaLabel={localize('com_ui_agent_var', { 0: localize('com_ui_add') })}
+        />
       </div>
     </OrchestrationPattern>
   );
