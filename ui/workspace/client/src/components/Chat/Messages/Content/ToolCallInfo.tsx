@@ -7,6 +7,8 @@ import { useOptionalMessagesOperations } from '~/Providers';
 import { useLocalize, useExpandCollapse, useLazyCollapseBody } from '~/hooks';
 import UIResourceCarousel from './UIResourceCarousel';
 import { OutputRenderer } from './ToolOutput';
+import ImageViewResult from './ImageViewResult';
+import { isImageViewTool } from './imageViewFetch';
 import { handleUIAction, cn } from '~/utils';
 
 function isSimpleObject(obj: unknown): obj is Record<string, string | number | boolean | null> {
@@ -96,10 +98,12 @@ export default function ToolCallInfo({
   input,
   output,
   attachments,
+  toolName,
 }: {
   input: string;
   output?: string | null;
   attachments?: TAttachment[];
+  toolName?: string;
 }) {
   const localize = useLocalize();
   const { ask } = useOptionalMessagesOperations();
@@ -161,7 +165,11 @@ export default function ToolCallInfo({
             <div className="overflow-hidden" ref={resultExpandRef}>
               {shouldRenderBody && (
                 <div className="pt-1">
-                  <OutputRenderer text={output} />
+                  {isImageViewTool(toolName) ? (
+                    <ImageViewResult input={input} output={output} />
+                  ) : (
+                    <OutputRenderer text={output} />
+                  )}
                 </div>
               )}
             </div>
