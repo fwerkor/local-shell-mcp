@@ -34,6 +34,7 @@ from .settings import get_settings
 from .shell_environment import (
     persistent_pipe_shell_args,
     persistent_shell_args,
+    powershell_single_quoted,
     shell_command_args,
     subprocess_env,
 )
@@ -279,7 +280,7 @@ def quote_shell_argument(value: str) -> str:
     name = _shell_program_name(get_settings().shell_executable)
     powershell = "power" + "shell"
     if name in {powershell + ".exe", powershell, "pwsh.exe", "pwsh"}:
-        return "'" + value.replace("'", "''") + "'"
+        return powershell_single_quoted(value)
     if name in {"cmd.exe", "cmd"}:
         return subprocess.list2cmdline([value])
     return shlex.quote(value)

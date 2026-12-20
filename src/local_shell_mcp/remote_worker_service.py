@@ -32,6 +32,7 @@ from .remote_worker_state import (
     worker_runtime_dir,
     worker_state_dir,
 )
+from .shell_environment import powershell_single_quoted
 
 _SERVICE_NAME = "local-shell-mcp-worker"
 _LAUNCHD_LABEL = "com.fwerkor.local-shell-mcp-worker"
@@ -271,10 +272,6 @@ def _powershell_executable() -> str | None:
     return shutil.which("pwsh") or shutil.which("powershell")
 
 
-def _powershell_literal(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
-
-
 def _run_powershell(script: str, *, check: bool = True) -> subprocess.CompletedProcess[str]:
     shell = _powershell_executable()
     if not shell:
@@ -505,9 +502,9 @@ def _register_windows_task(service_file: Path) -> None:
             "$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name",
             (
                 "$action = New-ScheduledTaskAction "
-                f"-Execute {_powershell_literal(str(_windows_pythonw_executable()))} "
-                f"-Argument {_powershell_literal(action_arguments)} "
-                f"-WorkingDirectory {_powershell_literal(str(worker_state_dir().resolve()))}"
+                f"-Execute {powershell_single_quoted(str(_windows_pythonw_executable()))} "
+                f"-Argument {powershell_single_quoted(action_arguments)} "
+                f"-WorkingDirectory {powershell_single_quoted(str(worker_state_dir().resolve()))}"
             ),
             "$trigger = New-ScheduledTaskTrigger -AtLogOn -User $user",
             (
@@ -521,9 +518,9 @@ def _register_windows_task(service_file: Path) -> None:
                 "-LogonType Interactive -RunLevel Limited"
             ),
             (
-                f"Register-ScheduledTask -TaskName {_powershell_literal(_WINDOWS_TASK_NAME)} "
+                f"Register-ScheduledTask -TaskName {powershell_single_quoted(_WINDOWS_TASK_NAME)} "
                 "-Action $action -Trigger $trigger -Settings $settings -Principal $principal "
-                f"-Description {_powershell_literal('local-shell-mcp remote worker')} "
+                f"-Description {powershell_single_quoted('local-shell-mcp remote worker')} "
                 "-Force | Out-Null"
             ),
         ]
@@ -537,7 +534,7 @@ def _windows_task_status() -> dict[str, Any] | None:
             "$ErrorActionPreference = 'Stop'",
             (
                 "$tasks = @(Get-ScheduledTask -TaskPath '\\' -ErrorAction Stop | "
-                f"Where-Object {{ $_.TaskName -eq {_powershell_literal(_WINDOWS_TASK_NAME)} }})"
+                f"Where-Object {{ $_.TaskName -eq {powershell_single_quoted(_WINDOWS_TASK_NAME)} }})"
             ),
             "if ($tasks.Count -eq 0) { exit 3 }",
             "if ($tasks.Count -ne 1) { throw 'multiple matching scheduled tasks found' }",
@@ -566,7 +563,7 @@ def _windows_task_status() -> dict[str, Any] | None:
 
 def _start_windows_task() -> None:
     _run_powershell(
-        f"Start-ScheduledTask -TaskName {_powershell_literal(_WINDOWS_TASK_NAME)}"
+        f"Start-ScheduledTask -TaskName {powershell_single_quoted(_WINDOWS_TASK_NAME)}"
     )
 
 
@@ -599,8 +596,8 @@ def _stop_windows_task() -> None:
     # the task. Older venv/re-exec chains can otherwise lose their parent PID.
     # Open process handles before Stop-ScheduledTask, so cleanup cannot target
     # an unrelated process that reuses a PID after the task is stopped.
-    launcher = _powershell_literal(str(_windows_task_launcher_path().resolve()))
-    task = _powershell_literal(_WINDOWS_TASK_NAME)
+    launcher = powershell_single_quoted(str(_windows_task_launcher_path().resolve()))
+    task = powershell_single_quoted(_WINDOWS_TASK_NAME)
     script = r"""
 $ErrorActionPreference = 'Stop'
 $launcher = """ + launcher + r"""
@@ -662,7 +659,7 @@ try {
 
 def _unregister_windows_task() -> None:
     _run_powershell(
-        f"Unregister-ScheduledTask -TaskName {_powershell_literal(_WINDOWS_TASK_NAME)} "
+        f"Unregister-ScheduledTask -TaskName {powershell_single_quoted(_WINDOWS_TASK_NAME)} "
         "-Confirm:$false -ErrorAction SilentlyContinue",
         check=False,
     )

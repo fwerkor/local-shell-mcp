@@ -4,7 +4,11 @@ import pytest
 from conftest import python_shell_command
 
 from local_shell_mcp.settings import get_settings
-from local_shell_mcp.shell_environment import persistent_pipe_shell_args, subprocess_env
+from local_shell_mcp.shell_environment import (
+    persistent_pipe_shell_args,
+    powershell_single_quoted,
+    subprocess_env,
+)
 from local_shell_mcp.shell_ops import run_shell
 
 pytestmark = pytest.mark.usefixtures("legacy_file_state_backend")
@@ -21,6 +25,10 @@ def test_persistent_pipe_powershell_reads_commands_from_stdin():
 
 def test_persistent_pipe_shell_keeps_regular_interactive_invocation():
     assert persistent_pipe_shell_args("/bin/bash") == ["/bin/bash"]
+
+def test_powershell_single_quoted_escapes_embedded_quotes():
+    assert powershell_single_quoted("a'b") == "'a''b'"
+    assert powershell_single_quoted("plain") == "'plain'"
 
 @pytest.mark.asyncio
 async def test_run_shell_filters_server_environment(tmp_path, monkeypatch):

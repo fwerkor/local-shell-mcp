@@ -73,6 +73,7 @@ from .remote_worker_endpoint import (
 )
 from .search_ops import grep, tree
 from .settings import get_settings, safe_settings_dump
+from .shell_environment import powershell_single_quoted
 from .shell_ops import (
     ENVIRONMENT_PROBE_TIMEOUT_S,
     clamp_timeout,
@@ -529,10 +530,6 @@ def _validate_machine_name(value: str) -> str:
     if any(ord(character) < 32 or character in {"/", "\\"} for character in name):
         raise ValueError("machine name contains unsupported characters")
     return name
-
-
-def _powershell_quote(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
 
 
 def _error(message: str, error: str = "remote_error", status_code: int = 400):  # noqa: ANN201
@@ -1109,13 +1106,13 @@ class RemoteManager:
         powershell_join_url = remove_suffix(join_url, REMOTE_JOIN_PATH) + REMOTE_POWERSHELL_JOIN_PATH
         powershell_command = (
             "$script = (Invoke-WebRequest -UseBasicParsing "
-            f"{_powershell_quote(powershell_join_url)}).Content; "
-            f"& ([scriptblock]::Create($script)) -Invite {_powershell_quote(code)}"
+            f"{powershell_single_quoted(powershell_join_url)}).Content; "
+            f"& ([scriptblock]::Create($script)) -Invite {powershell_single_quoted(code)}"
         )
         if normalized_name:
-            powershell_command += f" -Name {_powershell_quote(normalized_name)}"
+            powershell_command += f" -Name {powershell_single_quoted(normalized_name)}"
         if workdir:
-            powershell_command += f" -Workdir {_powershell_quote(workdir)}"
+            powershell_command += f" -Workdir {powershell_single_quoted(workdir)}"
         return {
             "code": code,
             "name": normalized_name,
