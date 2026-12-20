@@ -2035,6 +2035,11 @@ async def stop_job(job_id: str) -> dict[str, Any]:
 
         killed = bool(result.get("killed"))
         stderr = str(result.get("stderr") or "")
+        still_active = False
+        if not killed:
+            still_active = True
+            with contextlib.suppress(Exception):
+                still_active = session_id in _active_session_ids(await list_shells())
         with _store_transaction() as store:
             job = _find_job(store, job_id)
             if (
@@ -2042,10 +2047,17 @@ async def stop_job(job_id: str) -> dict[str, Any]:
                 and str(job.get("session_id") or "") == session_id
                 and _job_operation_matches(job, operation_id)
             ):
-                job["status"] = "stopped" if killed else "lost"
-                job["updated_at"] = _utc()
-                job["completed_at"] = job["updated_at"]
-                job["exit_code"] = None
+                if not killed and still_active:
+                    job["status"] = "running"
+                    job["updated_at"] = _utc()
+                    job["completed_at"] = None
+                    job["exit_code"] = None
+                    job["error"] = f"stop failed: {stderr}" if stderr else "stop failed"
+                else:
+                    job["status"] = "stopped" if killed else "lost"
+                    job["updated_at"] = _utc()
+                    job["completed_at"] = job["updated_at"]
+                    job["exit_code"] = None
                 _clear_job_operation(job)
             public_job = _public_job(job)
         audit("job_stop", job_id=job_id, session=session_id, killed=killed)
