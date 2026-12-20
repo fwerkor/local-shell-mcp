@@ -336,7 +336,10 @@ async def test_local_mcp_opt_in_returns_tracked_job(isolated_job_workspace):
     assert data["stdout"].strip() == "hello"
 
 
-def test_job_timeout_uses_configured_shell_limits():
+def test_job_timeout_uses_configured_shell_limits(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path / "workspace"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    get_settings.cache_clear()
     assert clamp_timeout(None) == get_settings().default_timeout_s
     assert clamp_timeout(get_settings().max_timeout_s + 1) == get_settings().max_timeout_s
 
