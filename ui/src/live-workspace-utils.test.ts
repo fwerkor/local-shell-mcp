@@ -114,6 +114,17 @@ describe("live workspace utilities", () => {
     expect(css).toContain(".tabs { grid-column: 1 / -1; grid-row: 2;")
   })
 
+  test("opening a different file from Activity drops the previous edit session", async () => {
+    const source = await Bun.file(new URL("./live-workspace.ts", import.meta.url)).text()
+    const openStart = source.indexOf('action === "activity-open-files"')
+    const openEnd = source.indexOf('action === "activity-open-remotes"', openStart)
+    const openSource = source.slice(openStart, openEnd)
+    expect(openSource).toContain("nextMachine !== fileMachine || nextPath !== filePath || nextSelected !== selectedFile")
+    expect(openSource).toContain("fileEditing = false")
+    expect(openSource).toContain('fileEditContent = ""')
+    expect(openSource).toContain('fileEditSha = ""')
+  })
+
   test("file refresh keeps the selected preview and an in-progress editor", async () => {
     const source = await Bun.file(new URL("./live-workspace.ts", import.meta.url)).text()
     const refreshStart = source.indexOf("async function refreshFiles")
