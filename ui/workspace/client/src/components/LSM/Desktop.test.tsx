@@ -52,8 +52,10 @@ beforeEach(() => {
     configurable: true,
     value: async () => ({ width: 8, height: 6, close() {} }),
   });
-  HTMLCanvasElement.prototype.getContext = () =>
-    ({ drawImage() {} }) as unknown as CanvasRenderingContext2D;
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    configurable: true,
+    value: () => ({ drawImage() {} }),
+  });
 });
 
 async function paintFrame(socket: FakeSocket) {
