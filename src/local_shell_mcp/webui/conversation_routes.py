@@ -237,7 +237,9 @@ def _clone(owner: str, values: dict, *, only_to_message: str | None = None) -> d
             db.execute(
                 "INSERT INTO messages(id,conversation_id,parent_id,role,text,content,metadata,created_at,updated_at) "
                 "VALUES(?,?,?,?,?,?,?,?,?)",
-                (ids[row["id"]], new_cid, ids.get(row["parent_id"]), row["role"],
+                (ids[row["id"]], new_cid,
+                 ids[row["parent_id"]] if row["parent_id"] in ids else row["parent_id"],
+                 row["role"],
                  row["text"], row["content"], _json(metadata), now + i, now + i),
             )
         for original_id, copied_id in ids.items():
