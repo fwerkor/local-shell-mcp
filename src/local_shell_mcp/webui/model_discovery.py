@@ -317,6 +317,8 @@ async def _refresh_snapshot(database, key: str, raw: str) -> bool:
     if value.get('auto_discover') is not True:
         return False
     try:
+        # Native /models discovery cannot authenticate plugin or legacy OAuth
+        # channels. Plugin catalogs are refreshed separately through the plugin.
         if value.get("oauth_id") or value.get("provider_plugin"):
             return False
         kind, base, token = validate_connection(value)
@@ -339,13 +341,35 @@ async def refresh_model_channels(database) -> None:
             "SELECT key,value FROM settings WHERE owner=? AND "
             "(key LIKE ? OR key LIKE ?) AND json_extract(value,'$.auto_discover')=1 AND json_extract(value,'$.oauth_id') IS NULL",
             (_OWNER, _PREFIX + '%', _CHANNEL_PREFIX + '%')).fetchall()
+        plugin_rows = db.execute(
+            "SELECT value FROM settings WHERE owner=? AND key LIKE ? "
+            "AND json_extract(value,'$.provider_plugin') IS NOT NULL",
+            (_OWNER, _CHANNEL_PREFIX + '%')).fetchall()
     semaphore = asyncio.Semaphore(4)
 
     async def refresh(row):
         async with semaphore:
             await _refresh_snapshot(database, row['key'], row['value'])
 
-    results = await asyncio.gather(*(refresh(row) for row in rows), return_exceptions=True)
+    async def refresh_plugin(row):
+        async with semaphore:
+            # Plugin catalogs come from the plugin host, not the native /models
+            # path used by ordinary channels. Manual refresh already uses this
+            # same discovery; reuse it so saved lists stay current.
+            try:
+                value = json.loads(row['value'])
+                name = value.get('name')
+                if not isinstance(name, str):
+                    return
+                from .provider_plugins.routes import refresh_saved_plugin_models
+                await refresh_saved_plugin_models(name)
+            except Exception as exc:
+                logger.warning('Plugin model catalog refresh failed: %s', type(exc).__name__)
+
+    results = await asyncio.gather(
+        *(refresh(row) for row in rows),
+        *(refresh_plugin(row) for row in plugin_rows),
+        return_exceptions=True)
     for result in results:
         if isinstance(result, Exception):
             # Do not log upstream URLs, bodies or credentials.
