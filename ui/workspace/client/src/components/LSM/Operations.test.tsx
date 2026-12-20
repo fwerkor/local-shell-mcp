@@ -73,3 +73,21 @@ test('changing worker discards a rename draft instead of retargeting it', async 
   fireEvent.click(screen.getByRole('button', { name: 'com_lsm_rename' }));
   expect(screen.getByRole('textbox', { name: 'com_lsm_rename_worker' })).toHaveValue('');
 });
+
+test('refresh keeps the current list visible until the next payload arrives', async () => {
+  let resolveRefresh: (value: { sessions: typeof first[] }) => void = () => {};
+  const refreshed = new Promise<{ sessions: typeof first[] }>(resolve => { resolveRefresh = resolve; });
+  mockRead.mockImplementation(path =>
+    path === 'logical-sessions' ? Promise.resolve({ sessions: [first] }) : Promise.resolve(first),
+  );
+  render(<Operations section="sessions" />);
+  expect(await screen.findByText('First')).toBeInTheDocument();
+  mockRead.mockImplementation(path =>
+    path === 'logical-sessions' ? refreshed : Promise.resolve(first),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'com_lsm_refresh' }));
+  expect(screen.getByText('First')).toBeInTheDocument();
+  expect(screen.queryByText('com_lsm_loading')).not.toBeInTheDocument();
+  await act(async () => { resolveRefresh({ sessions: [{ ...first, label: 'Updated' }] }); });
+  expect(await screen.findByText('Updated')).toBeInTheDocument();
+});
