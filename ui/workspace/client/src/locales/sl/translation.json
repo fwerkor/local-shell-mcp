@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Nalaganje ali shranjevanje dovoljenj ni uspelo. prosim poskusite znova",
   "com_lsm_permission_global_help": "Novi klepeti uporabljajo te privzete nastavitve.",
   "com_lsm_permission_project_help": "Klepeti v tem projektu podedujejo te privzete nastavitve in jih lahko posamezno preglasijo.",
+  "com_lsm_permission_agent_help": "Spremembe veljajo za vse klepete in urnike, ki uporabljajo tega agenta. Dovoljenja klepeta ne morejo preseči te omejitve.",
+  "com_lsm_permission_agent_limit": "Omejeno z agentom · {{access}}",
   "com_lsm_permission_chat_help": "Spremembe veljajo samo za ta klepet. Stroji brez preglasitev podedujejo privzete nastavitve.",
   "com_lsm_ui_save_changes": "Shranite spremembe",
   "com_lsm_ui_tool_options": "Možnosti orodij",

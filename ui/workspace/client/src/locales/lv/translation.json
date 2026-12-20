@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Neizdevās ielādēt vai saglabāt atļaujas. Lūdzu, mēģiniet vēlreiz.",
   "com_lsm_permission_global_help": "Jaunās tērzēšanas sarunās tiek izmantoti šie noklusējuma iestatījumi.",
   "com_lsm_permission_project_help": "Šī projekta tērzēšana pārmanto šos noklusējuma iestatījumus un var tos ignorēt atsevišķi.",
+  "com_lsm_permission_agent_help": "Izmaiņas attiecas uz visām tērzēšanām un grafikiem, kas izmanto šo aģentu. Tērzēšanas atļaujas nevar pārsniegt šo ierobežojumu.",
+  "com_lsm_permission_agent_limit": "Ierobežo aģents · {{access}}",
   "com_lsm_permission_chat_help": "Izmaiņas attiecas tikai uz šo tērzēšanu. Mašīnas bez ignorēšanas manto noklusējuma iestatījumus.",
   "com_lsm_ui_save_changes": "Saglabāt izmaiņas",
   "com_lsm_ui_tool_options": "Rīki Opcijas",

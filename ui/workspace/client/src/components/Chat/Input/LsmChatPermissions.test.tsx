@@ -9,30 +9,48 @@ import LsmChatPermissions, {
 import { changeLanguageSafely } from '~/locales/i18n';
 
 jest.mock('librechat-data-provider', () => ({
-  request: { get: jest.fn(), put: jest.fn() },
+  QueryKeys: { agent: 'agent', agents: 'agents' },
+  request: { get: jest.fn(), put: jest.fn(), patch: jest.fn() },
 }));
 
 const get = request.get as jest.Mock;
 const put = request.put as jest.Mock;
+const patch = request.patch as jest.Mock;
+const agentUrl = '/api/agents/agent_1';
+let agent: Record<string, unknown>;
+let lastAgentId: string | undefined;
 
-function Harness({ conversationId, projectId }: { conversationId: string; projectId?: string }) {
+function Harness({
+  conversationId,
+  projectId,
+  agentId,
+}: {
+  conversationId: string;
+  projectId?: string;
+  agentId?: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const draft = useDraftMachinePermissions(conversationId, projectId);
   return (
     <>
       <button aria-label="Manage" onClick={() => setOpen(!open)} />
       {open && (
-        <LsmChatPermissions conversationId={conversationId} projectId={projectId} draft={draft} />
+        <LsmChatPermissions
+          conversationId={conversationId}
+          projectId={projectId}
+          agentId={agentId}
+          draft={draft}
+        />
       )}
     </>
   );
 }
 
-function mount(conversationId: string, projectId?: string) {
+function mount(conversationId: string, projectId?: string, agentId?: string | null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
-      <Harness conversationId={conversationId} projectId={projectId} />
+      <Harness conversationId={conversationId} projectId={projectId} agentId={agentId} />
     </QueryClientProvider>,
   );
   return { ...view, client };
@@ -42,8 +60,20 @@ beforeEach(async () => {
   await changeLanguageSafely('zh-Hans');
   get.mockReset();
   put.mockReset();
+  agent = {
+    id: 'agent_1',
+    name: 'Automaintainer',
+    machine_default_permission: 'none',
+    machine_permissions: {},
+  };
+  lastAgentId = undefined;
+  patch.mockReset().mockImplementation((_url, changes) => {
+    agent = { ...agent, ...changes };
+    return Promise.resolve(agent);
+  });
   put.mockImplementation((_url: string, payload: unknown) => Promise.resolve(payload));
   get.mockImplementation((url: string) => {
+    if (url === agentUrl) return Promise.resolve(agent);
     if (url === '/api/lsm/approval/chat-1') {
       return Promise.resolve({ mode: 'inherit', effective: 'automatic' });
     }
@@ -74,6 +104,7 @@ beforeEach(async () => {
         machines: { local: 'write' },
         effective: { local: 'write', worker1: 'write' },
         projectId: 'project-1',
+        agentId: lastAgentId,
         web: true,
         mcp: false,
         memory: true,
@@ -405,4 +436,126 @@ it('updates chat machines without replacing newer feature settings from the shar
       projectId: 'project-1',
     }),
   );
+});
+
+it.each([undefined, 'openAI__model'])(
+  'keeps the three scopes without a saved agent (%s)',
+  async (id) => {
+    mount('new', undefined, id);
+    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    await screen.findByRole('button', { name: 'local 继承' });
+    expect(screen.queryByRole('button', { name: '智能体' })).not.toBeInTheDocument();
+    expect(get.mock.calls.some(([url]) => url.startsWith('/api/agents/'))).toBe(false);
+  },
+);
+
+it('shows the agent ceiling on both explicit and inherited chat permissions and edits only that agent', async () => {
+  const { client } = mount('chat-1', undefined, 'agent_1');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  const tabs = screen.getByRole('group', { name: '权限配置范围' });
+  expect(Array.from(tabs.querySelectorAll('button'), (button) => button.textContent)).toEqual([
+    '当前会话',
+    '智能体',
+    '项目默认',
+    '全局默认',
+  ]);
+  await waitFor(() => expect(screen.getAllByText('智能体限制 · 无')).toHaveLength(2));
+  expect(screen.getByRole('button', { name: 'local 读写' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '智能体' }));
+  expect(screen.getByText('Automaintainer')).toBeInTheDocument();
+  const defaults = screen.getByRole('combobox', { name: '默认机器权限' });
+  expect(defaults).toHaveValue('none');
+  fireEvent.change(defaults, { target: { value: 'inherit' } });
+  await waitFor(() =>
+    expect(patch).toHaveBeenCalledWith(agentUrl, { machine_default_permission: 'inherit' }),
+  );
+  await waitFor(() =>
+    expect(client.getQueryData(['agent', 'agent_1'])).toMatchObject({
+      machine_default_permission: 'inherit',
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'local 只读' }));
+  await waitFor(() =>
+    expect(patch).toHaveBeenLastCalledWith(agentUrl, { machine_permissions: { local: 'read' } }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '当前会话' }));
+  expect(await screen.findByText('智能体限制 · 只读')).toBeInTheDocument();
+  expect(screen.getByText('继承 · 读写 · 项目默认')).toBeInTheDocument();
+  expect(put).not.toHaveBeenCalled();
+});
+
+it('keeps a queued agent override and default together without affecting the draft', async () => {
+  const { client } = mount('new', 'project-1', 'agent_1');
+  let finish!: (saved: unknown) => void;
+  patch.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: '智能体' }));
+  const read = await screen.findByRole('button', { name: 'local 只读' });
+  await waitFor(() => expect(read).toBeEnabled());
+  fireEvent.click(read);
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'write' } });
+  fireEvent.click(screen.getByRole('button', { name: '当前会话' }));
+  expect(await screen.findByText('智能体限制 · 只读')).toBeInTheDocument();
+  expect(patch).toHaveBeenCalledTimes(1);
+  finish({ ...agent, machine_permissions: { local: 'read' } });
+  await waitFor(() =>
+    expect(patch).toHaveBeenNthCalledWith(2, agentUrl, {
+      machine_permissions: { local: 'read' },
+      machine_default_permission: 'write',
+    }),
+  );
+  expect(client.getQueryData(['lsm', 'draft-machine-permissions', 0, 'project-1'])).toBeUndefined();
+  expect(put).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '智能体' }));
+  fireEvent.click(screen.getByRole('button', { name: '全部恢复继承' }));
+  await waitFor(() =>
+    expect(patch).toHaveBeenLastCalledWith(agentUrl, { machine_permissions: {} }),
+  );
+});
+
+it('does not migrate legacy per-tool agents on opening the panel', async () => {
+  agent = { id: 'agent_1', name: 'Legacy', tools: ['file_read'] };
+  mount('chat-1', undefined, 'agent_1');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: '智能体' }));
+  await screen.findByText(/旧版逐工具权限/);
+  expect(screen.queryByRole('button', { name: 'local 读写' })).not.toBeInTheDocument();
+  expect(patch).not.toHaveBeenCalled();
+});
+
+it('uses the last run when restoring an agent chat with no composer selection', async () => {
+  lastAgentId = 'agent_1';
+  mount('chat-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(await screen.findByRole('button', { name: '智能体' }));
+  expect(await screen.findByText('Automaintainer')).toBeInTheDocument();
+});
+
+it('does not restore a stale agent after switching to a plain model', async () => {
+  lastAgentId = 'agent_1';
+  mount('chat-1', undefined, null);
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  await screen.findByText('继承 · 读写 · 项目默认');
+  expect(screen.queryByRole('button', { name: '智能体' })).not.toBeInTheDocument();
+  expect(get).not.toHaveBeenCalledWith(agentUrl);
+});
+
+it('restores the saved agent policy if an edit fails', async () => {
+  patch.mockRejectedValueOnce(new Error('failed'));
+  mount('new', undefined, 'agent_1');
+  fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+  fireEvent.click(screen.getByRole('button', { name: '智能体' }));
+  const defaults = await screen.findByRole('combobox');
+  await waitFor(() => expect(defaults).toBeEnabled());
+  fireEvent.change(defaults, { target: { value: 'write' } });
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  await waitFor(() => expect(defaults).toHaveValue('none'));
+  expect(put).not.toHaveBeenCalled();
 });

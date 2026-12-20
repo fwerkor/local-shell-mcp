@@ -24,12 +24,14 @@ export default function ChatToolManagement({
   showConversationTools = true,
   conversationId,
   projectId,
+  agentId,
   index = 0,
 }: {
   showEphemeralTools?: boolean;
   showConversationTools?: boolean;
   conversationId?: string | null;
   projectId?: string | null;
+  agentId?: string | null;
   index?: number;
 }) {
   const localize = useLocalize();
@@ -46,7 +48,7 @@ export default function ChatToolManagement({
     setOpen(false);
     setKind('all');
     setSearch('');
-  }, [conversationId, projectId, index]);
+  }, [conversationId, projectId, agentId, index]);
   const draft = useDraftMachinePermissions(conversationId, projectId, index);
   const machines = useLsmMachines();
   const canUseWebSearch = useHasAccess({
@@ -223,6 +225,7 @@ export default function ChatToolManagement({
             <LsmChatPermissions
               conversationId={conversationId}
               projectId={projectId}
+              agentId={agentId}
               draft={draft}
             />
           </div>

@@ -2991,6 +2991,8 @@
   "com_lsm_permission_error": "Failed to load or save permissions. Please try again.",
   "com_lsm_permission_global_help": "New chats use these defaults.",
   "com_lsm_permission_project_help": "Chats in this project inherit these defaults and may override them individually.",
+  "com_lsm_permission_agent_help": "Changes apply to all chats and schedules using this agent. Chat permissions cannot exceed this limit.",
+  "com_lsm_permission_agent_limit": "Limited by agent · {{access}}",
   "com_lsm_permission_chat_help": "Changes apply only to this chat. Machines without overrides inherit the defaults.",
   "com_lsm_ui_save_changes": "Save changes",
   "com_lsm_ui_tool_options": "Tools Options",

@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Det gick inte att läsa in eller spara behörigheter. Försök igen.",
   "com_lsm_permission_global_help": "Nya chattar använder dessa standardinställningar.",
   "com_lsm_permission_project_help": "Chattar i det här projektet ärver dessa standardinställningar och kan åsidosätta dem individuellt.",
+  "com_lsm_permission_agent_help": "Ändringar gäller alla chattar och scheman som använder denna agent. Chatttillägg kan inte överskrida denna gräns.",
+  "com_lsm_permission_agent_limit": "Begränsad av agent · {{access}}",
   "com_lsm_permission_chat_help": "Ändringar gäller endast denna chatt. Maskiner utan åsidosättningar ärver standardinställningarna.",
   "com_lsm_ui_save_changes": "Spara ändringar",
   "com_lsm_ui_tool_options": "Verktygsalternativ",

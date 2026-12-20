@@ -2990,6 +2990,8 @@
   "com_lsm_permission_error": "無法載入或儲存權限。請再試一次。",
   "com_lsm_permission_global_help": "新聊天使用這些預設值。",
   "com_lsm_permission_project_help": "此項目中的聊天繼承這些預設值，並且可以單獨覆寫它們。",
+  "com_lsm_permission_agent_help": "變更會影響使用此智能體的所有對話和排程任務。對話權限不能超過智能體的授權範圍。",
+  "com_lsm_permission_agent_limit": "智能體限制 · {{access}}",
   "com_lsm_permission_chat_help": "更改僅適用於此聊天。沒有覆蓋的機器繼承預設值。",
   "com_lsm_ui_save_changes": "儲存變更",
   "com_lsm_ui_tool_options": "工具選項",

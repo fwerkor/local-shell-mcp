@@ -49,11 +49,10 @@ export const getDefaultAgentFormValues = (
 ) => ({
   ...defaultAgentFormValues,
   web_search: true,
-  // New Builder Agents deny access unless explicitly granted.
   // Existing Agents retain their stored machine or legacy tool policy.
   machine_permissions: {},
   approval_mode: 'inherit' as const,
-  machine_default_permission: 'none' as const,
+  machine_default_permission: 'inherit' as const,
   mcp_servers: null,
   stateful_code_environment: statefulCodeEnvironment,
   avatar_file: null,

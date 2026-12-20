@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Kunne ikke laste eller lagre tillatelser. Vennligst prøv igjen.",
   "com_lsm_permission_global_help": "Nye chatter bruker disse standardinnstillingene.",
   "com_lsm_permission_project_help": "Chatter i dette prosjektet arver disse standardinnstillingene og kan overstyre dem individuelt.",
+  "com_lsm_permission_agent_help": "Endringer gjelder alle chatter og tidsplaner som bruker denne agenten. Chatttillatelser kan ikke overstige denne grensen.",
+  "com_lsm_permission_agent_limit": "Begrenset av agent · {{access}}",
   "com_lsm_permission_chat_help": "Endringer gjelder kun for denne chatten. Maskiner uten overstyringer arver standardinnstillingene.",
   "com_lsm_ui_save_changes": "Lagre endringer",
   "com_lsm_ui_tool_options": "Verktøy Alternativer",

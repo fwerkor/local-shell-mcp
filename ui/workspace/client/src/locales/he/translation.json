@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "הטעינה או שמירת ההרשאות נכשלה. אנא נסה שוב.",
   "com_lsm_permission_global_help": "צ'אטים חדשים משתמשים בברירות המחדל האלה.",
   "com_lsm_permission_project_help": "הצ'אטים בפרויקט הזה יורשים את ברירות המחדל האלה ועשויים לעקוף אותן בנפרד.",
+  "com_lsm_permission_agent_help": "השינויים חלים על כל הצ'אטים והתזמונים המשתמשים בסוכן הזה. הרשאות צ'אט אינן יכולות לעבור את המגבלה הזו.",
+  "com_lsm_permission_agent_limit": "מוגבל על ידי הסוכן · {{access}}",
   "com_lsm_permission_chat_help": "השינויים חלים רק על הצ'אט הזה. מכונות ללא דרישות יורשות את ברירות המחדל.",
   "com_lsm_ui_save_changes": "שמור שינויים",
   "com_lsm_ui_tool_options": "אפשרויות כלים",

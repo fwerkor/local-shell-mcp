@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Nie udało się załadować lub zapisać uprawnień. Spróbuj ponownie.",
   "com_lsm_permission_global_help": "Nowe czaty korzystają z tych ustawień domyślnych.",
   "com_lsm_permission_project_help": "Czaty w tym projekcie dziedziczą te ustawienia domyślne i mogą je indywidualnie zastępować.",
+  "com_lsm_permission_agent_help": "Zmiany dotyczą wszystkich czatów i harmonogramów korzystających z tego agenta. Uprawnienia czatu nie mogą przekroczyć tego limitu.",
+  "com_lsm_permission_agent_limit": "Ograniczone przez agenta · {{access}}",
   "com_lsm_permission_chat_help": "Zmiany dotyczą tylko tego czatu. Maszyny bez nadpisań dziedziczą ustawienia domyślne.",
   "com_lsm_ui_save_changes": "Zapisz zmiany",
   "com_lsm_ui_tool_options": "Opcje narzędzi",

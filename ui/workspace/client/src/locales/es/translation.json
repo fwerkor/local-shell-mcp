@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "No se pudieron cargar o guardar los permisos. Por favor inténtalo de nuevo.",
   "com_lsm_permission_global_help": "Los chats nuevos utilizan estos valores predeterminados.",
   "com_lsm_permission_project_help": "Los chats de este proyecto heredan estos valores predeterminados y pueden anularlos individualmente.",
+  "com_lsm_permission_agent_help": "Los cambios se aplican a todos los chats y programaciones que usan este agente. Los permisos del chat no pueden superar este límite.",
+  "com_lsm_permission_agent_limit": "Limitado por el agente · {{access}}",
   "com_lsm_permission_chat_help": "Los cambios se aplican sólo a este chat. Las máquinas sin anulaciones heredan los valores predeterminados.",
   "com_lsm_ui_save_changes": "Guardar cambios",
   "com_lsm_ui_tool_options": "Opciones de herramientas",

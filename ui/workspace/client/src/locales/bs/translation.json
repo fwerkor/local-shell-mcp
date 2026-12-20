@@ -2983,6 +2983,8 @@
   "com_lsm_permission_error": "Učitavanje ili spremanje dozvola nije uspjelo. Molimo pokušajte ponovo.",
   "com_lsm_permission_global_help": "Novi chatovi koriste ove zadane postavke.",
   "com_lsm_permission_project_help": "Chatovi u ovom projektu nasljeđuju ove zadane postavke i mogu ih pojedinačno nadjačati.",
+  "com_lsm_permission_agent_help": "Promjene se odnose na sve chatove i rasporede koji koriste ovog agenta. Permisije chata ne mogu premašiti ovo ograničenje.",
+  "com_lsm_permission_agent_limit": "Ograničeno agentom · {{access}}",
   "com_lsm_permission_chat_help": "Promjene se odnose samo na ovaj chat. Strojevi bez nadjačavanja nasljeđuju zadane postavke.",
   "com_lsm_ui_save_changes": "Sačuvaj promjene",
   "com_lsm_ui_tool_options": "Opcije alata",

@@ -152,6 +152,19 @@ async def feature_defaults(request: Request):
     return JSONResponse(effective_features(owner, repo=repo))
 
 
+def _conversation_agent_id(repo, owner: str, conversation: dict) -> str | None:
+    # Scheduled chats can have an Agent only on the run. A subsequent plain
+    # run clears the selection. Do not load the full run state for this lookup.
+    with repo.database.connect() as db:
+        row = db.execute(
+            "SELECT r.agent_id FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+            "WHERE c.owner=? AND r.conversation_id=? AND coalesce(json_extract(r.state,'$.historyDeleted'),0)=0 "
+            "ORDER BY r.created_at DESC,r.id DESC LIMIT 1",
+            (owner, conversation["conversationId"]),
+        ).fetchone()
+    return row["agent_id"] if row else conversation.get("agent_id")
+
+
 async def approval_preferences(request: Request):
     from .agents import AgentRepository
     from .approval_settings import CHAT_PREFIX, GLOBAL_KEY, effective_mode, validate_mode
@@ -164,10 +177,7 @@ async def approval_preferences(request: Request):
         conversation = repo.conversation(owner, conversation_id)
         if conversation is None:
             raise HTTPException(404, detail="Conversation not found")
-        from .generations import GenerationStore
-
-        latest = GenerationStore(repo.database).latest(owner, conversation_id)
-        agent_id = latest.agent_id if latest else conversation.get("agent_id")
+        agent_id = _conversation_agent_id(repo, owner, conversation)
         if agent_id:
             agent = AgentRepository(repo.database).get(owner, agent_id)
     key = CHAT_PREFIX + conversation_id if conversation_id else GLOBAL_KEY
@@ -222,7 +232,9 @@ async def conversation_permissions(request: Request):
     flags = effective_features(owner, conversation_id, repo=repo)
     stored = _stored(repo, owner, machine_key)
     effective = resolve_access(owner, conversation_id, repo=repo)
+    agent_id = _conversation_agent_id(repo, owner, convo)
     return JSONResponse({**flags, "lsm": False,
+                         **({"agentId": agent_id} if agent_id else {}),
                          "machines": stored, "effective": effective,
                          "projectId": convo.get("projectId")})
 

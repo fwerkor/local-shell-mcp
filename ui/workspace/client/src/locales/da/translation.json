@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Kunne ikke indlæse eller gemme tilladelser. Prøv venligst igen.",
   "com_lsm_permission_global_help": "Nye chats bruger disse standardindstillinger.",
   "com_lsm_permission_project_help": "Chats i dette projekt arver disse standardindstillinger og kan tilsidesætte dem individuelt.",
+  "com_lsm_permission_agent_help": "Ændringer gælder for alle chats og tidsplaner, der bruger denne agent. Chatttilladelser kan ikke overstige denne grænse.",
+  "com_lsm_permission_agent_limit": "Begrænset af agent · {{access}}",
   "com_lsm_permission_chat_help": "Ændringer gælder kun for denne chat. Maskiner uden tilsidesættelser arver standardindstillingerne.",
   "com_lsm_ui_save_changes": "Gem ændringer",
   "com_lsm_ui_tool_options": "Værktøjsindstillinger",

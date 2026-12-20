@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "権限のロードまたは保存に失敗しました。もう一度試してください。",
   "com_lsm_permission_global_help": "新しいチャットではこれらのデフォルトが使用されます。",
   "com_lsm_permission_project_help": "このプロジェクトのチャットはこれらのデフォルトを継承し、個別にオーバーライドする可能性があります。",
+  "com_lsm_permission_agent_help": "変更はこのエージェントを使用するすべてのチャットとスケジュールに適用されます。チャットの権限はこの上限を超えられません。",
+  "com_lsm_permission_agent_limit": "エージェントによる制限 · {{access}}",
   "com_lsm_permission_chat_help": "変更はこのチャットにのみ適用されます。オーバーライドのないマシンはデフォルトを継承します。",
   "com_lsm_ui_save_changes": "変更を保存する",
   "com_lsm_ui_tool_options": "ツールオプション",

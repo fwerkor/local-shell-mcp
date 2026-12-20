@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Nepodarilo sa načítať alebo uložiť povolenia. Skúste to znova.",
   "com_lsm_permission_global_help": "Nové čety používajú tieto predvolené nastavenia.",
   "com_lsm_permission_project_help": "Rozhovory v tomto projekte dedia tieto predvolené nastavenia a môžu ich individuálne prepísať.",
+  "com_lsm_permission_agent_help": "Zmeny platia pre všetky čety a plány, ktoré používajú tohto agenta. Povolenia četu nesmú prekročiť tento limit.",
+  "com_lsm_permission_agent_limit": "Obmedzené agentom · {{access}}",
   "com_lsm_permission_chat_help": "Zmeny sa týkajú iba tohto četu. Počítače bez prepisov dedia predvolené hodnoty.",
   "com_lsm_ui_save_changes": "Uložiť zmeny",
   "com_lsm_ui_tool_options": "Nástroje Možnosti",

@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Impossibile caricare o salvare le autorizzazioni. Per favore riprova.",
   "com_lsm_permission_global_help": "Le nuove chat utilizzano queste impostazioni predefinite.",
   "com_lsm_permission_project_help": "Le chat in questo progetto ereditano queste impostazioni predefinite e possono sovrascriverle individualmente.",
+  "com_lsm_permission_agent_help": "Le modifiche si applicano a tutte le chat e pianificazioni che usano questo agente. I permessi della chat non possono superare questo limite.",
+  "com_lsm_permission_agent_limit": "Limitato dall'agente · {{access}}",
   "com_lsm_permission_chat_help": "Le modifiche si applicano solo a questa chat. Le macchine senza sostituzioni ereditano le impostazioni predefinite.",
   "com_lsm_ui_save_changes": "Salva modifiche",
   "com_lsm_ui_tool_options": "Opzioni degli strumenti",

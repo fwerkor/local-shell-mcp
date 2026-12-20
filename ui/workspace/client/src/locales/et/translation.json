@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Lubade laadimine või salvestamine ebaõnnestus. Palun proovi uuesti.",
   "com_lsm_permission_global_help": "Uued vestlused kasutavad neid vaikeseadeid.",
   "com_lsm_permission_project_help": "Selle projekti vestlused pärivad need vaikeväärtused ja võivad need ükshaaval alistada.",
+  "com_lsm_permission_agent_help": "Muudatused kehtivad kõigile vestlustele ja ajakavadele, mis kasutavad seda agenti. Vestluse õigused ei saa sellest piirist üle minna.",
+  "com_lsm_permission_agent_limit": "Agendi poolt piiratud · {{access}}",
   "com_lsm_permission_chat_help": "Muudatused kehtivad ainult sellele vestlusele. Ilma alistamiseta masinad pärivad vaikeseaded.",
   "com_lsm_ui_save_changes": "Salvestage muudatused",
   "com_lsm_ui_tool_options": "Tööriistad Valikud",

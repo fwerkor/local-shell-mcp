@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Kan rechten niet laden of opslaan. Probeer het opnieuw.",
   "com_lsm_permission_global_help": "Nieuwe chats gebruiken deze standaardinstellingen.",
   "com_lsm_permission_project_help": "Chats in dit project nemen deze standaardwaarden over en kunnen deze afzonderlijk overschrijven.",
+  "com_lsm_permission_agent_help": "Wijzigingen gelden voor alle chats en planningen die deze agent gebruiken. Chatmachtigingen kunnen deze limiet niet overschrijden.",
+  "com_lsm_permission_agent_limit": "Beperkt door agent · {{access}}",
   "com_lsm_permission_chat_help": "Wijzigingen zijn alleen van toepassing op deze chat. Machines zonder overschrijvingen nemen de standaardwaarden over.",
   "com_lsm_ui_save_changes": "Wijzigingen opslaan",
   "com_lsm_ui_tool_options": "Gereedschap Opties",

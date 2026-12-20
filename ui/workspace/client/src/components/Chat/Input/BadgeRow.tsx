@@ -25,6 +25,7 @@ interface BadgeRowProps {
   showEphemeralBadges?: boolean;
   showTools?: boolean;
   projectId?: string | null;
+  agentId?: string | null;
   index?: number;
   onChange: (badges: Pick<BadgeItem, 'id'>[]) => void;
   onToggle?: (badgeId: string, currentActive: boolean) => void;
@@ -145,6 +146,7 @@ function BadgeRow({
   showEphemeralBadges,
   showTools,
   projectId,
+  agentId,
   index,
   conversationId,
   specName,
@@ -338,6 +340,7 @@ function BadgeRow({
             showConversationTools={showTools === true}
             conversationId={conversationId}
             projectId={projectId}
+            agentId={agentId}
             index={index}
           />
         )}

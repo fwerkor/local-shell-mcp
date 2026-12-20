@@ -2990,6 +2990,8 @@
   "com_lsm_permission_error": "权限加载或保存失败，请重试。",
   "com_lsm_permission_global_help": "新聊天默认使用此配置。",
   "com_lsm_permission_project_help": "当前项目的聊天默认继承此配置，可单独覆盖。",
+  "com_lsm_permission_agent_help": "修改会影响使用该智能体的所有会话和定时任务。会话权限不能超过智能体的授权范围。",
+  "com_lsm_permission_agent_limit": "智能体限制 · {{access}}",
   "com_lsm_permission_chat_help": "修改只影响当前聊天，未覆盖的机器自动继承默认权限。",
   "com_lsm_ui_save_changes": "保存更改",
   "com_lsm_ui_tool_options": "工具选项",

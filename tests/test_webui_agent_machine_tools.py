@@ -563,3 +563,27 @@ async def test_agent_inherits_global_ceiling_live(machine_agent, monkeypatch):
     assert durable.mark_revoked("local") == 1
     with pytest.raises(PermissionError, match="revoked"):
         durable.check_intent(intent)
+
+
+@pytest.mark.asyncio
+async def test_chat_preferences_show_latest_visible_agent_without_changing_chat(machine_agent):
+    from local_shell_mcp.webui import misc_routes
+
+    repo, cid, _, agent = machine_agent
+    app = Starlette(routes=misc_routes.misc_routes())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        url = f"/api/lsm/preferences/{cid}"
+        assert "agentId" not in (await client.get(url)).json()
+        with repo.database.connect() as db:
+            db.executemany(
+                "INSERT INTO runs(id,conversation_id,agent_id,status,state,created_at,updated_at) "
+                "VALUES(?,?,?,'complete',?,?,1)",
+                [("scheduled", cid, agent["id"], "{}", 1),
+                 ("deleted", cid, None, '{"historyDeleted":true}', 2)],
+            )
+        assert (await client.get(url)).json()["agentId"] == agent["id"]
+        assert not repo.conversation("local", cid).get("agent_id")
+        with repo.database.connect() as db:
+            db.execute("INSERT INTO runs(id,conversation_id,status,state,created_at,updated_at) "
+                       "VALUES('plain',?,'complete','{}',3,3)", (cid,))
+        assert "agentId" not in (await client.get(url)).json()

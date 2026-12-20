@@ -110,11 +110,13 @@
   replace a human administrator's direct Controller authorization. Permissions
   are rechecked immediately before every native tool invocation and cannot
   elevate the user's frozen OAuth scopes.
-- Agent machine permissions are an additional ceiling on **global defaults →
-  project defaults → conversation overrides**. The Builder stores
-  `machine_default_permission` (`none`, `read`, or `write`) and explicit
-  `machine_permissions` overrides. New Builder Agents default to `none`;
-  newly registered Workers inherit that Agent's default unless overridden.
+- The composer shows **global defaults → project defaults → Agent → chat**
+  for named Agents. The Agent limits the chat's resolved machine access even
+  when a chat override requests more. Changes on the Agent tab apply to all
+  chats and schedules using that Agent. Schedules use the Agent policy directly.
+  New Builder Agents default to `machine_default_permission: inherit`, following
+  live global permissions unless an explicit `machine_permissions` entry applies.
+  Fixed defaults (`none`, `read`, `write`) also apply to newly registered Workers.
   Existing machine ACLs without a default retain their implicit `write`;
   Agents without either field retain legacy per-tool access. Unregistered
   machine IDs are not implicitly granted. The legacy chat-level `lsm`

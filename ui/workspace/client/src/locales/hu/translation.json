@@ -2984,6 +2984,8 @@
   "com_lsm_permission_error": "Nem sikerült betölteni vagy menteni az engedélyeket. Kérjük, próbálja újra.",
   "com_lsm_permission_global_help": "Az új csevegések ezeket az alapértelmezéseket használják.",
   "com_lsm_permission_project_help": "A projekt csevegései öröklik ezeket az alapértelmezett értékeket, és egyenként felülírhatják őket.",
+  "com_lsm_permission_agent_help": "A változtatások minden erre az ügynökre támaszkodó csevegésre és ütemezésre vonatkoznak. A csevegés engedélyei nem léphetik túl ezt a korlátot.",
+  "com_lsm_permission_agent_limit": "Ügynök által korlátozva · {{access}}",
   "com_lsm_permission_chat_help": "A változtatások csak erre a csevegésre vonatkoznak. A felülírás nélküli gépek öröklik az alapértelmezett értékeket.",
   "com_lsm_ui_save_changes": "Módosítások mentése",
   "com_lsm_ui_tool_options": "Eszközök Opciók",
