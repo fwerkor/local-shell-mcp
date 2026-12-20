@@ -302,6 +302,18 @@ def verify_request(request: Request) -> Principal:
                         "live_id": channel.live_id,
                     },
                 )
+            # The React UI authenticates controller calls with its access token.
+            claims = None
+            try:
+                from .oauth import validate_bearer_token
+
+                claims = validate_bearer_token(token, request)
+            except jwt.PyJWTError:
+                claims = None
+            if claims is not None and not (
+                settings.auth_mode == "none" and _is_cross_origin_request(request)
+            ):
+                return Principal(email=None, subject=claims.get("sub"), claims=claims)
             if settings.auth_mode == "none":
                 raise HTTPException(status_code=401, detail="Invalid live workspace credential")
     # LibreChat Agent Trigger ingress uses a distinct, revocable source API

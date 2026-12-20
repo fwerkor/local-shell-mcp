@@ -13,6 +13,7 @@ from starlette.routing import Mount, Route
 from local_shell_mcp import auth
 from local_shell_mcp.settings import get_settings
 from local_shell_mcp.sqlite_store import SQLiteDatabase
+from local_shell_mcp.webui import auth as webui_auth
 from local_shell_mcp.webui import generation_routes, routes
 from local_shell_mcp.webui.conversation_routes import conversation_routes
 from local_shell_mcp.webui.frontend import frontend_routes
@@ -135,6 +136,42 @@ def test_controller_alias_rejects_cross_origin_none_auth(tmp_path, monkeypatch):
         with pytest.raises(HTTPException) as error:
             auth.verify_request(request)
         assert error.value.status_code == 401
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_none_auth_accepts_webui_bearer_on_controller_api(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_AUTH_MODE", "none")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_PUBLIC_BASE_URL", "http://localhost")
+    get_settings.cache_clear()
+    try:
+        app = Starlette(routes=webui_auth.auth_routes())
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                    base_url="http://localhost") as client:
+            refreshed = await client.post("/api/auth/refresh")
+        assert refreshed.status_code == 200, refreshed.text
+        token = refreshed.json()["token"]
+
+        def controller_request(authorization: str | None) -> Request:
+            headers = [(b"host", b"localhost")]
+            if authorization:
+                headers.append((b"authorization", authorization.encode()))
+            return Request({"type": "http", "method": "GET",
+                "path": "/api/lsm/controller/bootstrap", "scheme": "http",
+                "server": ("localhost", 80), "client": ("127.0.0.1", 1234),
+                "headers": headers})
+
+        principal = auth.verify_request(controller_request(f"Bearer {token}"))
+        assert principal.subject == "local"
+        auth.require_scopes(principal, ["shell:read", "remote:use"])
+        assert auth.verify_request(controller_request(None)).claims.get("auth") == "none"
+        with pytest.raises(HTTPException) as error:
+            auth.verify_request(controller_request("Bearer stale-live-token"))
+        assert error.value.status_code == 401
+        assert error.value.detail == "Invalid live workspace credential"
     finally:
         get_settings.cache_clear()
 
