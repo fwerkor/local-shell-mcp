@@ -115,6 +115,35 @@ async def test_conversation_mutation_rejects_missing_fields_and_unknown_fork(tmp
 
 
 @pytest.mark.asyncio
+async def test_duplicate_and_fork_keep_the_root_parent_sentinel(tmp_path, monkeypatch):
+    monkeypatch.setattr(routes, "get_settings", lambda: SimpleNamespace(auth_mode="none", state_dir=tmp_path))
+    app = Starlette(routes=[*conversation_routes.conversation_routes(), *routes.webui_routes()])
+    root = "00000000-0000-0000-0000-000000000000"
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        cid = (await client.post("/api/convos", json={"title": "Root parent"})).json()["conversationId"]
+        user = (await client.post(f"/api/messages/{cid}", json={
+            "role": "user", "text": "Hello", "parentMessageId": root,
+        })).json()
+        child = (await client.post(f"/api/messages/{cid}", json={
+            "role": "assistant", "text": "Hi", "parentMessageId": user["messageId"],
+        })).json()
+        duplicated = await client.post("/api/convos/duplicate", json={"conversationId": cid})
+        assert duplicated.status_code == 201
+        duplicate_messages = (await client.get(
+            f"/api/messages/{duplicated.json()['conversationId']}"
+        )).json()
+        assert duplicate_messages[0]["parentMessageId"] == root
+        assert duplicate_messages[1]["parentMessageId"] == duplicate_messages[0]["messageId"]
+        fork = await client.post("/api/convos/fork", json={
+            "conversationId": cid, "targetMessageId": child["messageId"],
+        })
+        assert fork.status_code == 201
+        fork_messages = (await client.get(f"/api/messages/{fork.json()['conversationId']}")).json()
+        assert fork_messages[0]["parentMessageId"] == root
+        assert fork_messages[1]["parentMessageId"] == fork_messages[0]["messageId"]
+
+
+@pytest.mark.asyncio
 async def test_compact_history_hydrates_original_bodies_and_checks_owner(tmp_path, monkeypatch):
     monkeypatch.setattr(routes, "get_settings", lambda: SimpleNamespace(auth_mode="oauth", state_dir=tmp_path))
     app = Starlette(routes=[*conversation_routes.conversation_routes(), *routes.webui_routes()])
