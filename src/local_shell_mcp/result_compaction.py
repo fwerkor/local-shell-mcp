@@ -70,7 +70,7 @@ def _compact_extra(name: str, arguments: dict, data: Any) -> Any:
         return _compact_file_read(data)
     if name == 'file_grep' and isinstance(data.get('matches'), list) and data.get('ok') is True:
         data = _drop_equal(data, 'count', len(data['matches']))
-        return _omit_defaults(data, {'stderr': '', 'truncated': False, 'ok': True})
+        return _omit_defaults(data, {'stderr': '', 'truncated': False, 'timed_out': False, 'ok': True})
     if name == 'file_tree' and data.get('exists') is True and data.get('is_directory') is True:
         data = _omit_defaults(data, {'exists': True, 'is_directory': True, 'truncated': False})
         if isinstance(data.get('entries'), list):
