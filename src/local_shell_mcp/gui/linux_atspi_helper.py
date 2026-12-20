@@ -433,8 +433,7 @@ def _element_signature(obj: Any) -> str | None:
     return hashlib.sha256(fingerprint.encode()).hexdigest()[:16]
 
 
-def _record(app: Any, window: Any, index: int) -> dict[str, Any]:
-    del index
+def _record(app: Any, window: Any) -> dict[str, Any]:
     pid = int(app.get_process_id())
     signature = _window_signature(window)
     if not signature:
@@ -510,7 +509,7 @@ def _resolve_path(window: Any, path: list[int]) -> Any:
 
 
 def _snapshot(payload: dict[str, Any]) -> dict[str, Any]:
-    app, window, window_index = _resolve_window(str(payload["window_id"]))
+    app, window, _window_index = _resolve_window(str(payload["window_id"]))
     max_elements = max(1, min(int(payload.get("max_elements", 300)), GUI_MAX_ELEMENTS))
     max_depth = max(1, min(int(payload.get("max_depth", 12)), GUI_MAX_DEPTH))
     include_elements = bool(payload.get("include_elements", True))
@@ -582,7 +581,7 @@ def _snapshot(payload: dict[str, Any]) -> dict[str, Any]:
                 if child is not None:
                     queue.append((child, [*path, child_index], depth + 1))
     return {
-        "window": _record(app, window, window_index),
+        "window": _record(app, window),
         "elements": elements,
         "locators": locators,
     }
@@ -1180,9 +1179,9 @@ def _main(payload: dict[str, Any]) -> dict[str, Any]:
     if command == "list":
         windows = []
         windows_bytes = 2
-        for app, window, index in _windows():
+        for app, window, _index in _windows():
             try:
-                record = _record(app, window, index)
+                record = _record(app, window)
             except Exception:
                 continue
             extra = _json_size(record) + (1 if windows else 0)
