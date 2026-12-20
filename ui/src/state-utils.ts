@@ -34,8 +34,3 @@ export function payloadMatches(
 ): boolean {
   return Boolean(payload && payload.machine === machine && (path === undefined || payload.path === path))
 }
-
-export function nextValue<T extends string>(current: string, order: readonly T[]): T {
-  const index = order.indexOf(current as T)
-  return order[(index + 1 + order.length) % order.length]!
-}
