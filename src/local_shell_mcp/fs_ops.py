@@ -352,6 +352,12 @@ def list_dir(path: str = ".", recursive: bool = False, max_entries: int = 500) -
     return entries
 
 
+def _directory_entry_sort_key(row: dict) -> tuple[bool, str, str]:
+    path = str(row.get("path") or "").replace("\\", "/")
+    name = path.rstrip("/").rsplit("/", 1)[-1]
+    return (row.get("type") != "dir", name.casefold(), path)
+
+
 def list_dir_page(
     path: str = ".", recursive: bool = False, max_entries: int = 500,
 ) -> tuple[list[dict], bool]:
@@ -370,7 +376,7 @@ def list_dir_page(
             is_link = item.is_symlink()
         except OSError:
             continue
-        if len(out) >= limit:
+        if recursive and len(out) >= limit:
             truncated = True
             break
         item_type = (
@@ -392,6 +398,10 @@ def list_dir_page(
             with contextlib.suppress(OSError):
                 row["target"] = os.readlink(item)
         out.append(row)
+    out.sort(key=_directory_entry_sort_key)
+    if not recursive and len(out) > limit:
+        truncated = True
+        out = out[:limit]
     return out, truncated
 
 
