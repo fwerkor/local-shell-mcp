@@ -19,6 +19,10 @@ def shell_program_name(shell: str) -> str:
     return Path(shell).name.lower()
 
 
+def powershell_single_quoted(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
 def shell_command_args(shell: str, command: str) -> list[str]:
     name = shell_program_name(shell)
     powershell = "power" + "shell"

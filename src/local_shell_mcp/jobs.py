@@ -27,7 +27,7 @@ from .fs_ops import resolve_path
 from .job_runner_entry import runner_error_path
 from .process_utils import managed_process_kwargs, windows_cmd_command_line
 from .settings import get_settings
-from .shell_environment import filtered_subprocess_env
+from .shell_environment import filtered_subprocess_env, powershell_single_quoted
 from .shell_ops import (
     _effective_output_limit,
     check_command_policy,
@@ -630,15 +630,11 @@ def _runner_argv(paths: dict[str, Path], cwd: Path) -> list[str]:
     return [sys.executable, "-m", "local_shell_mcp.remote_worker", *arguments]
 
 
-def _powershell_quote(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
-
-
 def _runner_command(argv: list[str], shell: str) -> str:
     name = Path(shell).name.lower()
     powershell = "power" + "shell"
     if name in {powershell + ".exe", powershell, "pwsh.exe", "pwsh"}:
-        return "& " + " ".join(_powershell_quote(value) for value in argv)
+        return "& " + " ".join(powershell_single_quoted(value) for value in argv)
     if name in {"cmd.exe", "cmd"}:
         return subprocess.list2cmdline(argv)
     return shlex.join(argv)

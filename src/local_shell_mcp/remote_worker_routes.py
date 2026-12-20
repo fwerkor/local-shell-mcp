@@ -12,6 +12,7 @@ from typing import Any
 from . import __version__, remote
 from .remote_transfer import remote_transfer_routes
 from .settings import get_settings
+from .shell_environment import powershell_single_quoted
 
 REMOTE_WORKER_MANIFEST_PATH = "/remote/worker-manifest.json"
 REMOTE_WORKER_PUBLIC_MANIFEST_URL = remote.REMOTE_WORKER_BUNDLE_PATH + "?manifest=1"
@@ -426,7 +427,7 @@ try {
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TempDir
 }
 '''
-    script = script.replace("__SERVER__", remote._powershell_quote(server))  # noqa: SLF001
+    script = script.replace("__SERVER__", powershell_single_quoted(server))
     script = script.replace("__PUBLIC_MANIFEST_URL__", REMOTE_WORKER_PUBLIC_MANIFEST_URL)
     return PlainTextResponse(script, media_type="text/plain")
 
