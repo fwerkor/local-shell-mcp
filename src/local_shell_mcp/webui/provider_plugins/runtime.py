@@ -5,6 +5,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 import os
 import signal
 from contextlib import asynccontextmanager, suppress
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import httpx
 
+log = logging.getLogger(__name__)
 HOST = Path(__file__).with_name("host.mjs")
 MAX_FRAME = 2 * 1024 * 1024
 
@@ -35,8 +37,42 @@ def registry() -> dict[str, Path]:
     return result
 
 
+# The subprocess is not a trusted source of text, including error codes.
+_RUNTIME_ERRORS = {
+    "send": "Provider plugin request failed",
+    "stopped": "Provider plugin stopped",
+    "frame": "Invalid provider plugin RPC frame",
+    "auth": "Unexpected provider plugin credential update",
+    "pipe": "Provider plugin pipe failed",
+    "data": "Invalid provider plugin RPC data or credential update",
+    "result": "Invalid provider plugin response",
+    "missing": "Provider plugin is not installed",
+    "bun": "Provider plugins require Bun",
+    "start": "Could not start provider plugin runtime",
+    "model": "Plugin model changed; retry",
+    "head": "Invalid provider plugin response head",
+}
+_HOST_ERRORS = {
+    "operation": "Provider plugin operation failed",
+    "loader": "Provider plugin authentication or loader hook failed",
+    "request": "Provider plugin request preparation failed; check the endpoint and model catalog",
+    "validation": "Provider plugin rejected the request during validation",
+    "fetch": "Provider plugin fetch failed before response headers",
+    "response": "Provider plugin returned an invalid response",
+    "stream": "Provider plugin failed while reading the response body",
+    "timeout": "Provider plugin request timed out",
+    "network": "Provider plugin network connection failed",
+}
+_ERRORS = _RUNTIME_ERRORS | _HOST_ERRORS
+
+
 class PluginError(ValueError):
-    """Sanitized runtime error, never include plugin output or credentials."""
+    """Only controller-defined diagnostics may leave the runtime."""
+
+    def __init__(self, code):
+        self.code = code if isinstance(code, str) and code in _ERRORS else "operation"
+        self.retryable = self.code in {"network", "timeout", "stream", "send", "pipe", "stopped"}
+        super().__init__(_ERRORS[self.code])
 
 
 class Process:
@@ -56,33 +92,45 @@ class Process:
             self.process.stdin.write(wire)
             await asyncio.wait_for(self.process.stdin.drain(), self.timeout)
         except (TimeoutError, OSError) as exc:
-            raise PluginError("Provider plugin request failed") from exc
+            raise PluginError("send") from exc
 
     async def receive(self):
         try:
             while True:
                 data = await asyncio.wait_for(self.process.stdout.readline(), self.timeout)
                 if not data:
-                    raise PluginError("Provider plugin stopped")
+                    raise PluginError("stopped")
                 frame = json.loads(data)
-                if not isinstance(frame, dict) or frame.get("id") != self.id or "error" in frame:
-                    raise PluginError("Provider plugin operation failed")
+                if not isinstance(frame, dict) or type(frame.get("id")) is not int or frame["id"] != self.id:
+                    raise PluginError("frame")
+                if "error" in frame:
+                    error = frame["error"]
+                    code = error.get("code") if isinstance(error, dict) else None
+                    failure = PluginError(code if isinstance(code, str) and code in _HOST_ERRORS else "operation")
+                    log.warning("Provider plugin RPC failed (code=%s)", failure.code)
+                    raise failure
                 if frame.get("event") == "auth":
                     if self.on_auth is None:
-                        raise PluginError("Unexpected provider plugin credential update")
+                        raise PluginError("auth")
                     self.on_auth(frame["auth"])
                     continue
                 if "event" not in frame:
                     self.busy = False
                 return frame
-        except (TimeoutError, OSError, ValueError, KeyError) as exc:
-            raise PluginError("Provider plugin operation failed") from exc
+        except PluginError:
+            raise
+        except TimeoutError as exc:
+            raise PluginError("timeout") from exc
+        except OSError as exc:
+            raise PluginError("pipe") from exc
+        except (ValueError, KeyError) as exc:
+            raise PluginError("data") from exc
 
     async def call(self, method, params):
         await self.send(method, params)
         result = await self.receive()
         if "result" not in result or "event" in result:
-            raise PluginError("Invalid provider plugin response")
+            raise PluginError("result")
         return result["result"]
 
     async def close(self):
@@ -111,7 +159,7 @@ _slots = asyncio.Semaphore(16)
 async def open_plugin(name, timeout=30):
     entry = registry().get(name)
     if entry is None:
-        raise PluginError("Provider plugin is not installed")
+        raise PluginError("missing")
     async with open_entry(entry, timeout, plugin_id=name) as value:
         yield value
 
@@ -121,7 +169,7 @@ async def open_entry(entry, timeout=30, *, plugin_id=None):
     from .packages import bun_path, root, runtime_env
     bun = bun_path()
     if not bun:
-        raise PluginError("Provider plugins require Bun")
+        raise PluginError("bun")
     env = runtime_env()
     async with _slots:
         try:
@@ -132,7 +180,7 @@ async def open_entry(entry, timeout=30, *, plugin_id=None):
                 start_new_session=(os.name == "posix"),
             )
         except OSError as exc:
-            raise PluginError("Could not start provider plugin runtime") from exc
+            raise PluginError("start") from exc
         host = Process(proc, timeout)
         try:
             storage = root() / "storage" / hashlib.sha256(
@@ -162,9 +210,13 @@ class PluginStream(httpx.AsyncByteStream):
                 if "result" in frame and "event" not in frame:
                     return
                 if frame.get("event") != "chunk":
-                    raise PluginError("Invalid provider plugin stream")
+                    raise httpx.ReadError("Invalid provider plugin stream")
                 yield base64.b64decode(frame["data"], validate=True)
-        except (ValueError, KeyError) as exc:
+        except PluginError as exc:
+            if not exc.retryable:
+                raise
+            raise httpx.ReadError("Provider plugin stream failed") from exc
+        except (ValueError, KeyError, TypeError) as exc:
             raise httpx.ReadError("Provider plugin stream failed") from exc
         finally:
             await self.aclose()
@@ -188,7 +240,7 @@ class PluginTransport(httpx.AsyncBaseTransport):
             host, _, value, auth = await context.__aenter__()
             if value["provider_plugin"]["models"].get(self.binding["model"]) != self.binding["wire_model"]:
                 await context.__aexit__(None, None, None)
-                raise PluginError("Plugin model changed; retry")
+                raise PluginError("model")
         else:
             context = open_plugin(self.binding["plugin"], self.timeout)
             host, _ = await context.__aenter__()
@@ -203,8 +255,11 @@ class PluginTransport(httpx.AsyncBaseTransport):
             })
             head = await host.receive()
             host.release_account_lock()
-            if head.get("event") != "head" or not isinstance(head.get("status"), int):
-                raise PluginError("Invalid provider plugin response head")
+            if (head.get("event") != "head" or type(head.get("status")) is not int
+                    or not 100 <= head["status"] <= 599 or not isinstance(head.get("headers"), list)
+                    or not all(isinstance(pair, list) and len(pair) == 2 and all(isinstance(v, str) for v in pair)
+                               for pair in head["headers"])):
+                raise PluginError("head")
             # Fetch already decoded content-encoding; HTTPX must not decode it twice.
             headers = [(key, val) for key, val in head["headers"]
                        if key.lower() not in {"content-encoding", "content-length", "transfer-encoding"}]

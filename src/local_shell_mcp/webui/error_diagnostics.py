@@ -14,6 +14,8 @@ from pathlib import Path
 from .agent_runtime import RuntimeSafetyError
 from .compaction import CompactionFailed, SummaryResponseError
 from .provider_errors import ProviderStreamError, redact_provider_value, request_credentials
+from .provider_plugins.runtime import PluginError
+from .virtual_channels import VirtualUnavailable
 
 _KNOWN_SAFETY_REASONS = frozenset({
     "Authentication grant expired",
@@ -58,6 +60,12 @@ def _classify(exc: BaseException) -> tuple[str, str]:
     elif isinstance(exc, ProviderStreamError):
         reason = str(exc)  # Credential-redacted code and event type only.
         headline = reason
+    elif isinstance(exc, PluginError):
+        reason = f"{exc} (plugin code: {exc.code})"
+        headline = f"{exc}."
+    elif isinstance(exc, VirtualUnavailable):
+        reason = "No eligible virtual channel member is currently available"
+        headline = f"{reason}."
     elif isinstance(exc, TimeoutError):
         reason = "The operation timed out"
         headline = "The model request or runtime operation timed out."

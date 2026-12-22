@@ -13,6 +13,13 @@ export default async () => ({
         apiKey: auth.key ?? auth.access,
         async fetch(url, init) {
           const body = JSON.parse(init.body);
+          if (body.model === 'reset') {
+            throw new TypeError(auth.key, {cause: {code: 'ECONNRESET', message: init.body}});
+          }
+          if (body.model === 'invalid') {
+            throw {name: 'ZodError', issues: [{path: [auth.key]}], message: init.body};
+          }
+          if (body.model === 'opaque') throw new Error(init.body);
           if (init.headers.get('authorization') !== 'Bearer ' + (auth.key ?? auth.access) ||
               url !== 'https://api.acme.example/v1/chat/completions' || body.model !== 'wire-coder')
             return new Response('bad fixture request', {status: 400});

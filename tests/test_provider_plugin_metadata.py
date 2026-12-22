@@ -73,6 +73,15 @@ class ProviderPluginMetadataTest(unittest.TestCase):
         self.assertEqual(hidden['result'], {'complete': True})
         self.assertNotIn('not-returned', json.dumps(done))
 
+    def test_fetch_exceptions_return_only_known_codes(self):
+        requests = [('fetch', {'provider': 'acme', 'auth': {'type': 'api', 'key': 'private-fixture'},
+                               'url': 'https://api.acme.example/v1/responses', 'httpMethod': 'POST',
+                               'body': '{"input":"private prompt"}', 'wireModel': model})
+                    for model in ('reset', 'invalid', 'opaque')]
+        _, *frames = self.rpc(*requests)
+        self.assertEqual(frames, [{'id': index, 'error': {'code': code}}
+                                  for index, code in enumerate(('network', 'validation', 'fetch'), 1)])
+
     def test_unsupported_rpc_is_rejected(self):
         _, frame = self.rpc(('fetch', {}))
         self.assertIn('error', frame)

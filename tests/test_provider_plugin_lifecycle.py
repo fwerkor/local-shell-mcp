@@ -305,3 +305,33 @@ async def test_runtime_start_and_stream_error_contracts(plugin_state, monkeypatc
                 pytest.fail('invalid stream emitted data')
         await stream.aclose()
         context.__aexit__.assert_awaited_once()
+
+
+@pytest.mark.parametrize('code,expected,retry', [
+    ('network', 'network', True), ('timeout', 'timeout', True), ('validation', 'validation', False),
+    ('fetch', 'fetch', False), ('loader', 'loader', False), ('private-fixture', 'operation', False),
+    (['private-fixture'], 'operation', False), (None, 'operation', False), ('pipe', 'operation', False),
+])
+async def test_rpc_failure_is_classified_once_without_plugin_text(code, expected, retry, caplog):
+    from local_shell_mcp.webui.agent_runtime import _retryable_model_error
+    from local_shell_mcp.webui.error_diagnostics import generation_failure
+
+    frame = {'id': 0, 'error': {'code': code, 'message': 'private-fixture', 'path': ['private-fixture']}}
+    stdout = SimpleNamespace(readline=AsyncMock(return_value=json.dumps(frame).encode()))
+    with pytest.raises(runtime.PluginError) as caught:
+        await runtime.Process(SimpleNamespace(stdout=stdout), 1).receive()
+    error = caught.value
+    assert error.code == expected and error.__cause__ is None
+    assert _retryable_model_error(error) is retry
+    report = generation_failure(error, 'run')
+    assert 'plugin code: ' + expected in report and 'code=' + expected in caplog.text
+    assert 'private-fixture' not in report + caplog.text
+    assert 'unexpected generation error' not in report
+
+
+@pytest.mark.parametrize('failure,code', [(TimeoutError, 'timeout'), (OSError, 'pipe')])
+async def test_rpc_read_failure_is_transient(failure, code):
+    stdout = SimpleNamespace(readline=AsyncMock(side_effect=failure))
+    with pytest.raises(runtime.PluginError) as caught:
+        await runtime.Process(SimpleNamespace(stdout=stdout), 1).receive()
+    assert caught.value.code == code and caught.value.retryable
