@@ -97,13 +97,9 @@ only skips explicitly selected by the change plan.
 
 ## Release workflow (maintainers)
 
-Merging a version bump into `main` (`pyproject.toml` or
-`src/local_shell_mcp/__init__.py`) triggers the release workflow automatically.
-The workflow reads the version from `pyproject.toml`, validates it against the
-Python package version, and derives `vX.Y.Z` automatically. A push that touches
-those files without changing the version is a no-op. **Actions → Release → Run
-workflow** on `main` remains available for an explicit stable release and for
-prerelease or custom release notes.
+After merging the version bump, run **Actions → Release → Run workflow** on
+`main`. The workflow reads the version from `pyproject.toml`, validates it
+against the Python package version, and derives `vX.Y.Z` automatically.
 An existing GitHub Release blocks a fresh dispatch before any build or upload;
 a tag without a release must point to the same source commit. Validation creates
 the version tag before any builds, so later changes to main cannot affect the
