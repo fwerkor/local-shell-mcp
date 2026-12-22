@@ -361,7 +361,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     uploadLifecycle?: UploadLifecycleCallbacks,
   ) => {
     const filename = extendedFile.file?.name ?? 'File';
-    startUploadTimer(extendedFile.file_id, filename, extendedFile.size);
+    startUploadTimer(extendedFile.file_id, filename);
 
     const formData = new FormData();
     formData.append('endpoint', endpoint);
