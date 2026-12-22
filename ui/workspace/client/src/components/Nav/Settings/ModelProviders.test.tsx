@@ -503,3 +503,33 @@ it('uses direct network mode for discovery and saving only when selected', async
   await screen.findByText('Channel saved.');
   expect(put).toHaveBeenCalledWith(path, expect.objectContaining({ network_mode: 'direct', dns_override: '192.0.2.42' }));
 });
+
+it('submits Qoder CN PAT once without another browser authorization', async () => {
+  get.mockImplementation(async (target) => target.endsWith('/plugins')
+    ? { plugins: ['fixture'], installed: { fixture: 'fixture-plugin' } } : { providers: [] });
+  post.mockImplementation(async (_target, body) => {
+    const params = body as Record<string, unknown>;
+    if (params.action === 'inspect') return { providers: [
+      { id: 'qoder-cn', name: 'Qoder CN', methods: [{ index: 1, type: 'oauth', label: 'PAT' }] },
+    ] };
+    if (params.action === 'prompt') return (params.answers as Record<string, string>).pat
+      ? { complete: true } : { question: { type: 'password', key: 'pat', message: 'Personal token' } };
+    if (params.action === 'authorize') return { flow: 'exchange', method: 'auto',
+      url: 'https://qoder.cn/account/integrations', instructions: 'Create a PAT' };
+    return { state: 'pending' };
+  });
+  mount();
+  await screen.findByText(/No channels added yet/);
+  fireEvent.click(screen.getByRole('button', { name: 'Manage plugins' }));
+  const dialog = within(screen.getByRole('dialog'));
+  fireEvent.click(await dialog.findByRole('button', { name: 'Connect channel' }));
+  await dialog.findByRole('option', { name: 'PAT' });
+  fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+  const field = await dialog.findByLabelText('Personal token');
+  expect(field).toHaveAttribute('type', 'password');
+  fireEvent.change(field, { target: { value: 'pt-fixture' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'Connect account' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith(path + '/plugins', { action: 'status', flow: 'exchange' }));
+  expect(dialog.queryByRole('link')).not.toBeInTheDocument();
+  fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+});
