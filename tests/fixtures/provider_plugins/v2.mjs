@@ -10,7 +10,7 @@ export function makePlugin(baseURL = 'https://v2.example.invalid/v1') {
       await ctx.provider.transform(editor => {
         editor.add({
           info: {id: 'v2', name: 'V2 fixture', integrationID: 'fixture-login', activation: 'enabled',
-            package: '@opencode/ai/providers/openai-compatible', settings: {baseURL},
+            package: 'aisdk:@ai-sdk/openai-compatible@2.0.41', settings: {baseURL},
             headers: {'x-fixture-provider': 'provider'}, body: {fixture: 'provider'}},
           models: [
             {id: 'alias', modelID: 'wire-v2', providerID: 'v2', name: 'Source', enabled: true,
@@ -72,6 +72,17 @@ export function makePlugin(baseURL = 'https://v2.example.invalid/v1') {
       const integration = (await ctx.integration.get({integrationID: 'fixture-login'})).data;
       if (providerInfo.id !== 'v2' || !models.some(m => m.id === 'alias') ||
           !integration.methods.some(m => m.id === 'browser')) throw Error('invalid API response');
+      const unexpected = () => { throw Error('unexpected SDK hook'); };
+      await ctx.aisdk.hook('sdk', unexpected, {providerID: 'other'});
+      await (await ctx.aisdk.hook('sdk', unexpected)).dispose();
+      await ctx.aisdk.hook('sdk', ({options}) => {
+        options.headers['x-sdk-option'] = 'yes';
+        const next = options.fetch;
+        options.fetch = (request, init) => {
+          request.headers.set('x-sdk-fetch', 'wrapped');
+          return next(request, init);
+        };
+      }, {providerID: 'v2'});
       await ctx.session.hook('model.request', event => {
         event.headers['x-fixture-session'] = event.sessionID;
         event.headers['x-fixture-credential'] = credential?.type ?? 'none';

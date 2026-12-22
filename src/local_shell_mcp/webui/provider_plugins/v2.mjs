@@ -26,7 +26,9 @@ const sdkPackages = new Map([
   ['@opencode/ai/providers/google', '@ai-sdk/google'],
 ]);
 function sdk(name) {
-  return sdkPackages.get(name) ?? (name?.startsWith('aisdk:') ? name.slice(6) : name);
+  if (!name?.startsWith('aisdk:')) return sdkPackages.get(name) ?? name;
+  // Only strip explicit SDK versions. Channel validation still checks the package.
+  return name.slice(6).replace(/^(@ai-sdk\/[\w-]+)@(?:\d+\.\d+\.\d+|ai-v\d+)$/, '$1');
 }
 function modelBase(provider, model) {
   return model?.settings?.baseURL ?? provider.settings?.baseURL ?? ({
@@ -106,7 +108,7 @@ function replay(list, editor) {
 }
 function formPrompts(form = []) {
   return form.map(field => {
-    if (!['string', 'number', 'integer', 'boolean', 'multiselect'].includes(field.type))
+    if (!['string', 'password', 'number', 'integer', 'boolean', 'multiselect'].includes(field.type))
       fail('Unsupported V2 integration form field');
     const options = field.type === 'boolean'
       ? [{label: 'True', value: 'true'}, {label: 'False', value: 'false'}]
@@ -114,7 +116,8 @@ function formPrompts(form = []) {
     const convert = (value) => field.type === 'boolean' ? value === 'true'
       : ['number', 'integer'].includes(field.type) ? Number(value) : value;
     return {
-      key: field.key, type: field.type === 'multiselect' ? 'multiselect' : options && !field.custom ? 'select' : 'text',
+      key: field.key, type: field.type === 'password' || field.secret || (field.type === 'string' && field.key === 'pat')
+        ? 'password' : field.type === 'multiselect' ? 'multiselect' : options && !field.custom ? 'select' : 'text',
       message: field.title ?? field.key, placeholder: field.placeholder ?? '',
       options, default: field.default === undefined ? undefined : field.type === 'multiselect' ? field.default : String(field.default),
       hidden: field.hidden === true, optional: field.required !== true,
@@ -132,7 +135,7 @@ function formPrompts(form = []) {
           if (!value.trim() || !Number.isFinite(converted) || (field.type === 'integer' && !Number.isInteger(converted)) ||
               converted < (field.minimum ?? -Infinity) || converted > (field.maximum ?? Infinity)) return 'Invalid number';
         }
-        if (field.type === 'string') {
+        if (field.type === 'string' || field.type === 'password') {
           if (value.length < (field.minLength ?? 0) || value.length > (field.maxLength ?? Infinity) ||
               (field.pattern && !new RegExp(field.pattern).test(value))) return 'Invalid string';
         }
@@ -255,6 +258,10 @@ export async function createV2(definition, storageDirectory) {
           async active(id) { return id === activeIntegration ? connection() : undefined; },
           async resolve(info) { return info?.id === connection()?.id && info?.id ? credential() : undefined; },
         }},
+      aisdk: {async hook(name, callback, options) {
+        if (name !== 'sdk' || typeof callback !== 'function') fail('Unsupported V2 AI SDK hook');
+        return registration(hookList, {name, callback, providerID: options?.providerID});
+      }},
       session: {async hook(name, callback, options) {
         if (!['model.request', 'http.request', 'http.response'].includes(name)) fail('Unsupported V2 session hook');
         return registration(hookList, {name, callback, providerID: options?.providerID});
@@ -318,21 +325,24 @@ export async function createV2(definition, storageDirectory) {
           const source = records.get(id);
           const model = candidates.get(id)?.get(params?.model ?? params?.wireModel) ??
             [...(candidates.get(id)?.values() ?? [])].find(m => m.modelID === params?.wireModel);
-          const options = {...source?.provider.settings, ...model?.settings};
-          return {
+          const baseURL = source && modelBase(source.provider, model);
+          const run = async (name, event) => {
+            for (const hook of hookList)
+              if (hook.name === name && (!hook.providerID || hook.providerID === id)) await hook.callback(event);
+          };
+          const options = {...source?.provider.settings, ...model?.settings, baseURL,
             apiKey: auth.type === 'api' ? auth.key : auth.access,
-            baseURL: source && modelBase(source.provider, model),
             headers: {...source?.provider.headers, ...model?.headers},
+            fetch: globalThis.fetch};
+          await run('sdk', {providerID: id, options});
+          if (options.baseURL !== baseURL) fail('SDK base URL changed');
+          return {
+            apiKey: options.apiKey, baseURL, headers: options.headers,
             body: {...source?.provider.body, ...model?.body},
             async fetch(url, init) {
               const context = {sessionID: params.sessionID ?? '', agent: 'lsm',
                 model: {providerID: id, id: model?.id ?? params.model ?? params.wireModel}, kind: 'primary'};
-              const baseURL = source && modelBase(source.provider, model);
               const event = {...context, baseURL, headers: Object.fromEntries(new Headers(init.headers))};
-              const run = async (name, event) => {
-                for (const hook of hookList)
-                  if (hook.name === name && (!hook.providerID || hook.providerID === id)) await hook.callback(event);
-              };
               await run('model.request', event);
               // Endpoint changes must be explicitly discovered and saved; do not
               // forward credentials to a different base as a side effect.
@@ -340,7 +350,7 @@ export async function createV2(definition, storageDirectory) {
               const requestEvent = {...context, request: new Request(url, {...init, headers: event.headers})};
               await run('http.request', requestEvent);
               if (new URL(requestEvent.request.url).origin !== new URL(url).origin) fail('Request origin changed');
-              const response = await globalThis.fetch(requestEvent.request, {redirect: 'error'});
+              const response = await options.fetch(requestEvent.request, {redirect: 'error'});
               const responseEvent = {...context, request: requestEvent.request, response};
               await run('http.response', responseEvent);
               return responseEvent.response;
