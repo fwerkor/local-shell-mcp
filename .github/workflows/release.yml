@@ -1,6 +1,12 @@
 name: Release
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - pyproject.toml
+      - src/local_shell_mcp/__init__.py
   workflow_dispatch:
     inputs:
       prerelease:
@@ -36,12 +42,17 @@ jobs:
     name: Validate release input
     runs-on: ubuntu-latest
     outputs:
+      should_release: ${{ steps.bump.outputs.should_release }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      release_notes: ${{ steps.version.outputs.release_notes }}
       dockerhub_tags: ${{ steps.docker-tags.outputs.dockerhub_tags }}
       ghcr_tags: ${{ steps.docker-tags.outputs.ghcr_tags }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
 
       - name: Validate release source
         shell: bash
@@ -61,17 +72,54 @@ jobs:
             exit 1
           fi
 
+      - name: Detect a version-bump push
+        id: bump
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" != "push" ]]; then
+            echo "Manual dispatch always releases."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -z "${BEFORE_SHA}" || "${BEFORE_SHA}" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            echo "No usable previous commit on this push; releasing."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "${BEFORE_SHA}" "${GITHUB_SHA}" -- pyproject.toml src/local_shell_mcp/__init__.py)"
+          if [[ -z "${changed}" ]]; then
+            echo "Push did not touch the release version files; skipping."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          old_version="$(git show "${BEFORE_SHA}:pyproject.toml" | python -c 'import sys,tomllib; print(tomllib.load(sys.stdin.buffer)["project"]["version"])')"
+          new_version="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          if [[ "${old_version}" == "${new_version}" ]]; then
+            echo "Version unchanged (${new_version}); skipping."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Version bumped ${old_version} -> ${new_version}"
+          echo "should_release=true" >> "$GITHUB_OUTPUT"
+
       - name: Resolve, validate and pin unpublished release version
         id: version
+        if: steps.bump.outputs.should_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_PRERELEASE: ${{ github.event.inputs.prerelease }}
+          RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
         run: python scripts/check-release-version.py
 
       - name: Prepare Docker release tags
         id: docker-tags
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          PRERELEASE: ${{ github.event.inputs.prerelease }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
           python - <<'PY' >> "$GITHUB_OUTPUT"
           import json
@@ -93,6 +141,7 @@ jobs:
           PY
 
   build-python-package:
+    if: needs.validate-release.outputs.should_release == 'true'
     name: Build Python package (${{ matrix.artifact }})
     runs-on: ${{ matrix.runner }}
     needs: validate-release
@@ -187,6 +236,7 @@ jobs:
           if-no-files-found: error
 
   build-binary:
+    if: needs.validate-release.outputs.should_release == 'true'
     name: Build binary (${{ matrix.artifact }})
     needs: validate-release
     strategy:
@@ -343,6 +393,7 @@ jobs:
 
 
   build-vscode-extension:
+    if: needs.validate-release.outputs.should_release == 'true'
     name: Build VS Code extension
     runs-on: ubuntu-latest
     needs: validate-release
@@ -374,7 +425,7 @@ jobs:
       - name: Package VSIX
         working-directory: vscode-extension
         env:
-          PRERELEASE: ${{ github.event.inputs.prerelease }}
+          PRERELEASE: ${{ needs.validate-release.outputs.prerelease }}
         run: |
           if [[ "$PRERELEASE" == "true" ]]; then
             npm run package:vsix -- --pre-release
@@ -391,6 +442,7 @@ jobs:
           if-no-files-found: error
 
   build-snap:
+    if: needs.validate-release.outputs.should_release == 'true'
     name: Build Snap package (${{ matrix.artifact }})
     needs:
       - validate-release
@@ -446,6 +498,7 @@ jobs:
           if-no-files-found: error
 
   publish-docker-platform:
+    if: needs.validate-release.outputs.should_release == 'true'
     name: Publish Docker image (${{ matrix.platform }})
     needs: validate-release
     strategy:
@@ -508,6 +561,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=docker-${{ matrix.suffix }}
 
   publish-docker-manifest:
+    if: needs.validate-release.outputs.should_release == 'true'
     name: Publish Docker manifest
     runs-on: ubuntu-latest
     needs:
@@ -546,6 +600,7 @@ jobs:
           bash /tmp/create-manifests.sh
 
   github-release:
+    if: needs.validate-release.outputs.should_release == 'true'
     name: Publish GitHub release
     runs-on: ubuntu-latest
     needs:
@@ -605,15 +660,15 @@ jobs:
         with:
           tag_name: ${{ needs.validate-release.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          prerelease: ${{ github.event.inputs.prerelease }}
-          generate_release_notes: ${{ inputs.release_notes == '' }}
-          body: ${{ inputs.release_notes }}
+          prerelease: ${{ needs.validate-release.outputs.prerelease }}
+          generate_release_notes: ${{ needs.validate-release.outputs.release_notes == '' }}
+          body: ${{ needs.validate-release.outputs.release_notes }}
           files: dist/*
 
   publish-snap:
     name: Publish Snap package (${{ matrix.artifact }})
     # Keep Store uploads paused until the current Snap review is approved.
-    if: ${{ vars.SNAP_PUBLISH_ENABLED == 'true' && vars.SNAP_STORE_REVIEW_APPROVED == 'true' }}
+    if: ${{ needs.validate-release.outputs.should_release == 'true' && (vars.SNAP_PUBLISH_ENABLED == 'true' && vars.SNAP_STORE_REVIEW_APPROVED == 'true') }}
     runs-on: ubuntu-latest
     needs:
       - validate-release
@@ -639,11 +694,11 @@ jobs:
           SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
         with:
           snap: dist/local-shell-mcp-${{ matrix.artifact }}.snap
-          release: ${{ inputs.prerelease && 'edge' || 'stable' }}
+          release: ${{ needs.validate-release.outputs.prerelease == 'true' && 'edge' || 'stable' }}
 
   publish-pypi:
     name: Publish to PyPI
-    if: ${{ vars.PYPI_PUBLISH_ENABLED == 'true' && !inputs.prerelease }}
+    if: ${{ needs.validate-release.outputs.should_release == 'true' && (vars.PYPI_PUBLISH_ENABLED == 'true' && needs.validate-release.outputs.prerelease != 'true') }}
     runs-on: ubuntu-latest
     needs:
       - validate-release
@@ -665,7 +720,7 @@ jobs:
 
   publish-npm:
     name: Publish npm launcher
-    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
+    if: ${{ needs.validate-release.outputs.should_release == 'true' && (vars.NPM_PUBLISH_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     needs:
       - validate-release
@@ -698,7 +753,7 @@ jobs:
       - name: Publish npm launcher
         working-directory: npm
         env:
-          PRERELEASE: ${{ github.event.inputs.prerelease }}
+          PRERELEASE: ${{ needs.validate-release.outputs.prerelease }}
         run: |
           npm install --global npm@11
           if [[ "$PRERELEASE" == "true" ]]; then
@@ -709,7 +764,7 @@ jobs:
 
   publish-dsh-npm:
     name: Publish DSH npm plugin
-    if: ${{ vars.NPM_PUBLISH_ENABLED == 'true' }}
+    if: ${{ needs.validate-release.outputs.should_release == 'true' && (vars.NPM_PUBLISH_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     needs:
       - validate-release
@@ -741,7 +796,7 @@ jobs:
 
       - name: Publish DSH npm plugin
         env:
-          PRERELEASE: ${{ github.event.inputs.prerelease }}
+          PRERELEASE: ${{ needs.validate-release.outputs.prerelease }}
         run: |
           npm install --global npm@11
           if [[ "$PRERELEASE" == "true" ]]; then
@@ -752,7 +807,7 @@ jobs:
 
   publish-vscode-marketplace:
     name: Publish VS Code Marketplace extension
-    if: ${{ vars.VSCODE_MARKETPLACE_PUBLISH_ENABLED == 'true' }}
+    if: ${{ needs.validate-release.outputs.should_release == 'true' && (vars.VSCODE_MARKETPLACE_PUBLISH_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     needs:
       - validate-release
@@ -774,7 +829,7 @@ jobs:
       - name: Publish extension
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-          PRERELEASE: ${{ github.event.inputs.prerelease }}
+          PRERELEASE: ${{ needs.validate-release.outputs.prerelease }}
         run: |
           args=(publish --packagePath "dist/local-shell-mcp-${{ needs.validate-release.outputs.version }}.vsix" -p "$VSCE_PAT")
           if [[ "$PRERELEASE" == "true" ]]; then
@@ -784,7 +839,7 @@ jobs:
 
   publish-open-vsx:
     name: Publish Open VSX extension
-    if: ${{ vars.OPENVSX_PUBLISH_ENABLED == 'true' }}
+    if: ${{ needs.validate-release.outputs.should_release == 'true' && (vars.OPENVSX_PUBLISH_ENABLED == 'true') }}
     runs-on: ubuntu-latest
     needs:
       - validate-release

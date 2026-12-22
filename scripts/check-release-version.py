@@ -96,6 +96,8 @@ def main() -> None:
     pin_tag(tag, sha)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(f"version={version}\ntag={tag}\n")
+        output.write(f"prerelease={os.environ.get('RELEASE_PRERELEASE', 'false') or 'false'}\n")
+        output.write(f"release_notes={os.environ.get('RELEASE_NOTES', '')}\n")
     print(f"Releasing {tag} from {os.environ['GITHUB_SHA']}")
 
 
