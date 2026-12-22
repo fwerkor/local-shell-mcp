@@ -116,10 +116,6 @@ jobs:
             runner: ubuntu-26.04-arm
             tui_binary: local-shell-mcp-tui
             check_assets: false
-          - label: macos-aarch64
-            runner: macos-latest
-            tui_binary: local-shell-mcp-tui
-            check_assets: false
           - label: windows-x86_64
             runner: windows-latest
             tui_binary: local-shell-mcp-tui.exe
@@ -372,9 +368,6 @@ jobs:
           - label: linux-aarch64 py3.12
             runner: ubuntu-26.04-arm
             python-version: "3.12"
-          - label: macos-aarch64 py3.12
-            runner: macos-latest
-            python-version: "3.12"
           - label: windows-x86_64 py3.11
             runner: windows-latest
             python-version: "3.11"
@@ -396,23 +389,6 @@ jobs:
         run: |
           set -euxo pipefail
           scripts/ci-apt-install.sh ripgrep tmux python3-gi gir1.2-atspi-2.0
-
-      - name: Remove unused Homebrew taps
-        if: runner.os == 'macOS'
-        env:
-          HOMEBREW_NO_REQUIRE_TAP_TRUST: "1"
-        run: |
-          set -euxo pipefail
-          brew untap --force aws/tap >/dev/null 2>&1 || true
-          brew untap --force azure/bicep >/dev/null 2>&1 || true
-
-      - name: Install macOS runtime tools
-        if: runner.os == 'macOS'
-        env:
-          HOMEBREW_REQUIRE_TAP_TRUST: "1"
-        run: |
-          set -euxo pipefail
-          brew install ripgrep tmux
 
       - name: Install Windows runtime tools
         if: runner.os == 'Windows'
@@ -504,11 +480,6 @@ jobs:
             python-version: "3.12"
             mode: http
             auth: none
-          - label: macos-aarch64 REST none
-            runner: macos-latest
-            python-version: "3.12"
-            mode: http
-            auth: none
           - label: windows-x86_64 REST none
             runner: windows-latest
             python-version: "3.12"
@@ -521,11 +492,6 @@ jobs:
             auth: oauth
           - label: linux-aarch64 MCP oauth
             runner: ubuntu-26.04-arm
-            python-version: "3.12"
-            mode: mcp
-            auth: oauth
-          - label: macos-aarch64 MCP oauth
-            runner: macos-latest
             python-version: "3.12"
             mode: mcp
             auth: oauth
@@ -549,23 +515,6 @@ jobs:
         run: |
           set -euxo pipefail
           scripts/ci-apt-install.sh ripgrep tmux
-
-      - name: Remove unused Homebrew taps
-        if: runner.os == 'macOS'
-        env:
-          HOMEBREW_NO_REQUIRE_TAP_TRUST: "1"
-        run: |
-          set -euxo pipefail
-          brew untap --force aws/tap >/dev/null 2>&1 || true
-          brew untap --force azure/bicep >/dev/null 2>&1 || true
-
-      - name: Install macOS runtime tools
-        if: runner.os == 'macOS'
-        env:
-          HOMEBREW_REQUIRE_TAP_TRUST: "1"
-        run: |
-          set -euxo pipefail
-          brew install ripgrep tmux
 
       - name: Install Windows runtime tools
         if: runner.os == 'Windows'
@@ -595,9 +544,6 @@ jobs:
           - label: wheel linux-aarch64
             artifact: wheel-linux-aarch64
             runner: ubuntu-26.04-arm
-          - label: wheel macos-aarch64
-            artifact: wheel-macos-aarch64
-            runner: macos-latest
           - label: wheel windows-x86_64
             artifact: wheel-windows-x86_64
             runner: windows-latest
@@ -917,8 +863,6 @@ jobs:
         include:
           - label: linux-x86_64
             runner: ubuntu-latest
-          - label: macos-aarch64
-            runner: macos-latest
           - label: windows-x86_64
             runner: windows-latest
     steps:

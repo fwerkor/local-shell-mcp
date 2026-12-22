@@ -176,8 +176,11 @@ async def test_unknown_unselected_tool_and_expired_grant_never_dispatch(runtime)
     _, database, store, profile = runtime
     generation, _ = store.begin("local", {"text": "safe"})
 
-    async def model(*args, **kwargs):
-        yield ModelToolCall("wrong", "run_shell", {"command": "touch never"})
+    async def model(profile_arg, messages, **kwargs):
+        if not any(m.get("role") == "tool" for m in messages):
+            yield ModelToolCall("wrong", "run_shell", {"command": "touch never"})
+        else:
+            yield "The tool was unavailable; nothing was executed."
 
     async def emit(text):
         pass
@@ -185,8 +188,16 @@ async def test_unknown_unselected_tool_and_expired_grant_never_dispatch(runtime)
     agent = {"id": "agent_test", "tools": []}
     runner = AgentRunner("local", generation, database, store, scopes={"shell:read", "shell:write", "shell:execute"},
                          grant_expires=None, stream_tools=model, stream_text=model, on_text=emit, profile=profile, agent=agent)
-    with pytest.raises(RuntimeSafetyError, match="not enabled"):
-        await runner.run(store.history("local", generation.conversation_id))
+    messages = await runner.run(store.history("local", generation.conversation_id))
+    # A stale/unadvertised tool call is a recoverable model-visible failure,
+    # not a fatal generation error.
+    tool_message = next(m for m in messages if m.get("role") == "tool")
+    assert tool_message["tool_call_id"] == "wrong"
+    assert tool_message["content"].startswith("Tool failed (ToolNotEnabled)")
+    assert "run_shell" in tool_message["content"]
+    # The model gets one more turn to recover from the failure.
+    assert messages[-1]["role"] == "assistant"
+    assert not (get_settings().workspace_root / "never").exists()
     expired = AgentRunner("local", generation, database, store, scopes=set(), grant_expires=1,
                           stream_tools=model, stream_text=model, on_text=emit, profile=profile)
     with pytest.raises(RuntimeSafetyError, match="expired"):
@@ -200,8 +211,11 @@ async def test_model_cannot_pause_or_execute_an_unselected_optional_tool(runtime
     generation, _ = store.begin("local", {"text": "safe"})
     _repo().save_setting("local", "endpoints", {"agents": {"toolApproval": {"enabled": True}}})
 
-    async def model(*args, **kwargs):
-        yield ModelToolCall("unselected", name, {"question": "Do it?"})
+    async def model(profile_arg, messages, **kwargs):
+        if not any(m.get("role") == "tool" for m in messages):
+            yield ModelToolCall("unselected", name, {"question": "Do it?"})
+        else:
+            yield "The optional tool was not available; continuing without it."
 
     async def emit(text):
         pass
@@ -209,9 +223,12 @@ async def test_model_cannot_pause_or_execute_an_unselected_optional_tool(runtime
     runner = AgentRunner("local", generation, database, store, scopes={"shell:read", "shell:write"},
                          grant_expires=None, stream_tools=model, stream_text=model, on_text=emit, profile=profile,
                          agent={"id": "agent_test", "tools": []})
-    with pytest.raises(RuntimeSafetyError, match="not enabled"):
-        await runner.run(store.history("local", generation.conversation_id))
+    messages = await runner.run(store.history("local", generation.conversation_id))
+    tool_message = next(m for m in messages if m.get("role") == "tool")
+    assert tool_message["content"].startswith("Tool failed (ToolNotEnabled)")
+    # An unadvertised optional tool must neither pause for approval nor run.
     assert store.pending_action("local", generation.run_id) is None
+    assert len([m for m in messages if m.get("role") == "tool"]) == 1
 
 
 @pytest.mark.asyncio
@@ -488,15 +505,22 @@ async def test_agent_action_from_saved_browser_schema_through_real_http_and_mode
 
         async def model(_profile, history, *, tools, **kwargs):
             advertised = {item["function"]["name"] for item in tools}
-            if history[-1].get("content") == "unselected test":
+            last_user = next((m.get("content") for m in reversed(history) if m.get("role") == "user"), "")
+            excluded = last_user == "unselected test"
+            if excluded:
+                # The per-run exclusion narrows this generation's tool set.
                 assert tool not in advertised
             else:
                 assert tool in advertised
             assert "private-test-token" not in json.dumps(tools)
             if history[-1]["role"] == "tool":
-                response = json.loads(history[-1]["content"])
-                assert response == {"path": "/echo/123", "authorized": True}
-                yield "Action completed."
+                if excluded:
+                    assert history[-1]["content"].startswith("Tool failed (ToolNotEnabled)")
+                    yield "The excluded action was not available."
+                else:
+                    response = json.loads(history[-1]["content"])
+                    assert response == {"path": "/echo/123", "authorized": True}
+                    yield "Action completed."
             else:
                 yield ModelToolCall("actual-action", tool, {"id": "123"})
 
@@ -515,8 +539,20 @@ async def test_agent_action_from_saved_browser_schema_through_real_http_and_mode
         denied_runner = AgentRunner("local", generation2, database, store, scopes=set(),
                                     grant_expires=None, stream_tools=model, stream_text=model,
                                     on_text=emit, agent=agent, profile=profile, selected_tools=[])
-        with pytest.raises(RuntimeSafetyError, match="not enabled"):
-            await denied_runner.run(store.history("local", generation2.conversation_id))
+        denied = await denied_runner.run(store.history("local", generation2.conversation_id))
+        denied_tool = next(m for m in denied if m.get("role") == "tool")
+        assert denied_tool["content"].startswith("Tool failed (ToolNotEnabled)")
+        # The excluded tool must never be executed; the completed step is the
+        # recoverable ToolNotEnabled failure, not a real invocation.
+        completed_events = [e for _, e in store.events("local", generation2.run_id)
+                            if e.get("event") == "on_run_step_completed"]
+        failing = [e for e in completed_events
+                   if e.get("data", {}).get("result", {}).get("tool_call", {}).get("name") == tool]
+        assert failing and all(
+            str(e["data"]["result"]["tool_call"].get("output", "")).startswith("Tool failed (ToolNotEnabled)")
+            or e["data"]["result"]["tool_call"].get("executed") is False
+            for e in failing
+        )
     finally:
         server.shutdown()
         thread.join(timeout=2)

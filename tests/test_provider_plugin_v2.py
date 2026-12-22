@@ -37,6 +37,7 @@ class ProviderPluginV2Test(unittest.IsolatedAsyncioTestCase):
             provider, = providers
             self.assertEqual((provider["id"], provider["version"]), ("v2", 2))
             model, = provider["models"]
+            self.assertEqual(model["npm"], "@ai-sdk/openai-compatible")
             self.assertEqual((model["id"], model["apiId"], model["context"]), ("alias", "wire-v2", 99000))
             self.assertEqual([m["type"] for m in provider["methods"]], ["api", "oauth", "oauth"])
             params = {"provider": "v2", "method": 1, "answers": {}}
@@ -122,3 +123,32 @@ class ProviderPluginV2Test(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(headers["x-fixture-session"], "fixture-session")
         self.assertEqual(headers["x-fixture-credential"], "key")
         self.assertEqual(headers["x-fixture-http"], "request")
+        self.assertEqual(headers["x-sdk-fetch"], "wrapped")
+        self.assertEqual(headers["x-sdk-option"], "yes")
+
+    async def test_v2_pat_form_masks_bridge_string(self):
+        from local_shell_mcp.webui.provider_plugins.runtime import open_entry
+
+        entry = self.directory / "entry.mjs"
+        entry.write_text("""
+          export default {id: 'demo', async setup(ctx) {
+            await ctx.integration.transform(editor => {
+              editor.method.update({integrationID: 'demo',
+                method: {type: 'oauth', id: 'pat', label: 'Token',
+                  form: [{type: 'string', key: 'pat', required: true}]},
+                async authorize({pat}) {
+                  if (pat !== 'fixture') throw Error();
+                  return {mode: 'auto', url: 'https://example.invalid',
+                    callback: Promise.resolve({type: 'oauth', methodID: 'pat',
+                      access: 'fake', refresh: '', expires: 0})};
+                }
+              });
+            });
+          }};
+        """)
+        async with open_entry(entry) as (host, _):
+            params = {"provider": "demo", "method": 0, "answers": {}}
+            self.assertEqual((await host.call("prompt", params))["question"]["type"], "password")
+            params["answers"]["pat"] = "fixture"
+            self.assertEqual((await host.call("authorize", params))["method"], "auto")
+            self.assertEqual((await host.call("callback", {}))["access"], "fake")

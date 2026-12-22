@@ -61,15 +61,18 @@ async def test_detached_runner_blocks_human_tools_without_side_effects(runner_pa
             yield ModelToolCall('tool-to-block', tool_name, arguments)
         else:
             assert messages[-1]['tool_call_id'] == 'tool-to-block'
-            assert messages[-1]['content'].startswith('Blocked:')
+            assert messages[-1]['content'].startswith(('Blocked:', 'Tool failed (ToolNotEnabled)'))
             yield 'The protected action never executed.'
 
     obj = runner(runner_parts, model, ask=True, detached=True)
     history = runner_parts[1].history('local', runner_parts[2].conversation_id)
     if tool_name == 'ask_user_question':
         assert tool_name not in {t['function']['name'] for t in obj._context(None, profile=obj.initial_profile).tools}
-        with pytest.raises(RuntimeSafetyError, match='not enabled'):
-            await obj.run(history)
+        messages = await obj.run(history)
+        assert messages[-1]['content'] == 'The protected action never executed.'
+        seen_tool = next(m for m in messages if m.get('role') == 'tool')
+        assert seen_tool['content'].startswith('Tool failed (ToolNotEnabled)')
+        assert len(seen) == 2
     else:
         messages = await obj.run(history)
         assert messages[-1]['content'] == 'The protected action never executed.'
@@ -125,8 +128,9 @@ async def test_enabled_registry_and_nested_mcp_error_guards(runner_parts, monkey
 
     obj = runner(runner_parts, model)
     state = AgentLoopState(obj._context(None, profile=obj.initial_profile), [])
-    with pytest.raises(RuntimeSafetyError, match='not enabled'):
-        await obj._invoke(ModelToolCall('blocked', 'not-registered', {}), state)
+    blocked = await obj._invoke(ModelToolCall('blocked', 'not-registered', {}), state)
+    assert blocked.startswith('Tool failed (ToolNotEnabled)')
+    assert 'not-registered' in blocked
 
     async def forbidden(*args, **kwargs):
         raise PermissionError('Revoked current machine grant')

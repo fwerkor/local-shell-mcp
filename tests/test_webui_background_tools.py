@@ -195,9 +195,9 @@ async def test_actual_agent_runner_dispatches_original_native_tool_with_stripped
     receipt=json.loads(await runner._invoke(ModelToolCall('check','check_background_task',{
         'background_task_id':reply['background_task_id']}),state))
     assert receipt['result']=='handled by native call_tool'
-    with pytest.raises(Exception,match='not enabled'):
-        await runner._invoke(ModelToolCall('blocked','file_write',{
-            'path':'file','run_in_background':True}),state)
+    blocked=await runner._invoke(ModelToolCall('blocked','file_write',{
+        'path':'file','run_in_background':True}),state)
+    assert blocked.startswith('Tool failed (ToolNotEnabled)')
     await shutdown_background_tools()
 
 

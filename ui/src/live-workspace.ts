@@ -31,6 +31,7 @@ import {
   liveWorkspaceWidgetStateWithHint,
   toggleWorkspaceDisplayMode,
   parentPath,
+  preservedFileEditContent,
   reconnectDelayMs,
   restoreReverseFeedScrollTop,
   toolResultFromOpenAiGlobals,
@@ -540,16 +541,27 @@ async function handleAction(action: string, target: HTMLElement): Promise<void> 
     else if (action === "activity-open-files") {
       const path = target.dataset.path || ""
       const tool = target.dataset.tool || ""
-      fileMachine = target.dataset.machine || "local"
+      const nextMachine = target.dataset.machine || "local"
+      let nextPath = filePath
+      let nextSelected = selectedFile
       if (path) {
         if (["file_list", "file_tree", "file_glob", "file_grep", "list_files", "tree_view", "glob_search", "grep_search", "search"].includes(tool)) {
-          filePath = path
-          selectedFile = ""
+          nextPath = path
+          nextSelected = ""
         } else {
-          filePath = parentPath(path)
-          selectedFile = path
+          nextPath = parentPath(path)
+          nextSelected = path
         }
       }
+      if (nextMachine !== fileMachine || nextPath !== filePath || nextSelected !== selectedFile) {
+        fileEditing = false
+        fileEditContent = ""
+        fileEditSha = ""
+        filePreview = null
+      }
+      fileMachine = nextMachine
+      filePath = nextPath
+      selectedFile = nextSelected
       await switchTab("files")
       if (selectedFile && fileEntries.some((entry) => entry.path === selectedFile)) await selectFile(selectedFile)
     }
@@ -1142,7 +1154,13 @@ async function copyTerminal(): Promise<void> {
   notify("Terminal selection copied", "success")
 }
 
-function renderFiles(): void {
+function captureFileEditor(): void {
+  const editor = qs<HTMLTextAreaElement>("[data-role=file-editor]")
+  fileEditContent = preservedFileEditContent(fileEditing, fileEditContent, editor?.value)
+}
+
+function renderFiles(options?: { captureEditor?: boolean }): void {
+  if (options?.captureEditor !== false) captureFileEditor()
   if (!filesLoaded) {
     mainNode().innerHTML = '<section class="view files-view"><div class="loading view-loading"><span></span>Loading files…</div></section>'
     return
@@ -1259,7 +1277,7 @@ async function refreshFiles(): Promise<void> {
     if (activeTab === "files") renderFiles()
     return
   }
-  await selectFile(selectedFile)
+  if (activeTab === "files") await selectFile(selectedFile)
 }
 
 async function createFile(directory: boolean): Promise<void> {
@@ -1270,6 +1288,9 @@ async function createFile(directory: boolean): Promise<void> {
   const path = joinPath(requestParent, name.trim())
   await api(`/api/ui/files/${directory ? "mkdir" : "touch"}`, { method: "POST", body: JSON.stringify({ machine: requestMachine, path }) })
   if (fileMachine !== requestMachine || filePath !== requestParent) return
+  fileEditing = false
+  fileEditContent = ""
+  fileEditSha = ""
   selectedFile = path
   await refreshFiles()
 }
@@ -1296,7 +1317,7 @@ async function beginFileEdit(): Promise<void> {
   fileEditContent = String(content.content || "")
   fileEditSha = String(content.sha256 || "")
   fileEditing = true
-  renderFiles()
+  renderFiles({ captureEditor: false })
 }
 
 async function saveFileEdit(): Promise<void> {

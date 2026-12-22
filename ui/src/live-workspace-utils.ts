@@ -453,3 +453,9 @@ export function truncateContext(value: string, maxChars = 24_000): string {
   if (value.length <= maxChars) return value
   return `${value.slice(0, maxChars)}\n… [truncated by Live Workspace]`
 }
+
+/** Keep in-progress textarea edits when the files view is rebuilt. */
+export function preservedFileEditContent(editing: boolean, stored: string, live: string | null | undefined): string {
+  if (!editing || live == null) return stored
+  return live
+}
