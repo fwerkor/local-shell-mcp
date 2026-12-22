@@ -13,7 +13,7 @@ type MemoryApiError = {
 };
 
 /** Mirrors the `key` validator on the memory schema in `packages/data-schemas`. */
-export const MEMORY_KEY_PATTERN = /^[a-z_]+$/;
+export const MEMORY_KEY_PATTERN = /^[a-z0-9_]+$/;
 
 const samePartition = (memory: TUserMemory, agentId?: string) =>
   (memory.agentId ?? undefined) === (agentId ?? undefined);

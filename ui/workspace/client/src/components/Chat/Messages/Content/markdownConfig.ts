@@ -1,5 +1,6 @@
 import 'katex/contrib/mhchem';
 import remarkGfm from 'remark-gfm';
+import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkMath from 'remark-math';
 import supersub from 'remark-supersub';
 import rehypeKatex from 'rehype-katex';
@@ -38,6 +39,7 @@ import { unicodeCitation } from '~/components/Web';
  * (aliased to `micromark-extension-llm-math` in vite and jest config).
  */
 export const getRemarkPlugins = (latexParsing = true): PluggableList => [
+  remarkCjkFriendly,
   remarkApproxTilde,
   supersub,
   remarkGfm,

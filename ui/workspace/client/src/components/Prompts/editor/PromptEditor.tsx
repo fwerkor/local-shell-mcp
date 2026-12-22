@@ -1,5 +1,6 @@
 import { useRef, useMemo, memo } from 'react';
 import remarkGfm from 'remark-gfm';
+import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import supersub from 'remark-supersub';
@@ -123,6 +124,7 @@ const PromptEditor: React.FC<Props> = ({ name, isEditing, setIsEditing }) => {
                     remarkPlugins={[
                       /** @ts-ignore */
                       supersub,
+                      remarkCjkFriendly,
                       remarkGfm,
                       [remarkMath, { singleDollarTextMath: false }],
                     ]}

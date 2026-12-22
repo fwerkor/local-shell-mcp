@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import remarkGfm from 'remark-gfm';
+import remarkCjkFriendly from 'remark-cjk-friendly';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import supersub from 'remark-supersub';
@@ -31,6 +32,7 @@ const MarkdownLite = memo(
           <CodeBlockProvider>
             <ReactMarkdown
               remarkPlugins={[
+                remarkCjkFriendly,
                 remarkApproxTilde,
                 /** @ts-ignore */
                 supersub,
