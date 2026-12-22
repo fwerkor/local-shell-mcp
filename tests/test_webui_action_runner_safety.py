@@ -63,8 +63,8 @@ async def test_inflight_action_never_executes_with_revoked_token_or_deleted_bind
             await runner._invoke(call, state)
         with pytest.raises(RuntimeSafetyError, match="not bound"):
             await runner._prepare_oauth([call], state)
-        with pytest.raises(RuntimeSafetyError, match="not enabled"):
-            await runner._invoke(ModelToolCall("unselected", "file_write", {}), state)
+        unselected = await runner._invoke(ModelToolCall("unselected", "file_write", {}), state)
+        assert unselected.startswith("Tool failed (ToolNotEnabled)")
         # A manually constructed source graph cannot introduce an Action when
         # the active context is anonymous rather than an owned stored Agent.
         no_agent = AgentLoopState(AgentContext(profile, [{"type": "function", "function": {
