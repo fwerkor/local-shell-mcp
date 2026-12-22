@@ -280,7 +280,12 @@ async def test_named_channel_protocols_validation_and_delete_protection(setup_pr
             assert (await client.get("/api/models")).json()[name] == ["gemini-test"]
             assert "private-named-token" not in (await client.get("/api/endpoints")).text
             assert "private-named-token" not in (await client.get("/api/models")).text
-            assert (await client.put("/api/lsm/providers", json={**body, "provider": "openai"})).status_code == 409
+            switched = await client.put("/api/lsm/providers", json={**body, "provider": "openai"})
+            assert switched.status_code == 200, switched.text
+            assert provider_config(name).provider == "openai"
+            back = await client.put("/api/lsm/providers", json={**body, "provider": kind,
+                                                                 "base_url": base, "models": ["gemini-test"]})
+            assert back.status_code == 200, back.text
         for bad in ("openAI", "agents", "custom", "ollama", "Research Assistants", "mini-assistants", "Assistants Overlay Assistants", "bad/name", " name", "name ", "", "bad\nname"):
             result = await client.put("/api/lsm/providers", json={"name": bad, "provider": "openai",
                 "base_url": "https://example.invalid/v1", "models": ["m"]})
@@ -337,9 +342,14 @@ async def test_channel_management_create_rename_edit_delete_and_legacy_reset(set
             profile("Research A")
         assert "Research B" in (await client.get("/api/models")).json()
         assert "Research A" not in (await client.get("/api/models")).json()
-        # Changing provider transport after creation is still forbidden.
-        assert (await client.put("/api/lsm/providers",
-            json={**renamed, "previous_name": "Research B", "provider": "anthropic"})).status_code == 409
+        # Switching a manual channel's protocol is allowed, keeping the saved key
+        # at the same endpoint.
+        switched = await client.put("/api/lsm/providers",
+            json={**renamed, "previous_name": "Research B", "provider": "anthropic"})
+        assert switched.status_code == 200, switched.text
+        assert profile("Research B")["provider"] == "anthropic"
+        assert profile("Research B")["api_key"] == "secret-a"
+        assert provider_config("Research B").url == "https://updated.invalid/v1/messages"
         assert (await client.put("/api/lsm/providers",
             json={**renamed, "previous_name": "unknown"})).status_code == 404
 
@@ -608,10 +618,14 @@ async def test_model_discovery_uses_saved_key_only_at_original_endpoint(setup_pr
         assert 'secret' not in result.text
         assert outbound[0].headers['authorization'] == 'Bearer secret'
         assert str(outbound[0].url) == 'https://models.invalid/v1/models'
-        for changed in ({'base_url': 'https://different.invalid/v1'}, {'provider': 'anthropic'},
+        for changed in ({'base_url': 'https://different.invalid/v1'},
                         {'existing_channel': 'nonexistent'}, {'base_url': 'http://external.invalid'}):
             assert (await client.post(path, headers=_ADMIN, json={**probe, **changed})).status_code == 400
         assert len(outbound) == 1
+        # A protocol switch on the same base URL may reuse the saved key.
+        switched = await client.post(path, headers=_ADMIN, json={**probe, 'provider': 'anthropic'})
+        assert switched.status_code == 200, switched.text
+        assert len(outbound) == 2
         assert (await client.post(path, headers=_ADMIN, json={**probe, 'base_url': 'https://different.invalid/v1', 'api_key': 'new'})).status_code == 200
         assert outbound[-1].headers['authorization'] == 'Bearer new'
         # Discovery alone is not an update: the catalog changes only after Save.
