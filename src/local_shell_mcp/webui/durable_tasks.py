@@ -29,6 +29,8 @@ _TRACKED = _STARTS | {"run_shell", "run_python"}
 _CONTROL = {"job_stop": ("job", "job_id"), "job_retry": ("job", "job_id"),
             "shell_stop": ("shell", "session_id"), "shell_send": ("shell", "session_id")}
 _POLL = 2.0
+_FULL_RECHECK_INTERVAL = 30.0
+_last_full_recheck = 0.0
 
 
 def _database():
@@ -384,24 +386,35 @@ async def _stop(row: Any) -> bool:
 
 
 async def _reconcile_one(row: dict) -> int:
-    if row["state"] != "cancel_pending" and not _revoked(row):
+    # Permission checks use synchronous repository and authorization helpers.
+    # Keep them off the event-loop thread so sweeps cannot stall HTTP, SSE or
+    # worker callbacks as the lease table grows.
+    if row["state"] != "cancel_pending" and not await asyncio.to_thread(_revoked, row):
         return 0
     try:
         native_id = row["native_id"] or await _lookup(row)
         if native_id:
-            with _database().connect() as db:
-                try:
-                    db.execute("UPDATE agent_durable_tasks SET native_id=?,state='cancel_pending',updated_at=? "
-                               "WHERE id=? AND state IN ('reserved','active','cancel_pending','unknown')",
-                               (native_id, _stamp(), row["id"]))
-                except Exception:
-                    log.warning("Native ID ownership conflict for durable Agent task %s", row["id"])
-                    return 0
+            def bind_cancel_target() -> bool:
+                with _database().connect() as db:
+                    try:
+                        db.execute("UPDATE agent_durable_tasks SET native_id=?,state='cancel_pending',updated_at=? "
+                                   "WHERE id=? AND state IN ('reserved','active','cancel_pending','unknown')",
+                                   (native_id, _stamp(), row["id"]))
+                    except Exception:
+                        log.warning("Native ID ownership conflict for durable Agent task %s", row["id"])
+                        return False
+                return True
+
+            if not await asyncio.to_thread(bind_cancel_target):
+                return 0
             row["native_id"] = native_id
             if await _stop(row):
-                with _database().connect() as db:
-                    db.execute("UPDATE agent_durable_tasks SET state='stopped',updated_at=? WHERE id=? "
-                               "AND state='cancel_pending'", (_stamp(), row["id"]))
+                def mark_stopped() -> None:
+                    with _database().connect() as db:
+                        db.execute("UPDATE agent_durable_tasks SET state='stopped',updated_at=? WHERE id=? "
+                                   "AND state='cancel_pending'", (_stamp(), row["id"]))
+
+                await asyncio.to_thread(mark_stopped)
                 audit("agent_durable_cancel", owner=row["owner"], conversation_id=row["conversation_id"],
                       tool=row["tool"], machine=row["machine"], native_id=native_id, ok=True)
                 return 1
@@ -409,18 +422,27 @@ async def _reconcile_one(row: dict) -> int:
         error = "native ID not yet confirmed" if not native_id else "native cancellation not confirmed"
     except Exception as exc:
         error = type(exc).__name__
-    with _database().connect() as db:
-        db.execute("UPDATE agent_durable_tasks SET state='cancel_pending',last_error=?,"
-                   "next_attempt_at=?,updated_at=? WHERE id=? AND state!='stopped'",
-                   (error, _stamp() + 5_000_000, _stamp(), row["id"]))
+    def record_retry() -> None:
+        with _database().connect() as db:
+            db.execute("UPDATE agent_durable_tasks SET state='cancel_pending',last_error=?,"
+                       "next_attempt_at=?,updated_at=? WHERE id=? AND state!='stopped'",
+                       (error, _stamp() + 5_000_000, _stamp(), row["id"]))
+
+    await asyncio.to_thread(record_retry)
     return 0
 
 
 async def sweep() -> int:
     """Bounded-concurrency native cancellation across all pending machines."""
+    global _last_full_recheck
+    now = time.monotonic()
+    full_recheck = now - _last_full_recheck >= _FULL_RECHECK_INTERVAL
+    if full_recheck:
+        _last_full_recheck = now
+    states = "('reserved','cancel_pending','unknown'" + (",'active')" if full_recheck else ")")
     with _database().connect() as db:
         rows = [dict(row) for row in db.execute(
-            "SELECT * FROM agent_durable_tasks WHERE state IN ('reserved','active','cancel_pending','unknown') "
+            f"SELECT * FROM agent_durable_tasks WHERE state IN {states} "
             "AND (next_attempt_at IS NULL OR next_attempt_at<=?) "
             "ORDER BY CASE WHEN state='cancel_pending' THEN 0 ELSE 1 END, created_at", (_stamp(),))]
     semaphore = asyncio.Semaphore(8)
