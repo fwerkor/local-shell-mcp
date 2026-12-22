@@ -259,6 +259,21 @@ it('offers plugin reauthorization for a legacy account without changing the chan
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 });
 
+it('lets a manual channel switch provider protocol and keeps it locked for account or plugin channels', async () => {
+  get.mockResolvedValue({ providers: [existing, { ...existing, name: 'Account', auth_method: 'chatgpt', oauth_error: null }] });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit DeepSeek' }));
+  const protocol = screen.getByLabelText('Model provider');
+  expect(protocol).toBeEnabled();
+  fireEvent.change(protocol, { target: { value: 'anthropic' } });
+  expect(protocol).toHaveValue('anthropic');
+  fireEvent.click(screen.getByRole('button', { name: 'Save model channel' }));
+  await screen.findByText('Channel saved.');
+  expect(put).toHaveBeenCalledWith(path, expect.objectContaining({ provider: 'anthropic' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Account' }));
+  expect(screen.getByLabelText('Model provider')).toBeDisabled();
+});
+
 it('opens the editor above settings and cancels without modifying the saved channel', async () => {
   get.mockResolvedValue({ providers: [{ ...existing, auto_discover: false }] });
   const closeSettings = jest.fn();

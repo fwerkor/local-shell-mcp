@@ -234,7 +234,7 @@ async def discover_models(request):
             if saved.get("oauth_id"):
                 raise ValueError("Reconnect the legacy channel using a provider plugin")
             token = saved.get('api_key')
-            if token and (saved['provider'] != kind or saved['base_url'].rstrip('/') != base):
+            if token and saved['base_url'].rstrip('/') != base:
                 raise ValueError('Enter an API key to discover models at a changed endpoint')
         result = await _fetch_models(kind, base, token or '', mode=network_mode(body),
                                      dns_override=validate_dns_override(body.get('dns_override'), network_mode(body), base))
@@ -277,7 +277,9 @@ def _apply_catalog(value: dict, catalog: dict, overrides: dict) -> None:
 async def prepare_auto_save(value: dict, previous: dict) -> tuple[tuple, dict | None]:
     """Resolve and probe a connection before opening the SQLite write transaction."""
     identity = connection_identity(previous)
-    same_endpoint = identity[:2] == connection_identity(value)[:2]
+    # A key is bound to the endpoint host, not the wire protocol, so a
+    # protocol switch on the same base URL may keep using the saved key.
+    same_endpoint = identity[1] == connection_identity(value)[1]
     if value['api_key'] is None and identity[2] and not same_endpoint:
         raise HTTPException(400, detail='Enter an API key to use automatic discovery at a changed endpoint')
     token = value['api_key'] if value['api_key'] is not None else identity[2]

@@ -196,8 +196,10 @@ export default function ModelProviders() {
       setPreview('idle');
       return;
     }
+    // The saved key is bound to the endpoint, not the wire protocol, so a
+    // protocol switch on the same base URL can reuse it for discovery.
     const savedConnection = original && original.base_url.replace(/\/+$/, '') === base
-      && original.provider === draft.provider;
+      && !original.provider_plugin && !original.auth_method;
     if (!apiKey && !savedConnection && !local && base === kinds.find((kind) => kind.value === draft.provider)?.defaultUrl) {
       setPreview('idle');
       return;
@@ -538,7 +540,11 @@ export default function ModelProviders() {
                   </div>
                 </> : <>
                 <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_protocol')}</span>
-                  <select aria-label={localize('com_lsm_channel_provider')} className={input} value={draft.provider} disabled={Boolean(editor.original)} onChange={(event) => {
+                  <select aria-label={localize('com_lsm_channel_provider')} className={input}
+                    value={draft.provider}
+                    disabled={Boolean(editor.original && (editor.original.provider === 'virtual'
+                      || editor.original.auth_method || editor.original.provider_plugin))}
+                    onChange={(event) => {
                     const provider = event.target.value as Kind;
                     setDraft({ ...draft, provider, base: kinds.find((kind) => kind.value === provider)?.defaultUrl ?? '' });
                   }}>
