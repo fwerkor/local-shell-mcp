@@ -1,8 +1,6 @@
 """Original AgentRunner approval/graph-tool boundary conditions and durable SSE."""
 from __future__ import annotations
 
-import json
-
 import pytest
 from test_webui_agent_runner_boundaries import runner
 from test_webui_agent_runner_boundaries import runner_parts as runner_parts
