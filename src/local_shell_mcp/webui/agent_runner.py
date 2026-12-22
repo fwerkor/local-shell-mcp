@@ -538,13 +538,33 @@ class AgentRunner:
         if callback is not None:
             await callback(call)
 
+    def _unavailable_tool_output(self, call, state):
+        """Recoverable model-visible result for a tool outside this Agent's set.
+
+        Tool availability is re-derived from live machine ACLs and the Agent
+        configuration every turn (for example after an owner edits the Agent,
+        a conversation/project machine policy changes, or a checkpoint resumes
+        under a narrower policy). A model may still emit a call that was
+        advertised on an earlier turn. That is a stale call, not a safety
+        violation: return an actionable error so the model can adapt instead of
+        terminating the whole generation (including a delegated child whose
+        result is only the final assistant text).
+        """
+        enabled = sorted(tool["function"]["name"] for tool in state.context.tools)
+        available = ", ".join(enabled) if enabled else "none"
+        return (
+            f'Tool failed (ToolNotEnabled): "{call.name}" is not enabled for the '
+            f'current Agent (currently available: {available}). '
+            "Do not retry it; continue with an available tool or explain the limitation."
+        )
+
     async def _invoke(self, call, state):
         from .lsm_tool_registry import ToolPermissionDenied, call_tool
         from .nested_mcp import approved_call, discover
 
         self._check_grant()
         if call.name not in {tool["function"]["name"] for tool in state.context.tools}:
-            raise RuntimeSafetyError("Tool is not enabled for the current Agent")
+            return self._unavailable_tool_output(call, state)
         if call.name == "sleep":
             try:
                 seconds = sleep_seconds(call.arguments)
@@ -925,11 +945,10 @@ class AgentRunner:
             raise ValueError("Tool call IDs must be non-empty and unique")
         unresolved = [call for index, call in enumerate(calls) if replay_key(call, index) not in self.cache]
         enabled = {tool["function"]["name"] for tool in state.context.tools}
-        if any(call.name not in enabled for call in unresolved):
-            raise RuntimeSafetyError("Tool is not enabled for the current Agent")
         if self._publishes_tool_steps():
             for call in unresolved:
-                self._tool_step(call)
+                if call.name in enabled:
+                    self._tool_step(call)
         endpoints = _repo().setting(self.owner, "endpoints", {}) or {}
         policy = (endpoints.get("agents") or {}).get("toolApproval")
         from .approval_settings import call_decision
@@ -938,6 +957,11 @@ class AgentRunner:
         ask = []
         questions = []
         for call in unresolved:
+            if call.name not in enabled:
+                # Availability is authoritative: do not offer approval for a
+                # tool the model cannot invoke (the execution path returns a
+                # recoverable ToolNotEnabled result instead of pausing here).
+                continue
             decision = call_decision(mode, policy, call.name, call.arguments)
             if self._blocked_call(call):
                 continue

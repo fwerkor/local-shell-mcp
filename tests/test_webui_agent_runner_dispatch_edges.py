@@ -1,6 +1,8 @@
 """Original AgentRunner approval/graph-tool boundary conditions and durable SSE."""
 from __future__ import annotations
 
+import json
+
 import pytest
 from test_webui_agent_runner_boundaries import runner
 from test_webui_agent_runner_boundaries import runner_parts as runner_parts
@@ -36,10 +38,20 @@ async def test_tool_batch_rejects_duplicate_and_empty_ids_before_checkpoint(runn
 
 
 @pytest.mark.asyncio
-async def test_tool_batch_rejects_not_enabled_and_can_skip_namespace_only_step(runner_parts, monkeypatch):
+async def test_tool_batch_recovers_not_enabled_and_can_skip_namespace_only_step(runner_parts, monkeypatch):
     obj, state = ready(runner_parts)
-    with pytest.raises(RuntimeSafetyError, match='not enabled'):
-        await obj._dispatch([ModelToolCall('unknown','not-enabled',{})], state)
+    from local_shell_mcp.webui import lsm_tool_registry
+
+    async def must_not_execute(*args, **kwargs):
+        raise AssertionError('An unadvertised tool must never be dispatched')
+
+    monkeypatch.setattr(lsm_tool_registry, 'call_tool', must_not_execute)
+    result = await obj._dispatch([ModelToolCall('unknown','not-enabled',{})], state)
+    assert result.messages[0]['content'].startswith('Tool failed (ToolNotEnabled)')
+    assert result.messages[0]['content'].find('not-enabled') >= 0
+    # The failure is recorded as a completed (failed) tool result, not a crash.
+    record = obj.cache[next(iter(obj.cache))]
+    assert record['output'].startswith('Tool failed (ToolNotEnabled)')
     obj.namespace = '/subagent:one'
     observed = []
 
@@ -52,7 +64,8 @@ async def test_tool_batch_rejects_not_enabled_and_can_skip_namespace_only_step(r
     assert len(observed)==1 and result.messages[0]['content']=='tool done'
     with obj.database.connect() as db:
         assert not db.execute("SELECT 1 FROM generation_events WHERE run_id=? "
-                              "AND json_extract(data,'$.event')='on_run_step'",
+                              "AND json_extract(data,'$.event')='on_run_step' "
+                              "AND json_extract(data,'$.data.stepDetails.tool_calls[0].name')='plan_manage'",
                               (obj.generation.run_id,)).fetchone()
 
 
@@ -88,10 +101,9 @@ async def test_ask_user_background_denial_parallel_constraint_or_pause(runner_pa
     obj,state=ready(runner_parts,detached=detached,ask=True)
     monkeypatch.setattr(approval_settings,'call_decision',lambda *args:None)
 
-    async def fake_execute(calls, invoke, **kwargs):
+    async def fake_execute(calls, *args, **kwargs):
         return [r['output'] for r in kwargs['settled'].values()]
 
-    monkeypatch.setattr(agent_runner,'execute_tool_batch',fake_execute)
     calls=[ModelToolCall('ask','ask_user_question',{'questions':[{
         'id':'choice','question':'Choose?',
         'options':[{'label':'Yes','value':'yes'},{'label':'No','value':'no'}]}]})]
@@ -99,14 +111,18 @@ async def test_ask_user_background_denial_parallel_constraint_or_pause(runner_pa
         calls.append(ModelToolCall('plan','plan_manage',{'action':'list'}))
     if detached:
         assert 'ask_user_question' not in {tool['function']['name'] for tool in state.context.tools}
-        with pytest.raises(RuntimeSafetyError,match='Tool is not enabled'):
-            await obj._dispatch(calls,state)
-    elif multiple:
-        with pytest.raises(ValueError,match='cannot run in parallel'):
-            await obj._dispatch(calls,state)
+        # Real batch execution: the unavailable call returns a recoverable
+        # ToolNotEnabled result and never pauses for approval.
+        result = await obj._dispatch(calls,state)
+        assert result.messages[0]['content'].startswith('Tool failed (ToolNotEnabled)')
     else:
-        with pytest.raises(AgentSuspended):
-            await obj._dispatch(calls,state)
+        monkeypatch.setattr(agent_runner,'execute_tool_batch',fake_execute)
+        if multiple:
+            with pytest.raises(ValueError,match='cannot run in parallel'):
+                await obj._dispatch(calls,state)
+        else:
+            with pytest.raises(AgentSuspended):
+                await obj._dispatch(calls,state)
 
 
 @pytest.mark.asyncio

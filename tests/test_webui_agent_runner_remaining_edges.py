@@ -78,8 +78,10 @@ async def test_runner_rejects_undeclared_tool_and_duplicate_batches(runner_state
     db, store, job, profile, runner = runner_state
     state = AgentLoopState(AgentContext(profile, [{'function': {'name': 'ask_user_question'}},
         {'function': {'name': 'noop'}}]), [{'role': 'user', 'content': 'hello'}])
-    with pytest.raises(RuntimeSafetyError, match='not enabled'):
-        await runner._invoke(ModelToolCall('call-forbidden', 'not_enabled', {}), state)
+    forbidden = await runner._invoke(ModelToolCall('call-forbidden', 'not_enabled', {}), state)
+    assert forbidden.startswith('Tool failed (ToolNotEnabled)')
+    assert 'not_enabled' in forbidden
+    assert 'ask_user_question' in forbidden  # the model is told what is enabled
     with pytest.raises(ValueError, match='unique'):
         await runner._dispatch([ModelToolCall('same', 'noop', {}), ModelToolCall('same', 'noop', {})], state)
     with pytest.raises(ValueError, match='non-empty'):
