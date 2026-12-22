@@ -30,20 +30,3 @@ def test_snap_publish_action_requires_approved_commit() -> None:
     assert pinned_action({"uses": f"snapcore/action-publish@{PUBLISH_SHA}"}, "snapcore/action-publish")
     assert not pinned_action({"uses": f"snapcore/action-publish@{BUILD_SHA}"}, "snapcore/action-publish")
     assert not pinned_action({"uses": f"snapcore/action-publish@{PUBLISH_SHA}"}, "unknown/action")
-
-
-def test_version_bump_push_triggers_release_without_skipping_jobs():
-    import yaml
-    repo = Path(__file__).resolve().parents[1]
-    workflow = yaml.safe_load((repo / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
-    triggers = workflow.get("on", workflow.get(True))
-    push = triggers["push"]
-    assert push["branches"] == ["main"]
-    assert set(push["paths"]) == {"pyproject.toml", "src/local_shell_mcp/__init__.py"}
-    validate = workflow["jobs"]["validate-release"]
-    assert validate["outputs"]["should_release"] == "${{ steps.bump.outputs.should_release }}"
-    assert validate["steps"][0].get("with", {}).get("fetch-depth") == 0
-    for name, job in workflow["jobs"].items():
-        if name == "validate-release":
-            continue
-        assert "needs.validate-release.outputs.should_release == 'true'" in str(job.get("if"))

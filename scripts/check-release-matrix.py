@@ -51,34 +51,11 @@ def main() -> int:
         print("Release workflow must derive stable latest tags from the prerelease flag, not a separate push_latest input.")
         return 1
 
-    triggers = workflow.get("on", workflow.get(True, {}))
-    push_trigger = triggers.get("push", {})
-    if push_trigger.get("branches") != ["main"] or set(push_trigger.get("paths", ())) != {
-        "pyproject.toml", "src/local_shell_mcp/__init__.py",
-    }:
-        print("Release must also run on main pushes that may change the release version.")
-        return 1
-
     validate_job = jobs.get("validate-release", {})
-    dispatch_inputs = triggers["workflow_dispatch"]["inputs"]
+    dispatch_inputs = workflow.get("on", workflow.get(True, {}))["workflow_dispatch"]["inputs"]
     if set(dispatch_inputs) != {"prerelease", "release_notes"} or "github.event.inputs.tag" in release_text:
         print("Release dispatch must derive its tag from the checked-out project version.")
         return 1
-    if validate_job.get("outputs", {}).get("should_release") != "${{ steps.bump.outputs.should_release }}":
-        print("Version-bump pushes must gate every release job on the detected should_release output.")
-        return 1
-    bump_step = next((step for step in validate_job.get("steps", [])
-                      if step.get("id") == "bump"), {})
-    bump_script = str(bump_step.get("run") or "")
-    if "should_release" not in bump_script or "pyproject.toml" not in bump_script:
-        print("Release must detect whether a push changed the release version.")
-        return 1
-    for name, job in jobs.items():
-        if name == "validate-release":
-            continue
-        if "needs.validate-release.outputs.should_release == 'true'" not in str(job.get("if") or ""):
-            print(f"Release job {name} must be gated on the version-bump detection.")
-            return 1
     if workflow.get("concurrency", {}).get("group") != "release" or workflow["concurrency"].get("cancel-in-progress") is not False:
         print("Release runs must be globally serialized without cancellation.")
         return 1
@@ -252,15 +229,15 @@ def main() -> int:
         {},
     )
     release_options = release_step.get("with", {})
-    dispatch_inputs = triggers.get("workflow_dispatch", {}).get("inputs", {})
+    dispatch_inputs = workflow.get("on", workflow.get(True, {})).get("workflow_dispatch", {}).get("inputs", {})
     notes_input = dispatch_inputs.get("release_notes", {})
     if notes_input.get("type") != "string" or notes_input.get("required", True) or notes_input.get("default") != "":
         print("Release notes must be an optional Markdown input, empty by default.")
         return 1
-    if release_options.get("generate_release_notes") != "${{ needs.validate-release.outputs.release_notes == '' }}":
+    if release_options.get("generate_release_notes") != "${{ inputs.release_notes == '' }}":
         print("GitHub releases must generate changelogs only when no custom notes are provided.")
         return 1
-    if release_options.get("body") != "${{ needs.validate-release.outputs.release_notes }}" or "body_path" in release_options:
+    if release_options.get("body") != "${{ inputs.release_notes }}" or "body_path" in release_options:
         print("GitHub releases must use the supplied notes verbatim without a static template.")
         return 1
 
@@ -315,8 +292,7 @@ def main() -> int:
     if pypi_job.get("environment") != "pypi":
         print("Release workflow must publish Python artifacts from the protected pypi environment.")
         return 1
-    pypi_if = str(pypi_job.get("if") or "")
-    if "needs.validate-release.outputs.prerelease != 'true'" not in pypi_if:
+    if "!inputs.prerelease" not in str(pypi_job.get("if") or ""):
         print("PyPI publication must be limited to stable releases so prereleases cannot replace the default install.")
         return 1
     if step_script(pypi_job, "Exclude raw Linux wheels unsupported by PyPI"):
