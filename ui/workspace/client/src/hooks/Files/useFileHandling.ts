@@ -287,35 +287,33 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
           assistant_id ? true : false,
         );
 
-        setTimeout(() => {
-          const cachedBlob = getCachedPreview(fileId);
-          if (cachedBlob && data.file_id !== fileId) {
-            cachePreview(data.file_id, cachedBlob);
-            removePreviewEntry(fileId);
-          }
-          updateFileById(
-            fileId,
-            {
-              progress: 1,
-              file_id: data.file_id,
-              /** The stored temporary id has to stay the one this entry is keyed
-               * by: removal reads `file_id` and `temp_file_id` off the value and
-               * deletes those keys, and the draft restore correlates the cached
-               * record by the key it saved. Keeping the server's echo here would
-               * leave a chip that Remove deletes server-side but cannot clear. */
-              temp_file_id: fileId,
-              filepath: data.filepath,
-              type: data.type,
-              height: data.height,
-              width: data.width,
-              filename: data.filename,
-              source: data.source,
-              embedded: data.embedded,
-              llmDeliveryPath: data.llmDeliveryPath,
-            },
-            assistant_id ? true : false,
-          );
-        }, 300);
+        const cachedBlob = getCachedPreview(fileId);
+        if (cachedBlob && data.file_id !== fileId) {
+          cachePreview(data.file_id, cachedBlob);
+          removePreviewEntry(fileId);
+        }
+        updateFileById(
+          fileId,
+          {
+            progress: 1,
+            file_id: data.file_id,
+            /** The stored temporary id has to stay the one this entry is keyed
+             * by: removal reads `file_id` and `temp_file_id` off the value and
+             * deletes those keys, and the draft restore correlates the cached
+             * record by the key it saved. Keeping the server's echo here would
+             * leave a chip that Remove deletes server-side but cannot clear. */
+            temp_file_id: fileId,
+            filepath: data.filepath,
+            type: data.type,
+            height: data.height,
+            width: data.width,
+            filename: data.filename,
+            source: data.source,
+            embedded: data.embedded,
+            llmDeliveryPath: data.llmDeliveryPath,
+          },
+          assistant_id ? true : false,
+        );
       },
       onError: (_error, body) => {
         const error = _error as TError | undefined;
