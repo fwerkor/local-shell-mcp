@@ -87,11 +87,12 @@ def _retryable_model_error(error: Exception) -> bool:
     """Retry transient transport failures and classified provider-side failures."""
     import httpx
 
+    from .provider_plugins.runtime import PluginError
     from .virtual_channels import VirtualUnavailable
 
     if isinstance(error, VirtualUnavailable):
         return True
-    if isinstance(error, ProviderStreamError):
+    if isinstance(error, (PluginError, ProviderStreamError)):
         return error.retryable
 
     if isinstance(error, httpx.HTTPStatusError):

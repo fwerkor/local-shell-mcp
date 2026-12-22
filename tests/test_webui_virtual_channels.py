@@ -674,3 +674,110 @@ async def test_cooling_members_preserve_only_own_run_diagnostics(pool, monkeypat
     assert "Account suspended" in detail and "secret test" not in detail
     assert "Account suspended" not in await fail(provider_config("Pool", "alias"))
     assert all(error.__traceback__ is None for _, error in config.virtual_failures.values())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wire_model,code", [("reset", "network"), ("opaque", "fetch"), ("invalid", "validation")])
+async def test_plugin_responses_to_chat_after_tool_round(pool, monkeypatch, tmp_path, wire_model, code):
+    import shutil
+    from pathlib import Path
+
+    from local_shell_mcp.webui import providers
+    from local_shell_mcp.webui.provider_plugins.runtime import PluginError
+    from local_shell_mcp.webui.provider_responses import _scope
+
+    runtime = shutil.which("bun") or shutil.which("node")
+    if not runtime:
+        pytest.skip("requires Bun or Node")
+    fixture = Path(__file__).resolve().parent / "fixtures/provider_plugins/acme.mjs"
+    manifest = tmp_path / "plugins.json"
+    manifest.write_text(json.dumps({"acme": str(fixture)}))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_PROVIDER_PLUGIN_MANIFEST", str(manifest))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_PROVIDER_PLUGIN_BUN", runtime)
+    original = providers.provider_config
+    primary = replace(original("Primary", "flash-free"), provider="openai-responses", token="",
+                      url="https://api.acme.example/v1/responses", plugin={
+                          "plugin": "acme", "provider": "acme", "wire_model": wire_model,
+                          "auth": {"type": "api", "key": "private-fixture"}})
+    monkeypatch.setattr(providers, "provider_config", lambda name, model: primary if name == "Primary"
+                        else original(name, model))
+    seen = []
+
+    def backup(request):
+        assert request.url.host == "backup.invalid"
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n')
+
+    monkeypatch.setattr(providers, "client_options", lambda _: {"transport": httpx.MockTransport(backup)})
+    config = replace(original("Pool", "alias"), virtual_session=("owner", "conversation"))
+    routing._affinity[("Pool", "alias", config.virtual_session)] = ("Primary", "flash-free")
+    messages = [{"role": "user", "content": "check"},
+                {"role": "assistant", "content": "", "reasoning": [{"type": "responses_item", "index": 0,
+                 "scope": _scope(primary), "item": {"type": "reasoning", "encrypted_content": "opaque-state"}}],
+                 "tool_calls": [{"id": "call1", "function": {"name": "check", "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "call1", "content": "done"}]
+    tools = [{"type": "function", "function": {"name": "check", "parameters": {"type": "object"}}}]
+    source = providers.stream_model_with_tools(config, messages, tools=tools)
+    if code == "validation":
+        with pytest.raises(PluginError, match="validation"):
+            await anext(source)
+        assert not seen and not config.virtual_failures
+    else:
+        assert [event async for event in source] == ["ok"]
+        assert len(seen) == 1 and seen[0]["model"] == "flash"
+        assert seen[0]["messages"][-1] == messages[-1]
+        assert seen[0]["messages"][-2]["tool_calls"][0]["id"] == "call1"
+        assert "opaque-state" not in json.dumps(seen) and "opaque-state" in json.dumps(messages)
+        assert routing._affinity[("Pool", "alias", config.virtual_session)] == ("Backup", "flash")
+        if code == "network":
+            _, snapshot = config.virtual_failures[("Primary", "flash-free")]
+            assert snapshot.code == code and snapshot.__traceback__ is None
+        else:
+            assert not config.virtual_failures
+    assert all(h.active == 0 for h in routing._health.values())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code", ["network", "fetch"])
+async def test_plugin_partial_stream_never_switches(pool, monkeypatch, code):
+    from local_shell_mcp.webui import providers
+    from local_shell_mcp.webui.provider_plugins.runtime import PluginError
+
+    seen = []
+
+    async def partial(config, messages, **kwargs):
+        seen.append(config.model)
+        yield "part"
+        raise PluginError(code)
+
+    monkeypatch.setattr(providers, "stream_model", partial)
+    source = routing.stream_virtual(provider_config("Pool", "alias"), [])
+    assert await anext(source) == "part"
+    with pytest.raises(PluginError):
+        await anext(source)
+    assert seen == ["flash-free"]
+    assert all(h.active == 0 for h in routing._health.values())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code", ["network", "fetch"])
+async def test_exhausted_plugin_routes_retain_cause_without_blind_retries(pool, monkeypatch, code):
+    from local_shell_mcp.webui import providers
+    from local_shell_mcp.webui.error_diagnostics import generation_failure
+    from local_shell_mcp.webui.provider_plugins.runtime import PluginError
+
+    seen = []
+
+    async def unavailable(config, messages, **kwargs):
+        seen.append(config.model)
+        raise PluginError(code)
+        yield
+
+    monkeypatch.setattr(providers, "stream_model", unavailable)
+    config = provider_config("Pool", "alias")
+    for _ in range(2 if code == "network" else 1):
+        with pytest.raises(routing.VirtualUnavailable if code == "network" else PluginError) as caught:
+            await anext(routing.stream_virtual(config, []))
+        assert _retryable_model_error(caught.value) == (code == "network")
+        assert "plugin code: " + code in generation_failure(caught.value, "run")
+    assert seen == ["flash-free", "flash"]

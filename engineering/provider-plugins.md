@@ -75,6 +75,17 @@ matching model settings and leaves conversation and virtual-channel references
 unchanged. Old credentials are not passed to plugins. Users must authorize
 the new plugin independently.
 
+## Model request failures
+
+The host sends a fixed failure category, never the thrown message, request
+body or validation paths. HTTP responses retain their normal status handling.
+Network, timeout and subprocess transport failures use the existing model
+retry budget and virtual channel cooldown. If a custom fetch hook throws
+without a recognized transport code, a virtual channel may try another
+eligible member in the same dispatch without a global cooldown. Validation,
+configuration and protocol errors are not treated as transient. Once the
+model has emitted an event, neither layer replays that turn.
+
 ## Compatibility limits
 
 The tests use synthetic API-key, code and device OAuth fixtures, including

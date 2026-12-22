@@ -18,6 +18,24 @@ let pendingAuthorization;
 let currentAuth;
 let currentProvider;
 let activeRequest;
+let failureStage;
+
+// Never serialize a thrown value: even validation paths may contain user data.
+function failureCode(error) {
+  try {
+    if (error?.name === 'ZodError') return 'validation';
+    const code = error?.cause?.code ?? error?.code;
+    if (error?.name === 'TimeoutError' || ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT',
+        'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT'].includes(code)) return 'timeout';
+    if (['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH',
+         'EHOSTUNREACH', 'UND_ERR_SOCKET', 'ConnectionRefused', 'ConnectionClosed',
+         'SocketError'].includes(code)) return 'network';
+  } catch {
+    // A plugin can throw an object with throwing property getters.
+  }
+  return failureStage;
+}
+
 const client = Object.freeze({
   auth: Object.freeze({
     async set({path, body}) {
@@ -260,7 +278,9 @@ function endpoint(value) {
 }
 
 async function streamFetch(params, id) {
+  failureStage = 'loader';
   const {auth, options} = await loaded(params);
+  failureStage = 'request';
   const url = endpoint(params.url);
   // The catalog endpoint is authoritative. If the loader changes it, require
   // explicit model refresh instead of forwarding a key to an unexpected URL.
@@ -280,11 +300,14 @@ async function streamFetch(params, id) {
   for (const [name, value] of new Headers(options.headers)) headers.set(name, value);
   const body = {...JSON.parse(params.body), ...options.body};
   if (params.protocol !== 'google') body.model = params.wireModel;
+  failureStage = 'fetch';
   const response = await (options.fetch ?? globalThis.fetch)(url.href, {
     method: 'POST', headers, body: JSON.stringify(body), redirect: 'error',
   });
+  failureStage = 'response';
   if (!(response instanceof Response)) fail();
   await frame({id, event: 'head', status: response.status, headers: [...response.headers]});
+  failureStage = 'stream';
   if (response.body) {
     for await (const chunk of response.body) {
       // Bound line size and honor pipe backpressure.
@@ -303,6 +326,7 @@ function frame(value) {
 const handlers = { init, seedCatalog, providers: () => [...providers.keys()].map(id => modelCatalog(id)), prompt: nextPrompt, validate: nextPrompt, apiKey, authorize, callback, discover, usage, refreshCredentials, fetch: streamFetch };
 for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   let id = null;
+  failureStage = 'operation';
   try {
     const request = JSON.parse(line);
     id = request.id ?? null;
@@ -312,8 +336,8 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
     if (!Object.hasOwn(handlers, request.method)) fail();
     const result = request.method === 'fetch' ? await streamFetch(request.params ?? {}, id) : await handlers[request.method](request.params ?? {});
     await frame({ id, result });
-  } catch {
-    await frame({ id, error: { message: 'Provider plugin operation failed' } });
+  } catch (error) {
+    await frame({ id, error: { code: failureCode(error) } });
   }
 }
 
