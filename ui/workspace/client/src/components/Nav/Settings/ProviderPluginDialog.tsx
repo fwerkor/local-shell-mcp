@@ -36,6 +36,7 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
   const [answer, setAnswer] = useState<Answer>('');
   const [key, setKey] = useState('');
   const [authorization, setAuthorization] = useState<Authorization | null>(null);
+  const [exchanging, setExchanging] = useState(false);
   const [code, setCode] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -110,9 +111,24 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
     setAnswer('');
     setKey('');
   };
+  const patPrompt = ['qoder', 'qoder-cn'].includes(provider) && active?.type === 'oauth' && question?.type === 'password' && question.key === 'pat';
+  const authorize = async (values: Record<string, Answer>, exchange = false) => {
+    const flow = await request.post(url, { action: 'authorize', plugin, provider, method,
+      name: name.trim(), answers: values, replace: Boolean(replacement) }) as Authorization;
+    setExchanging(exchange && flow.method === 'auto');
+    setAuthorization(flow);
+    setCode('');
+    setSubmitted(false);
+    setAnswers({});
+    setAnswer('');
+  };
   const advance = () => run(async () => {
     const next = question ? { ...answers, [question.key]: answer } : {};
     const result = await request.post(url, { action: 'prompt', plugin, provider, method, answers: next }) as Prompt;
+    if (patPrompt && result.complete && !result.invalid) {
+      await authorize(next, true);
+      return;
+    }
     setPrompt(result);
     if (!result.invalid) {
       setAnswers(next);
@@ -122,11 +138,7 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
   const connect = () => run(async () => {
     const params = { plugin, provider, method, name: name.trim(), answers, replace: Boolean(replacement) };
     if (active?.type === 'oauth') {
-      const flow = await request.post(url, { action: 'authorize', ...params }) as Authorization;
-      setAuthorization(flow);
-      setCode('');
-      setSubmitted(false);
-      setAnswers({});
+      await authorize(answers);
     } else {
       await request.post(url, { action: 'connect', ...params, api_key: key });
       setAnswers({});
@@ -308,7 +320,8 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
               </label>}
           </>)}
         </>}
-        {authorization && <>
+        {authorization && exchanging && <p role="status">{localize('com_lsm_channel_saving')}</p>}
+        {authorization && !exchanging && <>
           <p className="whitespace-pre-wrap break-words rounded-lg bg-surface-secondary p-4">{authorization.instructions}</p>
           <a className={primary + " w-fit"} href={authorization.url} target="_blank" rel="noreferrer">{localize('com_lsm_channel_oauth_reopen')} <ExternalLink className="h-4 w-4" /></a>
           {authorization.method === 'code' && !submitted ? <>
@@ -325,7 +338,7 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
           {busy && <p role="status" className="mr-auto flex items-center gap-2 text-text-secondary"><LoaderCircle className="h-4 w-4 animate-spin" />{localize('com_lsm_channel_loading')}</p>}
           <button type="button" className={button} disabled={busy} onClick={close}>{localize('com_ui_cancel')}</button>
           {catalog !== null && !authorization && <button type="button" className={button} disabled={busy} onClick={() => { setCatalog(null); setPrompt(null); setAnswers({}); setKey(''); setError(''); setNotice(''); }}><span className="inline-flex items-center gap-1"><ArrowLeft className="h-4 w-4" />{localize('com_ui_back')}</span></button>}
-          {!authorization && catalog !== null && catalog.length > 0 && !prompt?.complete && <button type="button" className={primary} disabled={busy || method === null} onClick={() => void advance()}>{localize('com_ui_continue')}</button>}
+          {!authorization && catalog !== null && catalog.length > 0 && !prompt?.complete && <button type="button" className={primary} disabled={busy || method === null || (patPrompt && (!name.trim() || !String(answer).trim()))} onClick={() => void advance()}>{patPrompt ? localize('com_lsm_channel_oauth_connect') : localize('com_ui_continue')}</button>}
           {!authorization && prompt?.complete && <button type="button" className={primary} disabled={busy || !name.trim() || (active?.type === 'api' && !key.trim())} onClick={() => void connect()}>{active?.type === 'oauth' ? localize('com_lsm_channel_oauth_start') : localize('com_lsm_channel_save')}</button>}
         </footer>
       </DialogPanel>
