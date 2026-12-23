@@ -7,6 +7,8 @@ from contextlib import aclosing
 from dataclasses import dataclass, replace
 from functools import cache
 
+from .provider_plugins.runtime import PluginError
+
 STRATEGIES = ("priority", "round_robin", "weighted_round_robin", "least_connections", "least_latency")
 
 
@@ -152,6 +154,8 @@ def snapshot_failure(error):
 
     from .provider_errors import ProviderStreamError
 
+    if isinstance(error, PluginError):
+        return PluginError(error.code)
     if isinstance(error, ProviderStreamError):
         return type(error)(error.event_type, fields=error.fields)
     if isinstance(error, httpx.HTTPStatusError):
@@ -275,6 +279,8 @@ async def stream_virtual(config, messages, *, tools=None, **kwargs):
                             remembered.append(failure)
                     if remembered:
                         last_error = max(remembered, key=lambda entry: entry[0])[1]
+                if isinstance(last_error, PluginError) and not last_error.retryable:
+                    raise last_error
                 raise VirtualUnavailable("No available member for virtual model " + target) from last_error
             member = choose(node, target, candidates, config.virtual_session)
             key = member_key(member)
@@ -299,6 +305,12 @@ async def stream_virtual(config, messages, *, tools=None, **kwargs):
                     while len(_affinity) > 8192:
                         _affinity.popitem(last=False)
                 return
+            except PluginError as exc:
+                # A custom fetch hook may throw without a network code. Try a
+                # different member without putting the leaf into shared cooldown.
+                if emitted or exc.code != "fetch":
+                    raise
+                last_error = exc
             except VirtualUnavailable as exc:
                 # A child pool has exhausted its usable leaves. Do not impose
                 # a separate cooldown on the pool: its leaves may recover first.

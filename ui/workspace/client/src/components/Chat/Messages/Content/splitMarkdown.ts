@@ -1,4 +1,5 @@
 import { gfm } from 'micromark-extension-gfm';
+import { cjkFriendlyExtension } from 'micromark-extension-cjk-friendly';
 import { math } from 'micromark-extension-math';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { mathFromMarkdown } from 'mdast-util-math';
@@ -98,7 +99,12 @@ const countWithin = (
  */
 const parseToMdast = (content: string): MdastNode =>
   fromMarkdown(content, {
-    extensions: [gfm(), directive(), math({ singleDollarTextMath: false })],
+    extensions: [
+      cjkFriendlyExtension(),
+      gfm(),
+      directive(),
+      math({ singleDollarTextMath: false }),
+    ],
     mdastExtensions: [gfmFromMarkdown(), directiveFromMarkdown(), mathFromMarkdown()],
   }) as MdastNode;
 

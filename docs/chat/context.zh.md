@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 214687d6067b7dc2dd2b6eec1a207aa50be3ab9550d081f8a60e3013684c0250 -->
+<!-- i18n-source-sha256: 526e274966aab455669c972b95884658d3c11fdf66d67ad657eb62a9d9ea94cc -->
 # 记忆、上下文与 Token 用量
 
 ## 三类状态

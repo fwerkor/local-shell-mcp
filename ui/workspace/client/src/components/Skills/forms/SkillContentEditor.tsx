@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import remarkGfm from 'remark-gfm';
+import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import supersub from 'remark-supersub';
@@ -16,6 +17,7 @@ import { useLocalize } from '~/hooks';
 
 const REMARK_PLUGINS: PluggableList = [
   supersub,
+  remarkCjkFriendly,
   remarkGfm,
   [remarkMath, { singleDollarTextMath: false }],
 ];

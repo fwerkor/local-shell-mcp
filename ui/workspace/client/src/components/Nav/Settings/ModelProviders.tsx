@@ -196,8 +196,10 @@ export default function ModelProviders() {
       setPreview('idle');
       return;
     }
+    // The saved key is bound to the endpoint, not the wire protocol, so a
+    // protocol switch on the same base URL can reuse it for discovery.
     const savedConnection = original && original.base_url.replace(/\/+$/, '') === base
-      && original.provider === draft.provider;
+      && !original.provider_plugin && !original.auth_method;
     if (!apiKey && !savedConnection && !local && base === kinds.find((kind) => kind.value === draft.provider)?.defaultUrl) {
       setPreview('idle');
       return;
@@ -519,7 +521,7 @@ export default function ModelProviders() {
                               const members = [...model.members]; [members[index - 1], members[index]] = [members[index], members[index - 1]];
                               update({ members });
                             }}>↑</button>}
-                          <div className="min-w-0 flex-1 break-all text-sm">{m.channel}<div className="text-xs text-text-secondary">{m.model}</div></div>
+                          <div className="min-w-0 flex-1 break-all text-sm text-text-primary">{m.channel}<div className="text-xs text-text-secondary">{m.model}</div></div>
                           {draft.strategy === 'weighted_round_robin' && <input className={input + ' max-w-24'} type="number" min={1} max={10000} required
                             aria-label={localize('com_lsm_channel_weight')} value={m.weight} onChange={(event) => update({
                               members: model.members.map((item, i) => i === index ? { ...item, weight: Number(event.target.value) } : item),
@@ -538,7 +540,11 @@ export default function ModelProviders() {
                   </div>
                 </> : <>
                 <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_protocol')}</span>
-                  <select aria-label={localize('com_lsm_channel_provider')} className={input} value={draft.provider} disabled={Boolean(editor.original)} onChange={(event) => {
+                  <select aria-label={localize('com_lsm_channel_provider')} className={input}
+                    value={draft.provider}
+                    disabled={Boolean(editor.original && (editor.original.provider === 'virtual'
+                      || editor.original.auth_method || editor.original.provider_plugin))}
+                    onChange={(event) => {
                     const provider = event.target.value as Kind;
                     setDraft({ ...draft, provider, base: kinds.find((kind) => kind.value === provider)?.defaultUrl ?? '' });
                   }}>

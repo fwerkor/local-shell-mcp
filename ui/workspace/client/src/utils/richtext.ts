@@ -1,5 +1,6 @@
 import supersub from 'remark-supersub';
 import { gfm } from 'micromark-extension-gfm';
+import { cjkFriendlyExtension } from 'micromark-extension-cjk-friendly';
 import { math } from 'micromark-extension-math';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { mathFromMarkdown } from 'mdast-util-math';
@@ -414,7 +415,11 @@ export function markdownToHtml(
   markdown: string,
   mode: RichTextMode = { variant: 'full', latex: false },
 ): string {
-  const extensions: MicromarkExtension[] = [gfm(), math({ singleDollarTextMath: false })];
+  const extensions: MicromarkExtension[] = [
+    cjkFriendlyExtension(),
+    gfm(),
+    math({ singleDollarTextMath: false }),
+  ];
   if (mode.variant === 'full') {
     extensions.push(directive());
   }

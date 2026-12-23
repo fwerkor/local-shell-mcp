@@ -475,8 +475,21 @@ async def provider_profiles(request):
                     _default_profile(value["provider"]) if name is None else {})
             if name is not None:
                 value["enabled"] = previous.get("enabled", True)
-            if previous and previous.get("provider") != value["provider"]:
-                raise HTTPException(409, detail="Existing channel provider type cannot be changed")
+            previous_provider = previous.get("provider")
+            changing_protocol = previous and previous_provider != value["provider"]
+            if changing_protocol:
+                # A named manual channel may switch protocol (for example chat
+                # completions -> Responses, or OpenAI -> Anthropic), but legacy
+                # built-in channels keep their identity, and a virtual pool or
+                # an account/plugin-backed channel is tied to its transport.
+                if name is None:
+                    raise HTTPException(400, detail="Built-in channels cannot change provider protocol; add a named channel instead")
+                if previous_provider == "virtual" or value["provider"] == "virtual":
+                    raise HTTPException(400, detail="Virtual channels cannot be converted to or from a provider protocol")
+                if previous.get("oauth_id"):
+                    raise HTTPException(409, detail="Reconnect the legacy channel using a provider plugin")
+                if previous.get("provider_plugin"):
+                    raise HTTPException(400, detail="Plugin channel protocol cannot be changed")
             if previous.get("oauth_id"):
                 raise HTTPException(409, detail="Reconnect the legacy channel using a provider plugin")
             if previous.get("provider_plugin"):
@@ -493,6 +506,12 @@ async def provider_profiles(request):
                         and previous.get("base_url", "").rstrip("/") != value["base_url"].rstrip("/")):
                     raise HTTPException(400, detail="Enter an API key when changing a direct channel endpoint")
                 value["api_key"] = previous.get("api_key", "")
+            if changing_protocol:
+                # Provider-specific catalog metadata belongs to the old wire
+                # protocol; reset it so the new protocol re-discovers cleanly.
+                for field in ("discovered_model_contexts", "model_context_overrides",
+                              "model_output_limits", "model_sync_at", "model_sync_error"):
+                    value.pop(field, None)
             if value["model_sampling"] is None:
                 value["model_sampling"] = {model: sampling for model, sampling in
                                            (previous.get("model_sampling") or {}).items()
