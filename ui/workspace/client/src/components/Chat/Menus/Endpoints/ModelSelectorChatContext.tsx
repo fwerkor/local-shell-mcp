@@ -9,6 +9,7 @@ import { useGetConversation, useNewConvo } from '~/hooks';
 import { NotificationSeverity } from '~/common';
 import { updateConvoInAllQueries } from '~/utils';
 import store from '~/store';
+import { normalizeLocalConversationSelection } from './conversationSelection';
 
 interface ModelSelectorChatContextValue {
   endpoint?: EModelEndpoint | null;
@@ -56,8 +57,15 @@ export function ModelSelectorChatProvider({ children }: { children: React.ReactN
         return false;
       }
 
+      /** Send the raw selection: an explicit null clears the stored agent or
+       * assistant on the server. Keep local state free of those nulls so the
+       * next payload build parses. */
+      const localSelection = normalizeLocalConversationSelection(selection);
+
       setConversation((previous) =>
-        previous?.conversationId === conversationId ? { ...previous, ...selection } : previous,
+        previous?.conversationId === conversationId
+          ? { ...previous, ...localSelection }
+          : previous,
       );
       pendingSave.current = pendingSave.current
         .catch(() => undefined)
@@ -65,7 +73,7 @@ export function ModelSelectorChatProvider({ children }: { children: React.ReactN
           const saved = await dataService.updateConversation({ conversationId, ...selection } as TUpdateConversationRequest);
           const mergeSavedSelection = (previous: TConversation) => ({
             ...previous,
-            ...selection,
+            ...localSelection,
             updatedAt: saved.updatedAt,
           });
           queryClient.setQueryData<TConversation>([QueryKeys.conversation, conversationId], (previous) =>
