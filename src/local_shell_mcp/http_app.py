@@ -63,7 +63,7 @@ class SkillReadFileRequest(SkillLoadRequest):
 
 def principal_dep(request: Request) -> Principal:
     principal = verify_request(request)
-    require_scopes(principal, required_scopes_for_http_tool(str(request.url.path), request.method))
+    require_scopes(principal, required_scopes_for_http_tool(str(request.url.path)))
     return principal
 
 
