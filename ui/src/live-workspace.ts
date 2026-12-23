@@ -32,6 +32,7 @@ import {
   toggleWorkspaceDisplayMode,
   parentPath,
   preservedFileEditContent,
+  preservedFilePathDraft,
   reconnectDelayMs,
   restoreReverseFeedScrollTop,
   toolResultFromOpenAiGlobals,
@@ -203,6 +204,7 @@ let terminalsLoaded = false
 
 let fileMachine = "local"
 let filePath = "."
+let renderedFilePath = "."
 let fileEntries: FileEntry[] = []
 let selectedFile = ""
 let filePreview: JsonRecord | null = null
@@ -1161,20 +1163,34 @@ function captureFileEditor(): void {
 
 function renderFiles(options?: { captureEditor?: boolean }): void {
   if (options?.captureEditor !== false) captureFileEditor()
+  const pathInput = qs<HTMLInputElement>("[data-role=file-path]")
+  const pathDraft = pathInput?.value
+  const pathFocused = pathInput != null && document.activeElement === pathInput
+  const pathSelectionStart = pathInput?.selectionStart
+  const pathSelectionEnd = pathInput?.selectionEnd
   if (!filesLoaded) {
     mainNode().innerHTML = '<section class="view files-view"><div class="loading view-loading"><span></span>Loading files…</div></section>'
     return
   }
   const selected = fileEntries.find((entry) => entry.path === selectedFile)
+  const pathValue = preservedFilePathDraft(filePath, renderedFilePath, pathDraft)
   mainNode().innerHTML = `
     <section class="view files-view">
-      <div class="view-toolbar files-toolbar"><div class="path-controls"><label>Machine<select data-role="file-machine">${machineOptions(fileMachine)}</select></label><button class="button" data-action="file-up">Up</button><input data-role="file-path" value="${escapeHtml(filePath)}" aria-label="Path"/></div><div class="toolbar-actions"><button class="button" data-action="file-new">New file</button><button class="button" data-action="file-new-dir">New folder</button><button class="button" data-action="refresh">${icon("refresh")}Refresh</button></div></div>
+      <div class="view-toolbar files-toolbar"><div class="path-controls"><label>Machine<select data-role="file-machine">${machineOptions(fileMachine)}</select></label><button class="button" data-action="file-up">Up</button><input data-role="file-path" value="${escapeHtml(pathValue)}" aria-label="Path"/></div><div class="toolbar-actions"><button class="button" data-action="file-new">New file</button><button class="button" data-action="file-new-dir">New folder</button><button class="button" data-action="refresh">${icon("refresh")}Refresh</button></div></div>
       <div class="files-grid">
         <section class="panel file-list-panel"><div class="panel-head"><strong>${escapeHtml(fileMachine)}:${escapeHtml(filePath)}</strong><span>${fileEntries.length} entries</span></div><div class="file-list">${fileEntries.length ? fileEntries.map(fileRow).join("") : '<div class="empty-state">Directory is empty.</div>'}</div></section>
         <section class="panel preview-panel"><div class="panel-head"><div><strong>${escapeHtml(selected?.name || "Preview")}</strong><span>${selected ? `${escapeHtml(selected.type)} · ${formatBytes(selected.size)}` : "Choose a file"}</span></div><div class="preview-actions">${selected?.type === "file" ? `${isDshHost ? "" : '<button class="text-button" data-action="file-context">Send context</button>'}<button class="text-button" data-action="file-ask">${isDshHost ? "Ask DSH" : "Ask ChatGPT"}</button><button class="text-button" data-action="file-edit">Edit</button><button class="text-button danger" data-action="file-delete">Delete</button>` : ""}</div></div><div class="file-preview" data-role="file-preview">${renderFilePreview()}</div></section>
       </div>
     </section>`
   wireFileControls()
+  renderedFilePath = filePath
+  const restoredPath = qs<HTMLInputElement>("[data-role=file-path]")
+  if (pathFocused && restoredPath) {
+    restoredPath.focus()
+    if (pathSelectionStart != null && pathSelectionEnd != null) {
+      restoredPath.setSelectionRange(pathSelectionStart, pathSelectionEnd)
+    }
+  }
   if (filePreview?.kind === "image") requestAnimationFrame(drawFileImage)
 }
 

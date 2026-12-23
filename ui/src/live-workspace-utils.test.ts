@@ -24,6 +24,7 @@ import {
   liveWorkspaceWidgetStateWithHint,
   truncateContext,
   preservedFileEditContent,
+  preservedFilePathDraft,
   type LiveEvent,
 } from "./live-workspace-utils"
 
@@ -627,6 +628,12 @@ describe("live workspace utilities", () => {
     expect(preservedFileEditContent(true, "saved", "typed more")).toBe("typed more")
     expect(preservedFileEditContent(true, "saved", undefined)).toBe("saved")
     expect(preservedFileEditContent(false, "saved", "typed more")).toBe("saved")
+  })
+
+  test("uncommitted file path drafts survive a files view rebuild", () => {
+    expect(preservedFilePathDraft(".", ".", "typed-while-preview")).toBe("typed-while-preview")
+    expect(preservedFilePathDraft(".", ".", undefined)).toBe(".")
+    expect(preservedFilePathDraft("src", ".", "typed-before-refresh")).toBe("src")
   })
 
   test("ChatGPT widget state ignores empty workspace hints", () => {
