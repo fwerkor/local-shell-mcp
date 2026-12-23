@@ -127,6 +127,9 @@ function App() {
         setStatus={setStatus}
         keyboardEnabled={!help}
         onInteractionLockChange={setInteractionLocked}
+        machine={machine}
+        onMachine={setMachine}
+        onMachinesChanged={loadBootstrap}
       />
     )
   }

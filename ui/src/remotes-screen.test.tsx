@@ -82,7 +82,8 @@ test("refresh preserves the selected remote when a node is inserted before it", 
   }), { preconnect: originalFetch.preconnect })
   const setup = await testRender(
     <RemotesScreen width={120} height={30} keyboardEnabled
-      setStatus={() => {}} onInteractionLockChange={() => {}} />,
+      setStatus={() => {}} onInteractionLockChange={() => {}}
+      machine="local" onMachine={() => {}} onMachinesChanged={() => {}} />,
     { width: 120, height: 30 },
   )
   renderers.push(setup.renderer)
@@ -114,7 +115,8 @@ test("background refresh keeps the remotes controller ready", async () => {
   }, { preconnect: originalFetch.preconnect })
   const setup = await testRender(
     <RemotesScreen width={120} height={30} keyboardEnabled
-      setStatus={() => {}} onInteractionLockChange={() => {}} />,
+      setStatus={() => {}} onInteractionLockChange={() => {}}
+      machine="local" onMachine={() => {}} onMachinesChanged={() => {}} />,
     { width: 120, height: 30 },
   )
   renderers.push(setup.renderer)
@@ -158,6 +160,9 @@ describe("RemotesScreen reset confirmation", () => {
         setStatus={() => {}}
         keyboardEnabled
         onInteractionLockChange={() => {}}
+        machine="local"
+        onMachine={() => {}}
+        onMachinesChanged={() => {}}
       />,
       { width: 120, height: 30 },
     )
@@ -179,6 +184,107 @@ describe("RemotesScreen reset confirmation", () => {
     expect(resetCalls).toBe(1)
     resolveReset?.(success({ cancelled_jobs: 1, preserved_jobs: 0 }))
     await renderUntil(setup, () => !setup.captureCharFrame().includes("Reset worker-a?"))
+  })
+})
+
+describe("RemotesScreen machine selection", () => {
+  test("renaming the selected remote follows the new machine name", async () => {
+    let names = ["worker-a"]
+    const selected: string[] = []
+    let bootstrapLoads = 0
+    globalThis.fetch = ((raw: RequestInfo | URL, init?: RequestInit) => {
+      const parsed = new URL(String(raw))
+      if (parsed.pathname.endsWith("/api/ui/remotes") && (!init?.method || init.method === "GET")) {
+        return Promise.resolve(success({
+          machines: names.map((name) => ({ name, status: "online" })),
+          counts: { online: names.length, offline: 0, total: names.length },
+          enabled: true,
+        }))
+      }
+      if (parsed.pathname.endsWith("/api/ui/remotes/rename") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body || "{}")) as { new_name?: string }
+        names = [String(body.new_name || "")]
+        return Promise.resolve(success({}))
+      }
+      throw new Error(`Unexpected request: ${parsed.pathname}`)
+    }) as typeof fetch
+
+    const setup = await testRender(
+      <RemotesScreen
+        width={120}
+        height={30}
+        setStatus={() => {}}
+        keyboardEnabled
+        onInteractionLockChange={() => {}}
+        machine="worker-a"
+        onMachine={(name) => { selected.push(name) }}
+        onMachinesChanged={() => { bootstrapLoads += 1 }}
+      />,
+      { width: 120, height: 30 },
+    )
+    renderers.push(setup.renderer)
+    await renderUntil(setup, () => setup.captureCharFrame().includes("worker-a"))
+    await act(async () => {
+      setup.mockInput.pressKey("e")
+      await setup.renderOnce()
+    })
+    await renderUntil(setup, () => setup.captureCharFrame().includes("Rename remote"))
+    await act(async () => {
+      setup.mockInput.pressKey("u", { ctrl: true })
+      await setup.mockInput.typeText("worker-b")
+      setup.mockInput.pressEnter()
+    })
+    await renderUntil(setup, () => selected.includes("worker-b") && bootstrapLoads > 0)
+    expect(selected).toEqual(["worker-b"])
+    expect(bootstrapLoads).toBe(1)
+  })
+
+  test("revoking the selected remote returns Files and Terminals to local", async () => {
+    let names = ["worker-a"]
+    const selected: string[] = []
+    let bootstrapLoads = 0
+    globalThis.fetch = ((raw: RequestInfo | URL, init?: RequestInit) => {
+      const parsed = new URL(String(raw))
+      if (parsed.pathname.endsWith("/api/ui/remotes") && (!init?.method || init.method === "GET")) {
+        return Promise.resolve(success({
+          machines: names.map((name) => ({ name, status: "online" })),
+          counts: { online: names.length, offline: 0, total: names.length },
+          enabled: true,
+        }))
+      }
+      if (parsed.pathname.endsWith("/api/ui/remotes/revoke") && init?.method === "POST") {
+        names = []
+        return Promise.resolve(success({}))
+      }
+      throw new Error(`Unexpected request: ${parsed.pathname}`)
+    }) as typeof fetch
+
+    const setup = await testRender(
+      <RemotesScreen
+        width={120}
+        height={30}
+        setStatus={() => {}}
+        keyboardEnabled
+        onInteractionLockChange={() => {}}
+        machine="worker-a"
+        onMachine={(name) => { selected.push(name) }}
+        onMachinesChanged={() => { bootstrapLoads += 1 }}
+      />,
+      { width: 120, height: 30 },
+    )
+    renderers.push(setup.renderer)
+    await renderUntil(setup, () => setup.captureCharFrame().includes("worker-a"))
+    await act(async () => {
+      setup.mockInput.pressKey("d")
+      await setup.renderOnce()
+    })
+    await renderUntil(setup, () => setup.captureCharFrame().includes("Revoke worker-a?"))
+    await act(async () => {
+      setup.mockInput.pressKey("y")
+    })
+    await renderUntil(setup, () => selected.includes("local") && bootstrapLoads > 0)
+    expect(selected).toEqual(["local"])
+    expect(bootstrapLoads).toBe(1)
   })
 })
 
