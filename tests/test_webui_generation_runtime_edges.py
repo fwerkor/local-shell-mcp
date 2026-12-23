@@ -111,7 +111,7 @@ async def test_generation_rejects_invalid_model_tool_actions(active_generation, 
         from local_shell_mcp.webui.routes import _repo
         _repo().save_setting("local", "conversation.permissions." + generation.conversation_id, {"mcp": False})
     await generation_routes._run_model(
-        "local", generation, profile, native_file_tools=behavior == "repeated_tools",
+        "local", generation, profile,
         ask_user_enabled=behavior in {"invalid_ask_user", "invalid_options", "oversized_call"},
         mcp_enabled=behavior in {"invalid_mcp_arguments", "orphaned_external_approval"},
         parent_agent={"subagents": ["agent_test"]} if behavior == "multiple_delegates" else None,

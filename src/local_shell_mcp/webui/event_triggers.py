@@ -1065,7 +1065,6 @@ async def process_event_deliveries(database: Any, *, dispatch: Any = None,
             if running is None or running.done():
                 try:
                     await dispatch(owner, generation, profile, agent,
-                                   native_file_tools=False, write_tools=False,
                                    ask_user_enabled=False, mcp_enabled=False,
                                    resume_history=None if fresh else store.history(
                                        owner, generation.conversation_id,

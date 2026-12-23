@@ -100,7 +100,7 @@ async def test_source_generation_start_translates_provider_and_database_exceptio
         monkeypatch.setattr(routes, '_request_grant', lambda _: ({'shell:read', 'shell:write', 'remote:use'}, None))
         response = await client.post('/api/agents/chat', json={'text': 'hello'})
         assert response.status_code == 202
-        assert started[-1][1]['write_tools'] is True
+        assert started[-1][1]['granted_scopes'] == frozenset({'shell:read', 'shell:write', 'remote:use'})
         monkeypatch.setattr(machine_permissions, 'resolve_access', lambda *args, **kw: {})
         monkeypatch.setattr(routes, 'provider_config', lambda *_: (_ for _ in ()).throw(ValueError('invalid provider')))
         assert (await client.post('/api/agents/chat', json={'text': 'hello'})).status_code == 400

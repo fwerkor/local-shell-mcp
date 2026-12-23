@@ -753,14 +753,12 @@ async def _dispatch(occurrence, database):
                 _settle(database, occurrence_id, 'started',
                         conversation_id=generation.conversation_id, run_id=generation.run_id)
                 return
-        policy, _ = effective_machine_access(
+        effective_machine_access(
             owner, generation.conversation_id, agent=agent, scopes=set(scopes), repo=repo, agent_only=True,
         )
         features = effective_features(owner, generation.conversation_id, repo=repo)
         started = await _start_task(
             owner, generation, profile, agent,
-            native_file_tools=any(level in {'read', 'write'} for level in policy.values()),
-            write_tools=any(level == 'write' for level in policy.values()),
             ask_user_enabled=True, mcp_enabled=features['mcp'], granted_scopes=scopes,
         )
         if started:
