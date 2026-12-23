@@ -3976,9 +3976,27 @@ export default function useResumableSSE(
       currentSubmission: TSubmission,
       signal?: AbortSignal,
     ): Promise<StartGenerationResult | null> => {
-      const payloadData = createPayload(currentSubmission);
-      let { payload } = payloadData;
-      payload = removeNullishValues(payload) as TPayload;
+      let payloadData: ReturnType<typeof createPayload>;
+      let payload: TPayload;
+      try {
+        payloadData = createPayload(currentSubmission);
+        payload = removeNullishValues(payloadData.payload) as TPayload;
+      } catch (error) {
+        /** A locally rejected payload never reaches the server. Report it
+         * through the ordinary failure path so the composer and stop button
+         * reset; an unhandled throw here leaves the turn stuck loading. */
+        logger.error('ResumableSSE', 'Could not prepare generation payload', error);
+        errorHandler({
+          data: getStreamStartFailureData(
+            error instanceof Error ? error.message : 'Unsupported conversation state',
+          ),
+          submission: currentSubmission as EventSubmission,
+        });
+        setShowStopButton(false);
+        setIsSubmitting(false);
+        setSubmission(null);
+        return null;
+      }
 
       clearStepMaps();
 

@@ -102,9 +102,26 @@ export default function useSSE(
 
     let { userMessage } = submission;
 
-    const payloadData = createPayload(submission);
-    let { payload } = payloadData;
-    payload = removeNullishValues(payload) as TPayload;
+    let payloadData: ReturnType<typeof createPayload>;
+    let payload: TPayload;
+    try {
+      payloadData = createPayload(submission);
+      payload = removeNullishValues(payloadData.payload) as TPayload;
+    } catch (error) {
+      /** A locally rejected payload never reaches the server. Report it
+       * through the ordinary failure path so the composer resets instead of
+       * leaving the turn stuck loading. */
+      console.error('Error preparing generation payload:', error);
+      errorHandler({
+        data: {
+          text: error instanceof Error ? error.message : 'Unsupported conversation state',
+        } as unknown as TResData,
+        submission: submission as EventSubmission,
+      });
+      setShowStopButton(false);
+      setIsSubmitting(false);
+      return;
+    }
 
     let textIndex = null;
     clearStepMaps();
