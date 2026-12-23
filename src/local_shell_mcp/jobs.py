@@ -1732,15 +1732,22 @@ async def list_jobs(
     offset: int = 0,
     *,
     include_recent_failures: bool = False,
+    active_sessions: set[str] | None = None,
 ) -> dict[str, Any]:
     limit = max(1, min(int(limit), JOB_LIST_MAX_LIMIT))
     offset = max(0, int(offset))
     disable_local = get_settings().disable_local
-    listed_shells = disable_local
     active: set[str] = set()
-    if not disable_local and _jobs_need_shell_refresh(_load_store()):
-        active = _active_session_ids(await list_shells())
+    if disable_local:
         listed_shells = True
+    elif active_sessions is not None:
+        active = set(active_sessions)
+        listed_shells = True
+    else:
+        listed_shells = False
+        if _jobs_need_shell_refresh(_load_store()):
+            active = _active_session_ids(await list_shells())
+            listed_shells = True
     while True:
         now = _utc()
         retry_shell_list = False
