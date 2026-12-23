@@ -185,15 +185,25 @@ it('refreshes saved automatic channels immediately without editing', async () =>
 });
 
 
+it('updates the default base URL when switching protocol before a custom URL is entered', async () => {
+  mount();
+  await screen.findByText(/No channels added yet/);
+  fireEvent.click(screen.getByRole('button', { name: 'Add channel' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Manual configuration' }));
+  expect(screen.getByLabelText('Model API base URL')).toHaveValue('https://api.openai.com/v1');
+  fireEvent.change(screen.getByLabelText('Model provider'), { target: { value: 'anthropic' } });
+  expect(screen.getByLabelText('Model API base URL')).toHaveValue('https://api.anthropic.com/v1');
+});
+
 it('uses the existing channel form for the fourth, Responses protocol', async () => {
   await addChannel();
   const protocol = screen.getByLabelText('Model provider');
   fireEvent.change(protocol, { target: { value: 'openai-responses' } });
-  expect(screen.getByLabelText('Model API base URL')).toHaveValue('https://api.openai.com/v1');
+  expect(screen.getByLabelText('Model API base URL')).toHaveValue('https://api.deepseek.com');
   expect(toggle()).toBeChecked();
   await screen.findByText('Discovered 2 models');
   expect(post).toHaveBeenCalledWith(path + '/discover', {
-    provider: 'openai-responses', base_url: 'https://api.openai.com/v1', api_key: 'key',
+    provider: 'openai-responses', base_url: 'https://api.deepseek.com', api_key: 'key',
   });
   fireEvent.click(screen.getByRole('button', { name: 'Save model channel' }));
   await screen.findByText('Channel saved.');
@@ -267,11 +277,25 @@ it('lets a manual channel switch provider protocol and keeps it locked for accou
   expect(protocol).toBeEnabled();
   fireEvent.change(protocol, { target: { value: 'anthropic' } });
   expect(protocol).toHaveValue('anthropic');
+  expect(screen.getByLabelText('Model API base URL')).toHaveValue('https://api.deepseek.com');
   fireEvent.click(screen.getByRole('button', { name: 'Save model channel' }));
   await screen.findByText('Channel saved.');
-  expect(put).toHaveBeenCalledWith(path, expect.objectContaining({ provider: 'anthropic' }));
+  expect(put).toHaveBeenCalledWith(path, expect.objectContaining({
+    provider: 'anthropic', base_url: 'https://api.deepseek.com',
+  }));
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Account' }));
   expect(screen.getByLabelText('Model provider')).toBeDisabled();
+});
+
+it('keeps provider protocol locked for a built-in legacy channel', async () => {
+  get.mockResolvedValue({ providers: [{
+    provider: 'openai', base_url: 'https://api.openai.com/v1', models: ['gpt-4.1-mini'],
+    auto_discover: false, configured: true, source: 'saved',
+  }] });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit OpenAI Chat Completions (legacy)' }));
+  expect(screen.getByLabelText('Model provider')).toBeDisabled();
+  expect(screen.getByLabelText('Model provider')).toHaveValue('openai');
 });
 
 it('opens the editor above settings and cancels without modifying the saved channel', async () => {

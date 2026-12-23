@@ -542,11 +542,16 @@ export default function ModelProviders() {
                 <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_protocol')}</span>
                   <select aria-label={localize('com_lsm_channel_provider')} className={input}
                     value={draft.provider}
-                    disabled={Boolean(editor.original && (editor.original.provider === 'virtual'
+                    disabled={Boolean(editor.original && (!editor.original.name
+                      || editor.original.provider === 'virtual'
                       || editor.original.auth_method || editor.original.provider_plugin))}
                     onChange={(event) => {
                     const provider = event.target.value as Kind;
-                    setDraft({ ...draft, provider, base: kinds.find((kind) => kind.value === provider)?.defaultUrl ?? '' });
+                    const previousDefault = kinds.find((kind) => kind.value === draft.provider)?.defaultUrl ?? '';
+                    const nextDefault = kinds.find((kind) => kind.value === provider)?.defaultUrl ?? '';
+                    const current = draft.base.trim().replace(/\/+$/, '');
+                    const keepCustom = Boolean(current) && current !== previousDefault.replace(/\/+$/, '');
+                    setDraft({ ...draft, provider, base: keepCustom ? draft.base : nextDefault });
                   }}>
                     {kinds.map((kind) => <option key={kind.value} value={kind.value}>{localize(kind.label)}</option>)}
                   </select>
