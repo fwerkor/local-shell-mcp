@@ -542,7 +542,8 @@ export default function ModelProviders() {
                 <label className="space-y-1 text-sm text-text-primary"><span>{localize('com_lsm_channel_protocol')}</span>
                   <select aria-label={localize('com_lsm_channel_provider')} className={input}
                     value={draft.provider}
-                    disabled={Boolean(editor.original && (editor.original.provider === 'virtual'
+                    disabled={Boolean(editor.original && (!editor.original.name
+                      || editor.original.provider === 'virtual'
                       || editor.original.auth_method || editor.original.provider_plugin))}
                     onChange={(event) => {
                     const provider = event.target.value as Kind;
