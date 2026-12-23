@@ -28,7 +28,7 @@ MEMORY_TOOL_INSTRUCTIONS = (
     'Use memory proactively. Find relevant memories or past conversations with find_memory, '
     'save useful information with set_memory, and set an empty value to remove obsolete memories.'
 )
-_VALID_KEY = re.compile(r'^[a-z_]+$')
+_VALID_KEY = re.compile(r'^[a-z0-9_]+$')
 
 
 class MemoryLimitExceeded(OverflowError):
@@ -153,8 +153,11 @@ class MemoryRepository:
 
     @staticmethod
     def _check(key: str, value: str | None = None, *, char_limit: int = 10000) -> None:
-        if not isinstance(key, str) or not _VALID_KEY.fullmatch(key) or _utf16_length(key) > 1000 or key == 'nothing':
-            raise ValueError('Invalid memory key')
+        if (not isinstance(key, str) or not _VALID_KEY.fullmatch(key)
+                or _utf16_length(key) > 1000 or key == 'nothing'):
+            raise ValueError(
+                'Invalid memory key: use only lowercase letters, digits, and underscores'
+            )
         if value is not None and (not isinstance(value, str) or not value.strip() or _utf16_length(value) > char_limit):
             raise ValueError('Invalid memory value')
 
@@ -267,6 +270,9 @@ def execute_memory_tool(repo: MemoryRepository, owner: str, agent: dict, name: s
         limit = config.get('charLimit') or 10000
         if _utf16_length(value) > limit:
             return (f'Value exceeds maximum length of {limit} characters.', None)
+        if not _VALID_KEY.fullmatch(key) or key == 'nothing':
+            return (f'Invalid key "{key}": use only lowercase letters, digits, and '
+                    'underscores, and avoid the reserved key "nothing".', None)
         record = repo.write(owner, key, value, agent_id=agent_id,
                             char_limit=limit, token_limit=config.get('tokenLimit'),
                             filters=config.get('filters'))

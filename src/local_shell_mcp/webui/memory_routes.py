@@ -50,7 +50,7 @@ def _validate(key: object, value: object, config: dict) -> tuple[str, str]:
     if _utf16_length(key) > 1000:
         raise HTTPException(400, detail='Key exceeds maximum length of 1000 characters.')
     if not _VALID_KEY.fullmatch(key):
-        raise HTTPException(400, detail='Key must only contain lowercase letters and underscores.')
+        raise HTTPException(400, detail='Key must only contain lowercase letters, digits, and underscores.')
     if _utf16_length(value) > (config.get('charLimit') or 10000):
         raise HTTPException(400, detail='Value exceeds maximum character length.')
     return key, value

@@ -521,7 +521,7 @@ export default function ModelProviders() {
                               const members = [...model.members]; [members[index - 1], members[index]] = [members[index], members[index - 1]];
                               update({ members });
                             }}>↑</button>}
-                          <div className="min-w-0 flex-1 break-all text-sm">{m.channel}<div className="text-xs text-text-secondary">{m.model}</div></div>
+                          <div className="min-w-0 flex-1 break-all text-sm text-text-primary">{m.channel}<div className="text-xs text-text-secondary">{m.model}</div></div>
                           {draft.strategy === 'weighted_round_robin' && <input className={input + ' max-w-24'} type="number" min={1} max={10000} required
                             aria-label={localize('com_lsm_channel_weight')} value={m.weight} onChange={(event) => update({
                               members: model.members.map((item, i) => i === index ? { ...item, weight: Number(event.target.value) } : item),
