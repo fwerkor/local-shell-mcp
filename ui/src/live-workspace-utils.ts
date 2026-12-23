@@ -459,3 +459,8 @@ export function preservedFileEditContent(editing: boolean, stored: string, live:
   if (!editing || live == null) return stored
   return live
 }
+
+/** True when the Live Workspace editor still holds text that was never saved. */
+export function fileEditHasUnsavedChanges(editing: boolean, original: string, live: string): boolean {
+  return editing && live !== original
+}
