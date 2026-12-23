@@ -15,7 +15,7 @@ import Operations from './Operations';
 import { previewPixels } from './imagePreview';
 import type { WorkspaceConnection } from './workspaceTransport';
 import { resolveWorkspaceMachine, workspaceMachineNames } from './workspaceMachines';
-import { activeTabAfterMachineChange } from './workspaceTabs';
+import { activeTabAfterMachineChange, tabsAfterDeletedPath, workspacePathWasDeleted } from './workspaceTabs';
 import { workspaceEntryName } from './workspaceEntryName';
 
 loader.config({ paths: { vs: '/monaco/vs' } });
@@ -137,6 +137,10 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   const upload = useRef<HTMLInputElement>(null);
   const uploadDir = useRef('.');
   const workbench = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef(tabs);
+  const activeRef = useRef(active);
+  tabsRef.current = tabs;
+  activeRef.current = active;
   const tab = tabs.find(t => t.id === active);
   const windows = useControllerQuery<{ windows?: RecordValue[]; available?: boolean; reason?: string }>('gui/windows', { machine }, { enabled: desktopPicker && !!machine });
   const listing = useControllerQuery<Listing>('files', { machine, path: root, include_parent: 'false' }, { enabled: treeOpen && !!machine, staleTime: 15_000 });
@@ -215,7 +219,23 @@ export default function Workspace({ initialSection }: { initialSection?: string 
   const mutate = async (action: string, args: RecordValue) => {
     if (!machine) return;
     setError('');
-    try { await write('files/' + action, { machine, ...args }); await refreshTree(); }
+    try {
+      await write('files/' + action, { machine, ...args });
+      await refreshTree();
+      if (action === 'delete') {
+        const deletedPath = String(args.path || '');
+        const directory = Boolean(args.recursive);
+        const next = tabsAfterDeletedPath(tabsRef.current, activeRef.current, machine, deletedPath, directory);
+        setTabs(next.tabs);
+        if (next.active !== activeRef.current) {
+          const replacement = next.tabs.find(t => t.id === next.active);
+          if (replacement) selectTab(replacement);
+          else { setActive(''); setSelectedPath(''); }
+        } else if (selectedPath && workspacePathWasDeleted(selectedPath, deletedPath, directory)) {
+          setSelectedPath('');
+        }
+      }
+    }
     catch (e) { setError(String(e)); }
   };
   const create = (dir: string, folder: boolean) => setComposer({ dir, folder, name: '' });
