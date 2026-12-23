@@ -1513,6 +1513,11 @@ class GenerationStore:
         with self.database.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             actor_lease.assert_current(db)
+            if not db.execute(
+                "SELECT 1 FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+                "WHERE r.id=? AND c.owner=? AND r.status='running'", (run_id, owner),
+            ).fetchone():
+                raise KeyError("Generation not active or unauthorized")
             rows = db.execute("SELECT data FROM generation_events WHERE run_id=? ORDER BY seq",
                               (run_id,)).fetchall()
             visible = self._text_from_events(rows)

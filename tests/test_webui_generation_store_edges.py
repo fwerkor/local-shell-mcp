@@ -280,6 +280,28 @@ def test_ordinary_restart_rewinds_abandoned_deltas_before_replacement(current_ru
         lease.release()
 
 
+def test_rewind_rejects_another_owners_run(current_run):
+    db, store, job = current_run
+    store.append('alice', job.run_id, {'event': 'on_message_delta', 'data': {
+        'delta': {'content': {'type': 'text', 'text': 'Alice visible. '}}}})
+    store.append('alice', job.run_id, {'event': 'on_message_delta', 'data': {
+        'delta': {'content': {'type': 'text', 'text': 'Alice abandoned. '}}}})
+    bob, _ = store.begin('bob', {'text': 'bob task'})
+    alice_lease = ActorLease.claim(db, 'alice', job.run_id)
+    bob_lease = ActorLease.claim(db, 'bob', bob.run_id)
+    assert alice_lease is not None and bob_lease is not None
+    try:
+        with pytest.raises(KeyError, match='unauthorized'):
+            store.rewind_running_to_checkpoint('bob', job.run_id, 'Alice visible. ', actor_lease=alice_lease)
+        with pytest.raises(KeyError, match='unauthorized'):
+            store.rewind_running_to_checkpoint('bob', job.run_id, '', actor_lease=bob_lease)
+        assert store.accumulated_text('alice', job.run_id) == 'Alice visible. Alice abandoned. '
+        assert store.accumulated_text('bob', job.run_id) == ''
+    finally:
+        alice_lease.release()
+        bob_lease.release()
+
+
 def test_rewind_rejects_bad_checkpoint_and_lost_actor_lease(current_run):
     db, store, job = current_run
     store.append('alice', job.run_id, {'event': 'on_message_delta', 'data': {
