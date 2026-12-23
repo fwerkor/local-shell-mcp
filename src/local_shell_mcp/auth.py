@@ -138,7 +138,7 @@ def require_current_scopes(required: list[str] | tuple[str, ...] | set[str]) -> 
         require_scopes(principal, required)
 
 
-def required_scopes_for_http_tool(path: str, method: str | None = None) -> tuple[str, ...]:
+def required_scopes_for_http_tool(path: str) -> tuple[str, ...]:
     """Map the compatibility REST tool surface to the scopes declared by MCP tools."""
 
     read = ("shell:read",)
