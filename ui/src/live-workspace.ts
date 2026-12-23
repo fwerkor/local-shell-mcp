@@ -33,6 +33,7 @@ import {
   parentPath,
   fileEditHasUnsavedChanges,
   preservedFileEditContent,
+  preservedFilePathDraft,
   reconnectDelayMs,
   restoreReverseFeedScrollTop,
   toolResultFromOpenAiGlobals,
@@ -204,6 +205,7 @@ let terminalsLoaded = false
 
 let fileMachine = "local"
 let filePath = "."
+let renderedFilePath = "."
 let fileEntries: FileEntry[] = []
 let selectedFile = ""
 let filePreview: JsonRecord | null = null
@@ -556,7 +558,7 @@ async function handleAction(action: string, target: HTMLElement): Promise<void> 
         }
       }
       if (nextMachine !== fileMachine || nextPath !== filePath || nextSelected !== selectedFile) {
-        if (!confirmDiscardFileEdit()) return
+        if (!await confirmDiscardFileEdit()) return
         clearFileEdit()
         filePreview = null
       }
@@ -574,7 +576,7 @@ async function handleAction(action: string, target: HTMLElement): Promise<void> 
     else if (action === "terminal-ctrl-c") sendTerminal("\u0003")
     else if (action === "terminal-reconnect") connectTerminal()
     else if (action === "file-up") {
-      if (!tryResetFileTarget(fileMachine, parentPath(filePath))) return
+      if (!await tryResetFileTarget(fileMachine, parentPath(filePath))) return
       if (activeTab === "files") renderFiles()
       await refreshFiles()
     }
@@ -584,7 +586,7 @@ async function handleAction(action: string, target: HTMLElement): Promise<void> 
     else if (action === "file-edit") await beginFileEdit()
     else if (action === "file-save") await saveFileEdit()
     else if (action === "file-cancel-edit") {
-      if (!confirmDiscardFileEdit()) return
+      if (!await confirmDiscardFileEdit()) return
       clearFileEdit()
       renderFiles()
     }
@@ -1172,14 +1174,15 @@ function clearFileEdit(): void {
   fileEditSha = ""
 }
 
-function confirmDiscardFileEdit(): boolean {
+async function confirmDiscardFileEdit(): Promise<boolean> {
   captureFileEditor()
   if (!fileEditHasUnsavedChanges(fileEditing, fileEditOriginal, fileEditContent)) return true
-  return window.confirm("Discard unsaved changes?")
+  const confirmation = await promptValue("Discard unsaved changes", "Unsaved changes will be lost.", "Continue without saving")
+  return confirmation !== null
 }
 
-function tryResetFileTarget(machine: string, path: string): boolean {
-  if (!confirmDiscardFileEdit()) {
+async function tryResetFileTarget(machine: string, path: string): Promise<boolean> {
+  if (!await confirmDiscardFileEdit()) {
     if (activeTab === "files") renderFiles()
     return false
   }
@@ -1189,20 +1192,34 @@ function tryResetFileTarget(machine: string, path: string): boolean {
 
 function renderFiles(options?: { captureEditor?: boolean }): void {
   if (options?.captureEditor !== false) captureFileEditor()
+  const pathInput = qs<HTMLInputElement>("[data-role=file-path]")
+  const pathDraft = pathInput?.value
+  const pathFocused = pathInput != null && document.activeElement === pathInput
+  const pathSelectionStart = pathInput?.selectionStart
+  const pathSelectionEnd = pathInput?.selectionEnd
   if (!filesLoaded) {
     mainNode().innerHTML = '<section class="view files-view"><div class="loading view-loading"><span></span>Loading files…</div></section>'
     return
   }
   const selected = fileEntries.find((entry) => entry.path === selectedFile)
+  const pathValue = preservedFilePathDraft(filePath, renderedFilePath, pathDraft)
   mainNode().innerHTML = `
     <section class="view files-view">
-      <div class="view-toolbar files-toolbar"><div class="path-controls"><label>Machine<select data-role="file-machine">${machineOptions(fileMachine)}</select></label><button class="button" data-action="file-up">Up</button><input data-role="file-path" value="${escapeHtml(filePath)}" aria-label="Path"/></div><div class="toolbar-actions"><button class="button" data-action="file-new">New file</button><button class="button" data-action="file-new-dir">New folder</button><button class="button" data-action="refresh">${icon("refresh")}Refresh</button></div></div>
+      <div class="view-toolbar files-toolbar"><div class="path-controls"><label>Machine<select data-role="file-machine">${machineOptions(fileMachine)}</select></label><button class="button" data-action="file-up">Up</button><input data-role="file-path" value="${escapeHtml(pathValue)}" aria-label="Path"/></div><div class="toolbar-actions"><button class="button" data-action="file-new">New file</button><button class="button" data-action="file-new-dir">New folder</button><button class="button" data-action="refresh">${icon("refresh")}Refresh</button></div></div>
       <div class="files-grid">
         <section class="panel file-list-panel"><div class="panel-head"><strong>${escapeHtml(fileMachine)}:${escapeHtml(filePath)}</strong><span>${fileEntries.length} entries</span></div><div class="file-list">${fileEntries.length ? fileEntries.map(fileRow).join("") : '<div class="empty-state">Directory is empty.</div>'}</div></section>
         <section class="panel preview-panel"><div class="panel-head"><div><strong>${escapeHtml(selected?.name || "Preview")}</strong><span>${selected ? `${escapeHtml(selected.type)} · ${formatBytes(selected.size)}` : "Choose a file"}</span></div><div class="preview-actions">${selected?.type === "file" ? `${isDshHost ? "" : '<button class="text-button" data-action="file-context">Send context</button>'}<button class="text-button" data-action="file-ask">${isDshHost ? "Ask DSH" : "Ask ChatGPT"}</button><button class="text-button" data-action="file-edit">Edit</button><button class="text-button danger" data-action="file-delete">Delete</button>` : ""}</div></div><div class="file-preview" data-role="file-preview">${renderFilePreview()}</div></section>
       </div>
     </section>`
   wireFileControls()
+  renderedFilePath = filePath
+  const restoredPath = qs<HTMLInputElement>("[data-role=file-path]")
+  if (pathFocused && restoredPath) {
+    restoredPath.focus()
+    if (pathSelectionStart != null && pathSelectionEnd != null) {
+      restoredPath.setSelectionRange(pathSelectionStart, pathSelectionEnd)
+    }
+  }
   if (filePreview?.kind === "image") requestAnimationFrame(drawFileImage)
 }
 
@@ -1242,24 +1259,30 @@ function wireFileControls(): void {
   const machine = qs<HTMLSelectElement>("[data-role=file-machine]")
   const path = qs<HTMLInputElement>("[data-role=file-path]")
   machine?.addEventListener("change", () => {
-    if (!tryResetFileTarget(machine.value, ".")) return
-    if (activeTab === "files") renderFiles()
-    void refreshFiles()
+    void (async () => {
+      if (!await tryResetFileTarget(machine.value, ".")) return
+      if (activeTab === "files") renderFiles()
+      void refreshFiles()
+    })()
   })
   path?.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return
-    if (!tryResetFileTarget(fileMachine, path.value || ".")) return
-    if (activeTab === "files") renderFiles()
-    void refreshFiles()
+    void (async () => {
+      if (!await tryResetFileTarget(fileMachine, path.value || ".")) return
+      if (activeTab === "files") renderFiles()
+      void refreshFiles()
+    })()
   })
   root.querySelectorAll<HTMLButtonElement>("[data-file]").forEach((row) => {
     row.addEventListener("click", () => void selectFile(row.dataset.file || ""))
     row.addEventListener("dblclick", () => {
       const entry = fileEntries.find((item) => item.path === row.dataset.file)
       if (entry?.type === "dir") {
-        if (!tryResetFileTarget(fileMachine, entry.path)) return
-        if (activeTab === "files") renderFiles()
-        void refreshFiles()
+        void (async () => {
+          if (!await tryResetFileTarget(fileMachine, entry.path)) return
+          if (activeTab === "files") renderFiles()
+          void refreshFiles()
+        })()
       }
     })
   })
@@ -1271,7 +1294,7 @@ async function selectFile(path: string): Promise<void> {
     renderFiles()
     return
   }
-  if (!confirmDiscardFileEdit()) return
+  if (!await confirmDiscardFileEdit()) return
   selectedFile = path
   clearFileEdit()
   filePreview = null
@@ -1320,7 +1343,7 @@ async function createFile(directory: boolean): Promise<void> {
   const path = joinPath(requestParent, name.trim())
   await api(`/api/ui/files/${directory ? "mkdir" : "touch"}`, { method: "POST", body: JSON.stringify({ machine: requestMachine, path }) })
   if (fileMachine !== requestMachine || filePath !== requestParent) return
-  if (!confirmDiscardFileEdit()) {
+  if (!await confirmDiscardFileEdit()) {
     await refreshFiles()
     return
   }

@@ -464,3 +464,9 @@ export function preservedFileEditContent(editing: boolean, stored: string, live:
 export function fileEditHasUnsavedChanges(editing: boolean, original: string, live: string): boolean {
   return editing && live !== original
 }
+
+/** Keep an uncommitted path draft when the files view is rebuilt for the same directory. */
+export function preservedFilePathDraft(committedPath: string, renderedPath: string, live: string | null | undefined): string {
+  if (live == null || committedPath !== renderedPath) return committedPath
+  return live
+}

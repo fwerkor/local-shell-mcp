@@ -25,6 +25,7 @@ import {
   truncateContext,
   fileEditHasUnsavedChanges,
   preservedFileEditContent,
+  preservedFilePathDraft,
   type LiveEvent,
 } from "./live-workspace-utils"
 
@@ -122,7 +123,7 @@ describe("live workspace utilities", () => {
     const openEnd = source.indexOf('action === "activity-open-remotes"', openStart)
     const openSource = source.slice(openStart, openEnd)
     expect(openSource).toContain("nextMachine !== fileMachine || nextPath !== filePath || nextSelected !== selectedFile")
-    expect(openSource).toContain("if (!confirmDiscardFileEdit()) return")
+    expect(openSource).toContain("if (!await confirmDiscardFileEdit()) return")
     expect(openSource).toContain("clearFileEdit()")
   })
 
@@ -134,9 +135,10 @@ describe("live workspace utilities", () => {
     const switchStart = source.indexOf("async function switchTab")
     const switchEnd = source.indexOf("function mainNode", switchStart)
     const switchSource = source.slice(switchStart, switchEnd)
-    expect(selectSource).toContain("if (!confirmDiscardFileEdit()) return")
-    expect(source).toContain('window.confirm("Discard unsaved changes?")')
-    expect(source).toContain("if (!tryResetFileTarget(fileMachine, parentPath(filePath))) return")
+    expect(selectSource).toContain("if (!await confirmDiscardFileEdit()) return")
+    expect(source).toContain('Discard unsaved changes')
+    expect(source).not.toContain("window.confirm")
+    expect(source).toContain("if (!await tryResetFileTarget(fileMachine, parentPath(filePath))) return")
     expect(switchSource).toContain('if (activeTab === "files") captureFileEditor()')
   })
 
@@ -647,6 +649,12 @@ describe("live workspace utilities", () => {
     expect(fileEditHasUnsavedChanges(true, "saved", "typed more")).toBe(true)
     expect(fileEditHasUnsavedChanges(true, "saved", "saved")).toBe(false)
     expect(fileEditHasUnsavedChanges(false, "saved", "typed more")).toBe(false)
+  })
+
+  test("uncommitted file path drafts survive a files view rebuild", () => {
+    expect(preservedFilePathDraft(".", ".", "typed-while-preview")).toBe("typed-while-preview")
+    expect(preservedFilePathDraft(".", ".", undefined)).toBe(".")
+    expect(preservedFilePathDraft("src", ".", "typed-before-refresh")).toBe("src")
   })
 
   test("ChatGPT widget state ignores empty workspace hints", () => {
