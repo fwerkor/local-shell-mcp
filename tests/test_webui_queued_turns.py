@@ -318,3 +318,253 @@ async def test_queued_turn_survives_cancel_of_admitted_turn(queued_env):
         response = await client.delete(f"/api/agents/chat/queued-turns/{receipt['queuedTurnId']}")
         assert response.status_code == 409
         assert response.json()["code"] == "QUEUED_TURN_NOT_CANCELLABLE"
+
+
+@pytest.mark.asyncio
+async def test_root_predecessor_receipt_proves_no_boundary_consumed(queued_env):
+    """The client filters rootPredecessor receipts out of boundary accounting."""
+    from local_shell_mcp.webui.queued_turns import QueuedTurnStore
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        receipt = (await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "root", "text": "idle conversation",
+        })).json()["receipt"]
+        QueuedTurnStore(generation_routes._database()).mark_admitted(
+            receipt["queuedTurnId"], "run_y", effective_predecessor_created_at=None,
+            root_predecessor=True)
+        rows = QueuedTurnStore(generation_routes._database()).list(
+            "local", cid, ["root"])["queuedTurns"]
+        assert rows[0]["status"] == "admitted"
+        assert rows[0]["rootPredecessor"] is True
+        assert "effectivePredecessorCreatedAt" not in rows[0]
+
+
+@pytest.mark.asyncio
+async def test_file_and_skill_payloads_are_sanitized(queued_env):
+    """Queued attachments must replay exactly as a steer would."""
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        with generation_routes._database().connect() as db:
+            db.execute(
+                "INSERT INTO attachments(id,owner,name,path,content_type,metadata,created_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("file-1", "local", "note.txt", "/tmp/note.txt", "text/plain", "{}", 1),
+            )
+            db.commit()
+        response = await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "with-file", "text": "read it",
+            "files": [{"file_id": "file-1", "filename": "note.txt", "bytes": 3,
+                       "llmDeliveryPath": "text", "unknown": "dropped"}],
+            "manualSkills": ["  skill-a  "],
+            "quotes": ["  quoted  ", "   "],
+        })
+        assert response.status_code == 202, response.text
+        receipt = response.json()["receipt"]
+        # resolve_files rewrites the reference from the owner-scoped row, so
+        # the receipt carries the stored attachment's own fields, not the
+        # client's submitted ones.
+        assert receipt["files"][0]["file_id"] == "file-1"
+        assert receipt["files"][0]["filename"] == "note.txt"
+        assert receipt["files"][0]["filepath"] == "/api/files/download/file-1"
+        assert "unknown" not in receipt["files"][0]
+        assert receipt["manualSkills"] == ["skill-a"]
+        # Blank quotes are dropped and the rest trimmed.
+        assert receipt["quotes"] == ["quoted"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("payload,code", [
+    ({"files": "not-a-list"}, "INVALID_FILES"),
+    ({"files": [{"filename": "no-id"}]}, "INVALID_FILES"),
+    ({"files": [{"file_id": f"f{i}"} for i in range(11)]}, "TOO_MANY_FILES"),
+    ({"quotes": "not-a-list"}, "INVALID_QUOTES"),
+    ({"manualSkills": "not-a-list"}, "INVALID_MANUAL_SKILLS"),
+    ({"manualSkills": [""]}, "INVALID_MANUAL_SKILLS"),
+    ({"codeApprovalMode": "bogus"}, "INVALID_CODE_APPROVAL_MODE"),
+])
+async def test_malformed_payloads_are_rejected(queued_env, payload, code):
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        response = await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": f"bad-{code}-{len(payload)}", "text": "x", **payload,
+        })
+        assert response.status_code == 400, response.text
+        assert response.json()["code"] == code
+
+
+@pytest.mark.asyncio
+async def test_queue_limit_is_enforced(queued_env):
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        from local_shell_mcp.webui.queued_turns import QUEUE_LIMIT
+
+        for index in range(QUEUE_LIMIT):
+            response = await client.post("/api/agents/chat/queued-turns", json={
+                "conversationId": cid, "parentMessageId": "seed-assistant",
+                "clientRequestId": f"fill-{index}", "text": f"turn {index}",
+            })
+            assert response.status_code == 202, response.text
+        overflow = await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "overflow", "text": "one too many",
+        })
+        assert overflow.status_code == 429
+        assert overflow.json()["code"] == "QUEUED_TURN_QUEUE_FULL"
+
+
+@pytest.mark.asyncio
+async def test_unknown_conversation_and_too_many_ids(queued_env):
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        missing = await client.get("/api/agents/chat/queued-turns",
+                                   params={"conversationId": "does-not-exist"})
+        assert missing.status_code == 404
+        assert missing.json()["code"] == "CONVERSATION_NOT_FOUND"
+        blank = await client.get("/api/agents/chat/queued-turns", params={"conversationId": " "})
+        assert blank.status_code == 400
+        assert blank.json()["code"] == "INVALID_CONVERSATION"
+        too_many = await client.get(
+            "/api/agents/chat/queued-turns",
+            params={"conversationId": cid, "clientRequestIds": [f"id{i}" for i in range(101)]},
+        )
+        assert too_many.status_code == 400
+        assert too_many.json()["code"] == "TOO_MANY_CLIENT_REQUEST_IDS"
+
+
+@pytest.mark.asyncio
+async def test_settled_rows_are_pruned_after_retention(queued_env):
+    from local_shell_mcp.webui import queued_turns as qt
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        store = qt.QueuedTurnStore(generation_routes._database())
+        for index in range(2):
+            await client.post("/api/agents/chat/queued-turns", json={
+                "conversationId": cid, "parentMessageId": "seed-assistant",
+                "clientRequestId": f"old-{index}", "text": f"turn {index}",
+            })
+        with generation_routes._database().connect() as db:
+            db.execute("UPDATE agent_queued_turns SET status='cancelled',updated_at=? "
+                       "WHERE conversation_id=?",
+                       (qt._now_ms() - qt.SETTLED_RETENTION_MS - 1000, cid))
+            db.commit()
+        assert store.prune_settled() == 2
+        listed = await client.get("/api/agents/chat/queued-turns", params={"conversationId": cid})
+        assert listed.json()["queuedTurns"] == []
+
+
+@pytest.mark.asyncio
+async def test_live_session_scopes_reflect_owner_sessions(queued_env, monkeypatch):
+    """The real session lookup must distinguish signed-in from signed-out."""
+    from local_shell_mcp.webui import queued_turn_admission
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        await _seed(client)
+        monkeypatch.setenv("LOCAL_SHELL_MCP_AUTH_MODE", "oauth")
+        get_settings.cache_clear()
+        try:
+            assert queued_turn_admission._live_session_scopes("local") is None
+            from local_shell_mcp.webui.auth import WebAuthStore
+
+            store = WebAuthStore(get_settings().state_dir)
+            now = int(__import__("time").time())
+            with store.database.connect() as db:
+                db.execute(
+                    "INSERT INTO web_sessions(hash,owner,scopes,grant_until,expires_at,created_at,renewable) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    ("h1", "local", "shell:read shell:write", now + 600, now + 600, now, 1),
+                )
+                db.commit()
+            assert queued_turn_admission._live_session_scopes("local") == frozenset(
+                {"shell:read", "shell:write"})
+        finally:
+            monkeypatch.setenv("LOCAL_SHELL_MCP_AUTH_MODE", "none")
+            get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_admission_rejects_narrowed_and_missing_conversation(queued_env, monkeypatch):
+    from local_shell_mcp.webui import queued_turn_admission
+    from local_shell_mcp.webui.queued_turns import QueuedTurnStore
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "narrow", "text": "narrowed authority",
+        })
+        # A live session that no longer covers the captured scopes.
+        monkeypatch.setattr(queued_turn_admission, "_live_session_scopes",
+                            lambda owner: frozenset({"shell:read"}))
+        assert await queued_turn_admission.admit_next(
+            "local", cid, predecessor_created_at=1, predecessor_status="complete") is False
+        rows = QueuedTurnStore(generation_routes._database()).list("local", cid, ["narrow"])["queuedTurns"]
+        assert rows[0]["status"] == "dead"
+        assert "no longer covers" in rows[0]["failure"]["message"]
+
+        # A conversation that disappeared after enqueue.
+        monkeypatch.setattr(queued_turn_admission, "_live_session_scopes", _all_scopes)
+        await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "gone", "text": "conversation vanished",
+        })
+        with generation_routes._database().connect() as db:
+            db.execute("PRAGMA foreign_keys=OFF")
+            db.execute("DELETE FROM conversations WHERE id=?", (cid,))
+            db.commit()
+        assert await queued_turn_admission.admit_next(
+            "local", cid, predecessor_created_at=1, predecessor_status="complete") is False
+
+
+@pytest.mark.asyncio
+async def test_admission_rejects_content_policy(queued_env, monkeypatch):
+    from local_shell_mcp.webui import queued_turn_admission
+    from local_shell_mcp.webui.queued_turns import QueuedTurnStore
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "policy", "text": "blocked words",
+        })
+        monkeypatch.setattr(queued_turn_admission, "_live_session_scopes", _all_scopes)
+        # Admission imports the validator inside the function, so patch the
+        # module the import resolves to rather than the admission namespace.
+        import local_shell_mcp.webui.content_filters as filters
+        from local_shell_mcp.webui.content_filters import ContentFilterBlocked
+
+        def deny(*args, **kwargs):
+            raise ContentFilterBlocked("message", "text")
+
+        monkeypatch.setattr(filters, "validate_message_submission", deny)
+        assert await queued_turn_admission.admit_next(
+            "local", cid, predecessor_created_at=1, predecessor_status="complete") is False
+        rows = QueuedTurnStore(generation_routes._database()).list("local", cid, ["policy"])["queuedTurns"]
+        assert rows[0]["status"] == "dead"
+        assert "content policy" in rows[0]["failure"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_admission_rejects_missing_agent(queued_env, monkeypatch):
+    from local_shell_mcp.webui import queued_turn_admission
+    from local_shell_mcp.webui.queued_turns import QueuedTurnStore
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "agent", "text": "bound to a deleted agent",
+        })
+        with generation_routes._database().connect() as db:
+            db.execute("UPDATE conversations SET agent_id='agent-missing' WHERE id=?", (cid,))
+            db.commit()
+        monkeypatch.setattr(queued_turn_admission, "_live_session_scopes", _all_scopes)
+        assert await queued_turn_admission.admit_next(
+            "local", cid, predecessor_created_at=1, predecessor_status="complete") is False
+        rows = QueuedTurnStore(generation_routes._database()).list("local", cid, ["agent"])["queuedTurns"]
+        assert rows[0]["status"] == "dead"
+        assert "no longer exists" in rows[0]["failure"]["message"]
