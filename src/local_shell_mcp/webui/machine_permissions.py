@@ -7,6 +7,7 @@ overrides take precedence; an unknown machine is never implicitly granted.
 from __future__ import annotations
 
 import re
+import threading
 import time
 from typing import Any
 
@@ -22,6 +23,9 @@ _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 _GLOBAL = "agent.machine_policy.global"
 _PROJECT = "agent.machine_policy.project."
 _CONVERSATION = "agent.machine_policy.conversation."
+_REGISTERED_DEFAULTS_TTL = 1.0
+_registered_defaults_cache: tuple[float, tuple[str, ...], dict[str, str]] | None = None
+_registered_defaults_lock = threading.Lock()
 
 
 class MachineTargetUnavailable(PermissionError):
@@ -70,20 +74,34 @@ def _registered_defaults() -> dict[str, str]:
     The Controller still enforces server-side machine switches and OAuth scopes
     at each native tool invocation. Nothing is granted to unknown machine IDs.
     """
+    global _registered_defaults_cache
+    now = time.time()
+
     from ..remote import remote_manager
 
-    defaults = {"local": "write"}
     try:
         workers = remote_manager().list_machines().get("machines", ())
     except Exception:
         # A temporarily unavailable Worker registry cannot break ordinary
-        # chat. Remote names still need registration before implicit exposure.
-        workers = ()
-    for worker in workers:
-        name = worker.get("name") if isinstance(worker, dict) else None
-        if isinstance(name, str) and _NAME_RE.fullmatch(name):
-            defaults[name] = "write"
-    return defaults
+        # chat. Do not cache this fallback: a later healthy lookup must see
+        # newly registered machines immediately.
+        return {"local": "write"}
+
+    names = tuple(sorted(
+        name for worker in workers
+        if isinstance(worker, dict)
+        for name in (worker.get("name"),)
+        if isinstance(name, str) and _NAME_RE.fullmatch(name)
+    ))
+    with _registered_defaults_lock:
+        cached = _registered_defaults_cache
+        if cached is not None and now - cached[0] < _REGISTERED_DEFAULTS_TTL and cached[1] == names:
+            return dict(cached[2])
+
+    defaults = {"local": "write", **{name: "write" for name in names}}
+    with _registered_defaults_lock:
+        _registered_defaults_cache = (now, names, defaults)
+    return dict(defaults)
 
 
 def resolve_access(owner: str, conversation_id: str | None = None, *, project_id: str | None = None,

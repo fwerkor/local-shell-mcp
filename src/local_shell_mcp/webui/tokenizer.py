@@ -52,7 +52,8 @@ def _warn_missing_encoding() -> None:
     )
 
 
-def count_tokens(text: str, *, exact: bool = True) -> int:
+@lru_cache(maxsize=2048)
+def _count_tokens_cached(text: str, exact: bool, provider: object) -> int:
     """Count offline BPE tokens, or conservatively bound them without WebUI extras.
 
     o200k_base is byte-level BPE: every encoded byte is at most one token.
@@ -92,3 +93,11 @@ def count_tokens(text: str, *, exact: bool = True) -> int:
         total += len(encoding.encode(chunk, disallowed_special=()))
         offset = end
     return total
+
+
+def count_tokens(text: str, *, exact: bool = True) -> int:
+    """Count tokens with a bounded cache for repeated WebUI context strings."""
+    # Include the current provider identity so tests and deployments that
+    # temporarily replace the optional tokenizer cannot receive a stale value
+    # calculated by a previous provider.
+    return _count_tokens_cached(text, exact, _encoding)
