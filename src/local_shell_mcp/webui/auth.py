@@ -7,10 +7,12 @@ OAuth bearer minted from the same issuer, never a second identity database.
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -22,6 +24,24 @@ from ..settings import get_settings
 COOKIE = "lsm_workspace"
 TICKET_TTL = 60
 SESSION_TTL = 30 * 24 * 60 * 60  # 30 days for WebUI login sessions
+_LOGIN_PATH_RE = re.compile(r"(?:^|/)login(?:/|$)")
+
+
+def safe_workspace_redirect(value: object) -> str | None:
+    """Return a same-origin workspace path, or None when the value is unsafe."""
+    if not isinstance(value, str) or not value.startswith("/") or value.startswith("//") or "\\" in value:
+        return None
+    path = value.split("?", 1)[0].split("#", 1)[0]
+    if _LOGIN_PATH_RE.search(path) or path in {"/auth/login", "/auth/login/"}:
+        return None
+    return value
+
+
+def login_redirect_url(destination: object) -> str:
+    safe = safe_workspace_redirect(destination)
+    if safe is None:
+        return "/auth/login"
+    return "/auth/login?redirect_to=" + quote(safe, safe="")
 
 
 def _hash(value: str) -> str:
@@ -204,9 +224,20 @@ async function checked(response) {
   if (!response.ok) throw new Error(data.error_description || data.error || data.detail || `Authentication failed (${response.status})`);
   return data;
 }
+const redirectKey = 'lsm.workspace.redirect';
+const safeRedirect = value => {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '';
+  const path = value.split('?')[0].split('#')[0];
+  return /(?:^|\/)login(?:\/|$)/.test(path) || path === '/auth/login' ? '' : value;
+};
 try {
   const url = new URL(location.href);
   const callback = `${location.origin}/auth/login`;
+  const incoming = safeRedirect(url.searchParams.get('redirect_to'));
+  if (incoming) sessionStorage.setItem(redirectKey, incoming);
+  const retry = document.getElementById('retry');
+  const stored = safeRedirect(sessionStorage.getItem(redirectKey) || '');
+  if (stored) retry.href = '/auth/login?redirect_to=' + encodeURIComponent(stored);
   if (url.searchParams.has('error')) throw new Error('Authorization was declined. Start authentication again.');
   if (url.searchParams.has('code')) {
     const pending = JSON.parse(sessionStorage.getItem(key) || 'null');
@@ -226,7 +257,15 @@ try {
     form.method = 'POST'; form.action = '/api/auth/lsm';
     const input = document.createElement('input');
     input.type = 'hidden'; input.name = 'ticket'; input.value = ticket.ticket;
-    form.append(input); document.body.append(form); form.submit();
+    form.append(input);
+    const destination = safeRedirect(sessionStorage.getItem(redirectKey) || '');
+    if (destination) {
+      const redirect = document.createElement('input');
+      redirect.type = 'hidden'; redirect.name = 'redirect_to'; redirect.value = destination;
+      form.append(redirect);
+      sessionStorage.removeItem(redirectKey);
+    }
+    document.body.append(form); form.submit();
   } else {
     const metadata = await checked(await fetch('/.well-known/oauth-protected-resource'));
     if (typeof metadata.resource !== 'string' || !metadata.resource) throw new Error('The Controller did not advertise an OAuth resource.');
@@ -252,7 +291,8 @@ try {
 
 async def login_page(request: Request) -> Response:
     if get_settings().auth_mode == "none" or _store().session(request.cookies.get(COOKIE, "")):
-        return RedirectResponse("/c/new", status_code=303)
+        target = safe_workspace_redirect(request.query_params.get("redirect_to")) or "/c/new"
+        return RedirectResponse(target, status_code=303)
     return HTMLResponse(_LOGIN_HTML, headers={"Cache-Control": "no-store", "Referrer-Policy": "same-origin"})
 
 
@@ -306,7 +346,8 @@ async def authenticate(request: Request) -> Response:
         cookie, session = _store().redeem(raw)
     except ValueError as exc:
         raise HTTPException(401, detail=str(exc)) from exc
-    response = RedirectResponse(url="/c/new", status_code=303)
+    target = safe_workspace_redirect(form.get("redirect_to")) or "/c/new"
+    response = RedirectResponse(url=target, status_code=303)
     # Do not retain a browser cookie beyond an explicitly shorter OAuth grant.
     cookie_ttl = min(SESSION_TTL, max(0, session.grant_until - int(time.time())))
     response.set_cookie(COOKIE, cookie, max_age=cookie_ttl, path="/", httponly=True,
