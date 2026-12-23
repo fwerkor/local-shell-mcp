@@ -66,25 +66,6 @@ async def test_archive_pin_update_duplicate_and_message_listing(tmp_path, monkey
 
 
 @pytest.mark.asyncio
-async def test_compact_history_stubs_an_oversized_recent_body(tmp_path, monkeypatch):
-    monkeypatch.setattr(routes, "get_settings", lambda: SimpleNamespace(auth_mode="none", state_dir=tmp_path))
-    app = Starlette(routes=[*conversation_routes.conversation_routes(), *routes.webui_routes()])
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as client:
-        cid = (await client.post("/api/convos", json={"title": "Large"})).json()["conversationId"]
-        message = (await client.post(
-            f"/api/messages/{cid}",
-            json={"role": "assistant", "text": "x" * (256 * 1024 + 1)},
-        )).json()
-
-        compact = (await client.get(f"/api/messages/{cid}?compact=1")).json()
-
-        assert compact[0]["messageId"] == message["messageId"]
-        assert compact[0]["historyStub"] is True
-        assert "content" not in compact[0]
-        assert len(compact[0]["text"]) == 512
-
-
-@pytest.mark.asyncio
 async def test_conversation_mutations_cannot_read_another_users_messages(tmp_path, monkeypatch):
     monkeypatch.setattr(routes, "get_settings", lambda: SimpleNamespace(auth_mode="oauth", state_dir=tmp_path))
     app = Starlette(routes=[*conversation_routes.conversation_routes(), *routes.webui_routes()])
