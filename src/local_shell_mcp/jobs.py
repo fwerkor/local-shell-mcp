@@ -1743,14 +1743,16 @@ async def list_jobs(
     offset: int = 0,
     *,
     include_recent_failures: bool = False,
+    active_sessions: set[str] | None = None,
 ) -> dict[str, Any]:
     limit = max(1, min(int(limit), JOB_LIST_MAX_LIMIT))
     offset = max(0, int(offset))
-    active = (
-        set()
-        if get_settings().disable_local
-        else _active_session_ids(await list_shells())
-    )
+    if get_settings().disable_local:
+        active = set()
+    elif active_sessions is not None:
+        active = set(active_sessions)
+    else:
+        active = _active_session_ids(await list_shells())
     now = _utc()
     with _store_transaction() as store:
         jobs = [_refresh_job_status(job, active, now) for job in store.get("jobs", [])]

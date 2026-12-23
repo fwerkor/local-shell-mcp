@@ -1890,3 +1890,28 @@ def test_idle_job_get_and_tail_skip_shell_enumeration(tmp_path, monkeypatch):
     fetched = asyncio.run(get_job("job-running-get"))
     assert fetched["job"]["status"] == "running"
     assert calls["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_job_list_reuses_provided_active_sessions(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".local-shell-mcp"))
+    get_settings.cache_clear()
+
+    active_sessions = set()
+
+    async def fake_start_shell(cwd=".", name=None, command=None, **_kwargs):
+        session_id = name or "session-1"
+        active_sessions.add(session_id)
+        return {"session_id": session_id, "cwd": cwd, "command": command, "backend": "fake"}
+
+    async def unexpected_list_shells():
+        raise AssertionError("list_jobs should reuse the provided active sessions")
+
+    monkeypatch.setattr(jobs_module, "_launch_attempt", fake_start_shell)
+    monkeypatch.setattr(jobs_module, "list_shells", unexpected_list_shells)
+
+    job = await start_job("sleep 30", cwd=".", name="reuse-shells")
+    listed = await list_jobs(active_sessions=set(active_sessions))
+    assert listed["jobs"][0]["job_id"] == job["job_id"]
+    assert listed["jobs"][0]["status"] == "running"
