@@ -1018,11 +1018,27 @@ async def _reconcile_cancelled_shell_stop(
             _clear_job_operation(job)
 
 
+def _job_needs_shell_refresh(job: dict[str, Any]) -> bool:
+    return str(job.get("status") or "") in _REFRESHABLE_JOB_STATUSES
+
+
 def _jobs_need_shell_refresh(store: dict[str, Any]) -> bool:
     return any(
-        isinstance(job, dict) and str(job.get("status") or "") in _REFRESHABLE_JOB_STATUSES
+        isinstance(job, dict) and _job_needs_shell_refresh(job)
         for job in store.get("jobs", [])
     )
+
+
+async def _active_sessions_for_job_id(job_id: str) -> tuple[set[str], bool]:
+    if get_settings().disable_local:
+        return set(), True
+    try:
+        preview = _find_job(_load_store(), job_id)
+    except KeyError:
+        return set(), False
+    if not _job_needs_shell_refresh(preview):
+        return set(), False
+    return _active_session_ids(await list_shells()), True
 
 
 def _refresh_job_status(
@@ -1889,32 +1905,43 @@ async def list_jobs(
 
 
 async def get_job(job_id: str) -> dict[str, Any]:
-    active = (
-        set()
-        if get_settings().disable_local
-        else _active_session_ids(await list_shells())
-    )
-    with _store_transaction() as store:
-        job = _refresh_job_status(_find_job(store, job_id), active)
-        if get_settings().disable_local and job.get("kind") != "managed":
-            raise ValueError("local shell jobs are unavailable when local access is disabled")
-        return {"job": _public_job(job)}
+    active, listed_shells = await _active_sessions_for_job_id(job_id)
+    while True:
+        retry_shell_list = False
+        with _store_transaction() as store:
+            job = _find_job(store, job_id)
+            if not listed_shells and _job_needs_shell_refresh(job):
+                retry_shell_list = True
+            else:
+                job = _refresh_job_status(job, active)
+                if get_settings().disable_local and job.get("kind") != "managed":
+                    raise ValueError("local shell jobs are unavailable when local access is disabled")
+                return {"job": _public_job(job)}
+        if retry_shell_list:
+            active = _active_session_ids(await list_shells())
+            listed_shells = True
 
 
 async def tail_job(job_id: str, lines: int = 200) -> dict[str, Any]:
-    active = (
-        set()
-        if get_settings().disable_local
-        else _active_session_ids(await list_shells())
-    )
-    with _store_transaction() as store:
-        job = _refresh_job_status(_find_job(store, job_id), active)
-        if get_settings().disable_local and job.get("kind") != "managed":
-            raise ValueError("local shell jobs are unavailable when local access is disabled")
-        public_job = _public_job(job)
-        log_path = job.get("log_path")
-        session_id = str(job.get("session_id") or "")
-        status = str(job.get("status") or "")
+    active, listed_shells = await _active_sessions_for_job_id(job_id)
+    while True:
+        retry_shell_list = False
+        with _store_transaction() as store:
+            job = _find_job(store, job_id)
+            if not listed_shells and _job_needs_shell_refresh(job):
+                retry_shell_list = True
+            else:
+                job = _refresh_job_status(job, active)
+                if get_settings().disable_local and job.get("kind") != "managed":
+                    raise ValueError("local shell jobs are unavailable when local access is disabled")
+                public_job = _public_job(job)
+                log_path = job.get("log_path")
+                session_id = str(job.get("session_id") or "")
+                status = str(job.get("status") or "")
+        if not retry_shell_list:
+            break
+        active = _active_session_ids(await list_shells())
+        listed_shells = True
     output = _read_log_tail(log_path, lines)
     if not output and status == "running" and public_job.get("backend") != "managed":
         try:
