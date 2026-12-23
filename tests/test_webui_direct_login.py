@@ -26,10 +26,19 @@ async def test_workspace_navigation_requires_a_live_cookie(tmp_path, monkeypatch
     monkeypatch.setattr(frontend, "bundled_frontend", lambda: bundle)
     app = Starlette(routes=auth.auth_routes() + frontend.frontend_routes())
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://lsm.test") as client:
-        for path in ("/", "/c", "/c/", "/c/new", "/control/settings", "/login"):
+        for path, location in (
+            ("/", "/auth/login?redirect_to=%2F"),
+            ("/c", "/auth/login?redirect_to=%2Fc"),
+            ("/c/", "/auth/login?redirect_to=%2Fc%2F"),
+            ("/c/new", "/auth/login?redirect_to=%2Fc%2Fnew"),
+            ("/control/settings", "/auth/login?redirect_to=%2Fcontrol%2Fsettings"),
+            ("/login", "/auth/login"),
+            ("/login?redirect_to=/c/deep-link", "/auth/login?redirect_to=%2Fc%2Fdeep-link"),
+            ("/c/deep-link?tab=files", "/auth/login?redirect_to=%2Fc%2Fdeep-link%3Ftab%3Dfiles"),
+        ):
             response = await client.get(path)
             assert response.status_code == 303
-            assert response.headers["location"] == "/auth/login"
+            assert response.headers["location"] == location
         bootstrap = await client.get("/auth/login")
         assert bootstrap.status_code == 200
         assert "code_challenge_method:'S256'" in bootstrap.text
@@ -44,6 +53,8 @@ async def test_workspace_navigation_requires_a_live_cookie(tmp_path, monkeypatch
             assert response.headers["location"] == "/c/new"
         assert "React workspace" in (await client.get("/c/new")).text
         assert (await client.get("/auth/login")).headers["location"] == "/c/new"
+        assert (await client.get("/auth/login?redirect_to=/c/deep-link")).headers["location"] == "/c/deep-link"
+        assert (await client.get("/auth/login?redirect_to=https://evil.example/")).headers["location"] == "/c/new"
         auth.WebAuthStore(tmp_path).revoke(cookie)
         assert (await client.get("/c/new")).status_code == 303
     settings.auth_mode = "none"

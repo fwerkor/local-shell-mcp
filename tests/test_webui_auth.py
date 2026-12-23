@@ -109,6 +109,16 @@ async def test_cookie_login_csrf_and_refresh(tmp_path, monkeypatch) -> None:
                                   headers={"Origin": "https://lsm.example.test"})
         assert login.status_code == 303
         assert login.headers["location"] == "/c/new"
+        deep = auth.WebAuthStore(tmp_path).issue_ticket("alice", "shell:read", int(time.time()) + 300)
+        restored = await client.post("/api/auth/lsm", data={"ticket": deep, "redirect_to": "/c/deep-link?tab=files"},
+                                     headers={"Origin": "https://lsm.example.test"})
+        assert restored.status_code == 303
+        assert restored.headers["location"] == "/c/deep-link?tab=files"
+        blocked = auth.WebAuthStore(tmp_path).issue_ticket("alice", "shell:read", int(time.time()) + 300)
+        rejected = await client.post("/api/auth/lsm", data={"ticket": blocked, "redirect_to": "https://evil.example/"},
+                                     headers={"Origin": "https://lsm.example.test"})
+        assert rejected.status_code == 303
+        assert rejected.headers["location"] == "/c/new"
         assert "HttpOnly" in login.headers["set-cookie"]
         assert "Secure" in login.headers["set-cookie"]
         replay = await client.post("/api/auth/lsm", data={"ticket": issued["ticket"]})
