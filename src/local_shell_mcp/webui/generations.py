@@ -257,10 +257,11 @@ class GenerationStore:
                 ).fetchone():
                     raise KeyError("Project not found")
                 db.execute(
-                    "INSERT INTO conversations(id,owner,title,model,endpoint,project_id,metadata,created_at,updated_at) "
-                    "VALUES(?,?,?,?,?,?,?,?,?)",
-                    (conversation_id, owner, "New chat", state["model"],
-                     payload.get("endpoint") or "agents", project_id,
+                    "INSERT INTO conversations(id,owner,title,agent_id,model,endpoint,project_id,metadata,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (conversation_id, owner, "New chat",
+                     (agent or {}).get("id") or payload.get("agent_id"),
+                     state["model"], payload.get("endpoint") or "agents", project_id,
                      _json({"lsmSampling": state["sampling"]} if "lsmSampling" in payload and not agent else {}), now, now),
                 )
                 if draft_machine_permissions is not None:
