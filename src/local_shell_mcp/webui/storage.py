@@ -54,6 +54,10 @@ def _cursor_decode(cursor: str | None) -> tuple[int, str] | None:
 # Revision-keyed and bounded: warm history opens do not parse old tool results
 # again, and no message text/content is held by the server cache.
 _HISTORY_METRICS_LIMIT = 8192
+# Do not put an unusually large body in the initial conversation response, even
+# when it is one of the newest messages. The client can hydrate it on demand;
+# serializing it as part of the open request can otherwise block the event loop.
+_HISTORY_BODY_INLINE_LIMIT = 256 * 1024
 _history_metrics_cache: OrderedDict[tuple[str, str, int], dict] = OrderedDict()
 _history_metrics_lock = threading.Lock()
 
@@ -425,13 +429,21 @@ class WorkspaceRepository:
                 SELECT m.id,m.conversation_id,m.parent_id,m.role,m.metadata,
                        m.created_at,m.updated_at,
                        CASE WHEN r.id IS NULL
+                                      OR length(m.text) > ?
                             THEN substr(m.text,1,512) ELSE m.text END AS text,
                        CASE WHEN r.id IS NULL
+                                      OR length(m.text) > ?
+                                      OR length(m.content) > ?
                             THEN '{}' ELSE m.content END AS content,
-                       (r.id IS NULL) AS history_stub
+                       (r.id IS NULL
+                        OR length(m.text) > ?
+                        OR length(m.content) > ?) AS history_stub
                 FROM messages m LEFT JOIN recent r ON r.id=m.id
                 WHERE m.conversation_id=? ORDER BY m.created_at,m.id
-            """, (conversation_id, recent, conversation_id)).fetchall()
+            """, (conversation_id, recent,
+                  _HISTORY_BODY_INLINE_LIMIT, _HISTORY_BODY_INLINE_LIMIT,
+                  _HISTORY_BODY_INLINE_LIMIT, _HISTORY_BODY_INLINE_LIMIT,
+                  _HISTORY_BODY_INLINE_LIMIT, conversation_id)).fetchall()
             full_rows = [row for row in rows if not row["history_stub"]]
             full = {message["messageId"]: message
                     for message in self._serialize_message_rows(db, owner, full_rows)}
