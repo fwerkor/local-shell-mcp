@@ -42,6 +42,45 @@ def test_provider_error_messages_redact_details(error, short_reason, detail):
     assert 'run-test' in report
 
 
+def test_generation_failure_reports_structural_tool_call_diagnostics():
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    try:
+        json.loads('{"command": "git status')
+    except json.JSONDecodeError as cause:
+        error = ModelToolCallError(
+            'Invalid JSON in model tool call (truncated by the provider output limit)',
+            diagnostics=('Tool call index: 0', 'Tool name: run_shell',
+                         'Finish reason: length', 'Provider stream closed: yes',
+                         'Argument characters: 23',
+                         f'JSON error: {cause.msg} at position {cause.pos}'),
+        )
+        error.__cause__ = cause
+    record = json.loads(generation_failure(error, 'run-test'))
+    assert record['exception'] == 'ModelToolCallError'
+    assert 'truncated by the provider output limit' in record['message']
+    assert 'Finish reason: length' in record['details']
+    assert 'Tool name: run_shell' in record['details']
+    assert 'JSON error:' in record['details']
+    # Model arguments can echo user data or credentials; never serialize them.
+    assert 'git status' not in json.dumps(record)
+    assert 'An unexpected generation error occurred' not in record['details']
+
+
+def test_generation_failure_reports_structural_json_decode_errors():
+    try:
+        json.loads('{"command": "git status')
+    except json.JSONDecodeError as cause:
+        error = ValueError('Invalid JSON in model tool call')
+        error.__cause__ = cause
+    record = json.loads(generation_failure(error, 'run-test'))
+    # An unclassified outer wrapper keeps its generic reason; the cause reports
+    # its structural reason instead of the same blanket message.
+    assert 'Exception: JSONDecodeError' in record['details']
+    assert 'Reason: The model emitted invalid JSON' in record['details']
+    assert 'git status' not in json.dumps(record)
+
+
 @pytest.mark.usefixtures('isolated_controller_settings')
 def test_replay_open_step_handles_empty_pages_and_invalid_indices(tmp_path):
     from local_shell_mcp.sqlite_store import SQLiteDatabase

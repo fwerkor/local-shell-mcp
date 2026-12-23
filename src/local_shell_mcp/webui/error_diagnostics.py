@@ -13,7 +13,12 @@ from pathlib import Path
 
 from .agent_runtime import RuntimeSafetyError
 from .compaction import CompactionFailed, SummaryResponseError
-from .provider_errors import ProviderStreamError, redact_provider_value, request_credentials
+from .provider_errors import (
+    ModelToolCallError,
+    ProviderStreamError,
+    redact_provider_value,
+    request_credentials,
+)
 from .provider_plugins.runtime import PluginError
 from .virtual_channels import VirtualUnavailable
 
@@ -57,6 +62,13 @@ def _classify(exc: BaseException) -> tuple[str, str]:
     elif isinstance(exc, SummaryResponseError):
         reason = str(exc)
         headline = reason
+    elif isinstance(exc, json.JSONDecodeError):
+        # msg and pos are structural: the decoder never repeats the document.
+        reason = f"The model emitted invalid JSON ({exc.msg} at position {exc.pos})"
+        headline = "LSM could not parse JSON emitted by the model."
+    elif isinstance(exc, ModelToolCallError):
+        reason = str(exc)  # Structural message only; arguments are never included.
+        headline = f"LSM could not use a model tool call: {reason}."
     elif isinstance(exc, ProviderStreamError):
         reason = str(exc)  # Credential-redacted code and event type only.
         headline = reason
@@ -114,7 +126,7 @@ def _exception_details(exc: BaseException, credentials: tuple[str, ...]) -> list
     if isinstance(exc, ProviderStreamError):
         reason = redact_provider_value(reason, credentials)
     lines = [f"Exception: {type(exc).__name__}", f"Reason: {reason}"]
-    if isinstance(exc, SummaryResponseError):
+    if isinstance(exc, (SummaryResponseError, ModelToolCallError)):
         lines.extend(exc.diagnostics)
     if isinstance(exc, ProviderStreamError):
         lines.extend(f"Provider {key}: {redact_provider_value(value, credentials)}"

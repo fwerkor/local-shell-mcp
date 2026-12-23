@@ -14,6 +14,7 @@ from starlette.applications import Starlette
 from local_shell_mcp.settings import get_settings
 from local_shell_mcp.webui import generation_routes, misc_routes, routes
 from local_shell_mcp.webui.lsm_tool_registry import call_tool
+from local_shell_mcp.webui.provider_errors import ModelToolCallError
 from local_shell_mcp.webui.providers import ModelToolCall, ProviderConfig, stream_model_with_tools
 
 
@@ -56,8 +57,122 @@ async def test_openai_fragmented_function_call_stream(monkeypatch):
 async def test_invalid_model_tool_calls_do_not_dispatch(monkeypatch, frames, message):
     _mock_sse(monkeypatch, frames)
     profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ModelToolCallError, match=message):
         [item async for item in stream_model_with_tools(profile, [], tools=[{"type": "function"}])]
+
+
+@pytest.mark.asyncio
+async def test_truncated_tool_call_reports_provider_output_limit(monkeypatch):
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":'
+        '{"name":"run_shell","arguments":"{\\"command\\":\\"git status"}}]}}]}',
+        'data: {"choices":[{"delta":{},"finish_reason":"length"}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "run_shell"}}]
+    with pytest.raises(ModelToolCallError) as error:
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+    assert "truncated by the provider output limit" in str(error.value)
+    diagnostics = dict(line.split(": ", 1) for line in error.value.diagnostics)
+    assert diagnostics["Finish reason"] == "length"
+    assert diagnostics["Tool name"] == "run_shell"
+    assert diagnostics["Provider stream closed"] == "yes"
+    assert "JSON error" in diagnostics
+    # Model arguments can echo user data; they must never reach the diagnostics.
+    assert "git status" not in str(error.value) + " ".join(error.value.diagnostics)
+
+
+@pytest.mark.asyncio
+async def test_tool_call_without_done_marker_is_reported_as_incomplete(monkeypatch):
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":'
+        '{"name":"run_shell","arguments":"{\\"command\\":\\"ls"}}]}}]}',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "run_shell"}}]
+    with pytest.raises(ModelToolCallError) as error:
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+    assert "stream ended before the tool call was complete" in str(error.value)
+    diagnostics = dict(line.split(": ", 1) for line in error.value.diagnostics)
+    assert diagnostics["Finish reason"] == "unknown"
+    assert diagnostics["Provider stream closed"] == "no"
+
+
+@pytest.mark.asyncio
+async def test_complete_tool_call_after_length_finish_reason_still_dispatches(monkeypatch):
+    # A provider may report a text-only length stop and then close. A complete
+    # tool call in the same stream is still usable.
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":'
+        '{"name":"file_list","arguments":"{\\"path\\":\\".\\"}"}}]}}]}',
+        'data: {"choices":[{"delta":{},"finish_reason":"length"}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    result = [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+    assert result == [ModelToolCall("call_1", "file_list", {"path": "."})]
+
+
+@pytest.mark.asyncio
+async def test_object_tool_arguments_from_compatible_gateway(monkeypatch):
+    # Some OpenAI-compatible gateways send a complete object instead of the
+    # documented JSON string. Repr() produced unparseable Python syntax.
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":'
+        '{"name":"file_list","arguments":{"path":"."}}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    result = [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+    assert result == [ModelToolCall("call_1", "file_list", {"path": "."})]
+
+
+@pytest.mark.asyncio
+async def test_non_string_non_object_tool_arguments_are_rejected(monkeypatch):
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":'
+        '{"name":"file_list","arguments":7}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    with pytest.raises(ModelToolCallError, match="must be a JSON string or object"):
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+
+
+@pytest.mark.asyncio
+async def test_oversized_tool_arguments_are_rejected(monkeypatch):
+    from local_shell_mcp.webui import providers
+
+    payload = json.dumps({"command": "x" * (providers._MAX_TOOL_ARGUMENTS + 1)})
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":'
+        '{"name":"run_shell","arguments":' + json.dumps(payload) + '}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "run_shell"}}]
+    with pytest.raises(ModelToolCallError, match="exceed the supported size"):
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+
+
+@pytest.mark.asyncio
+async def test_unadvertised_tool_name_is_not_echoed_in_diagnostics(monkeypatch):
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":'
+        '{"name":"secret_tool","arguments":"{broken"}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    with pytest.raises(ModelToolCallError) as error:
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+    diagnostics = dict(line.split(": ", 1) for line in error.value.diagnostics)
+    assert diagnostics["Tool name"] == "(not an advertised tool)"
+    assert "secret_tool" not in str(error.value) + " ".join(error.value.diagnostics)
 
 
 @pytest.mark.asyncio
