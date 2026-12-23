@@ -1105,6 +1105,16 @@ export const subagentThreadLineageSchema = z.object({
 
 export type TSubagentThreadLineage = z.infer<typeof subagentThreadLineageSchema>;
 
+/** Optional identifier fields accept a stored JSON null and drop it on parse.
+ * The composer writes null to clear an id when switching endpoints; older
+ * conversations already carry those nulls in metadata, so parsing them must
+ * not reject a turn. */
+const nullableConversationId = z
+  .string()
+  .nullable()
+  .transform((value) => value ?? undefined)
+  .optional();
+
 export const tConversationSchema = z.object({
   conversationId: z.string().nullable(),
   endpoint: eModelEndpointSchema.nullable(),
@@ -1195,9 +1205,9 @@ export const tConversationSchema = z.object({
   /* disable streaming */
   disableStreaming: z.boolean().optional(),
   /* assistant */
-  assistant_id: z.string().optional(),
+  assistant_id: nullableConversationId,
   /* agents */
-  agent_id: z.string().optional(),
+  agent_id: nullableConversationId,
   /** Durable parent/child navigation for a subagent thread. */
   subagentThread: subagentThreadLineageSchema.optional(),
   /* AWS Bedrock */
