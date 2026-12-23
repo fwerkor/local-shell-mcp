@@ -181,7 +181,10 @@ export default function ProviderPluginDialog({ url, replacement, channels = [], 
         }
         if (value.state !== 'pending') {
           const t = callbacks.current.localize;
-          const message = value.error === 'callback' ? t('com_lsm_channel_oauth_callback_failed')
+          const message = value.error === 'pat_rejected' ? t('com_lsm_channel_pat_rejected')
+            : value.error === 'pat_profile' ? t('com_lsm_channel_pat_profile')
+            : value.error === 'pat_exchange' ? t('com_lsm_channel_pat_exchange')
+            : value.error === 'callback' ? t('com_lsm_channel_oauth_callback_failed')
             : value.error === 'discovery' ? t('com_lsm_channel_oauth_discovery_failed')
             : value.error === 'save' ? t('com_lsm_channel_oauth_save_failed')
             : value.error === 'timeout' ? t('com_lsm_channel_oauth_flow_expired')
