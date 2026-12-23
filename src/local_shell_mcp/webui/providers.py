@@ -16,10 +16,18 @@ from urllib.parse import quote, urlsplit
 
 from local_shell_mcp import __version__
 
-from .provider_errors import ProviderStreamError
+from .provider_errors import ModelToolCallError, ProviderStreamError
 from .provider_plugins.runtime import client_options
 
 MODEL_USER_AGENT = f"local-shell-mcp/{__version__}"
+
+# A tool call's arguments are model output, not a request payload. Bound them
+# the same way the Responses transport does.
+_MAX_TOOL_ARGUMENTS = 1024 * 1024
+_TRUNCATED_FINISH_REASONS = frozenset({
+    "length", "max_tokens", "max_tokens_reached", "max_output_tokens",
+    "max_output_tokens_reached", "incomplete",
+})
 
 
 @dataclass(frozen=True)
@@ -619,12 +627,40 @@ async def stream_model_with_tools(
     timeout = httpx.Timeout(connect=20, read=config.timeout_s, write=30, pool=10)
     pending: dict[int, dict[str, str]] = {}
     usage_snapshot = None
+    finish_reason: str | None = None
+    stream_closed = False
+    advertised = {tool.get("function", {}).get("name") for tool in tools
+                  if isinstance(tool, dict) and isinstance(tool.get("function"), dict)}
+
+    def fail(message: str, *, index=None, tool=None, cause=None, incomplete=False) -> ModelToolCallError:
+        """Describe an unusable tool call structurally, never by echoing arguments."""
+        name = (tool or {}).get("name") or ""
+        arguments = (tool or {}).get("arguments") or ""
+        diagnostics = [
+            f"Tool call index: {index if index is not None else 'unknown'}",
+            f"Tool name: {name if name in advertised else '(not an advertised tool)'}",
+            f"Finish reason: {finish_reason or 'unknown'}",
+            f"Provider stream closed: {'yes' if stream_closed else 'no'}",
+            f"Argument characters: {len(arguments)}",
+        ]
+        if isinstance(cause, json.JSONDecodeError):
+            # JSONDecodeError messages and positions are structural; they never
+            # repeat the decoded text.
+            diagnostics.append(f"JSON error: {cause.msg} at position {cause.pos}")
+        truncated = (finish_reason or "").lower() in _TRUNCATED_FINISH_REASONS
+        if incomplete and truncated:
+            message += " (truncated by the provider output limit)"
+        elif incomplete and not stream_closed:
+            message += " (the provider stream ended before the tool call was complete)"
+        return ModelToolCallError(message, diagnostics=tuple(diagnostics))
+
     async with (
         httpx.AsyncClient(timeout=timeout, **client_options(config)) as client,
         _provider_stream(client, config.url, body=body, headers=headers) as response,
     ):
         async for frame in _data_frames(response):
             if frame == "[DONE]":
+                stream_closed = True
                 break
             try:
                 event = json.loads(frame)
@@ -636,6 +672,8 @@ async def stream_model_with_tools(
                 raise ProviderStreamError.from_event(event, response=response, credentials=(config.token,))
             usage_snapshot = _usage_frame(config.provider, event, usage_snapshot)
             for choice in event.get("choices", []):
+                if isinstance(choice.get("finish_reason"), str):
+                    finish_reason = choice["finish_reason"]
                 delta = choice.get("delta") or {}
                 for thought in _openai_reasoning_fragments(delta):
                     yield ModelThought("thinking", text=thought)
@@ -649,23 +687,37 @@ async def stream_model_with_tools(
                 for fragment in delta.get("tool_calls") or []:
                     index = fragment.get("index")
                     if type(index) is not int or index < 0:
-                        raise ValueError("Invalid model tool call index")
+                        raise fail("Invalid model tool call index", index=index)
                     tool = pending.setdefault(index, {"id": "", "name": "", "arguments": ""})
                     if fragment.get("id"):
                         tool["id"] += str(fragment["id"])
                     function = fragment.get("function") or {}
                     tool["name"] += str(function.get("name") or "")
-                    tool["arguments"] += str(function.get("arguments") or "")
+                    arguments = function.get("arguments")
+                    if isinstance(arguments, str):
+                        tool["arguments"] += arguments
+                    elif isinstance(arguments, (dict, list)):
+                        # Some OpenAI-compatible gateways send a complete object
+                        # instead of the documented JSON string. Repr()-ing it
+                        # produced unparseable Python syntax.
+                        tool["arguments"] += json.dumps(arguments, ensure_ascii=False)
+                    elif arguments not in (None, ""):
+                        raise fail("Model tool call arguments must be a JSON string or object",
+                                   index=index, tool=tool)
+                    if len(tool["arguments"]) > _MAX_TOOL_ARGUMENTS:
+                        raise fail("Model tool call arguments exceed the supported size",
+                                   index=index, tool=tool, incomplete=True)
     for index in sorted(pending):
         tool = pending[index]
         if not tool["id"] or not tool["name"]:
-            raise ValueError("Incomplete model tool call")
+            raise fail("Incomplete model tool call", index=index, tool=tool, incomplete=True)
         try:
             params = json.loads(tool["arguments"] or "{}")
         except json.JSONDecodeError as exc:
-            raise ValueError("Invalid JSON in model tool call") from exc
+            raise fail("Invalid JSON in model tool call", index=index, tool=tool,
+                       cause=exc, incomplete=True) from exc
         if not isinstance(params, dict):
-            raise ValueError("Model tool arguments must be an object")
+            raise fail("Model tool arguments must be an object", index=index, tool=tool)
         yield ModelToolCall(tool["id"], tool["name"], params)
     if usage_snapshot is not None:
         yield usage_snapshot

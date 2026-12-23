@@ -110,6 +110,18 @@ class ProviderStreamError(RuntimeError):
         return cls(event_type or "error", fields=fields, credentials=request_credentials(response, credentials))
 
 
+class ModelToolCallError(ValueError):
+    """An unusable model tool call.
+
+    Carries structural diagnostics only: never the raw argument text, which can
+    contain user data or credentials the model echoed back into a tool call.
+    """
+
+    def __init__(self, message: str, *, diagnostics: tuple[str, ...] = ()):
+        super().__init__(message)
+        self.diagnostics = tuple(diagnostics)
+
+
 class ResponsesStreamError(ProviderStreamError):
     provider_label = "Responses"
 
