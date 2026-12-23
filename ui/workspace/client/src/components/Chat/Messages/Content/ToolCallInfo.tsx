@@ -45,22 +45,21 @@ function formatParamValue(value: unknown): string {
     return '';
   }
   if (typeof value === 'string') {
-    return value.length > 200 ? value.slice(0, 200) + '...' : value;
+    return value;
   }
   if (typeof value !== 'object') {
     return String(value);
   }
-  const str = JSON.stringify(value);
-  return str.length > 200 ? str.slice(0, 200) + '...' : str;
+  return JSON.stringify(value, null, 2);
 }
 
 function ComplexInput({ data }: { data: Record<string, unknown> }) {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
       {Object.entries(data).map(([key, value]) => (
-        <div key={key} className="flex items-baseline gap-1.5">
-          <span className="font-medium text-text-secondary">{key}</span>
-          <span className="max-w-[300px] overflow-hidden truncate rounded bg-surface-tertiary px-1.5 py-0.5 font-mono text-text-primary">
+        <div key={key} className="flex min-w-0 items-start gap-1.5">
+          <span className="shrink-0 font-medium text-text-secondary">{key}</span>
+          <span className="min-w-0 whitespace-pre-wrap break-words rounded bg-surface-tertiary px-1.5 py-0.5 font-mono text-text-primary">
             {formatParamValue(value)}
           </span>
         </div>
