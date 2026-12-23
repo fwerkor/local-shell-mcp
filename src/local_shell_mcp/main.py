@@ -289,10 +289,22 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
                         ("shutdown_plugin_flows", shutdown_plugin_flows),
                     ):
                         await _await_shutdown_step(step_name, step_fn())
+                from .jobs import active_job_session_ids
                 from .remote_transfer import shutdown_transfer_tickets
-                from .shell_ops import shutdown_native_shells
+                from .shell_ops import (
+                    GRACEFUL_TERMINATION_TIMEOUT_S,
+                    KILL_TERMINATION_TIMEOUT_S,
+                    shutdown_native_shells,
+                )
 
-                await _await_shutdown_step("shutdown_native_shells", shutdown_native_shells())
+                # Stopping a native shell may take its full SIGTERM grace plus the
+                # SIGKILL wait; job runners hosted in native shells survive a
+                # controller restart like tmux-hosted ones do.
+                await _await_shutdown_step(
+                    "shutdown_native_shells",
+                    shutdown_native_shells(keep=active_job_session_ids()),
+                    timeout_s=GRACEFUL_TERMINATION_TIMEOUT_S + KILL_TERMINATION_TIMEOUT_S + 1.0,
+                )
                 await _await_shutdown_step(
                     "shutdown_transfer_tickets",
                     asyncio.to_thread(shutdown_transfer_tickets),

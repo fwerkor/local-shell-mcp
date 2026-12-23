@@ -301,7 +301,12 @@ async def test_poll_aborts_when_client_disconnects_and_preserves_queue(tmp_path,
         mgr.poll(token, {"poll_timeout_s": 25}, is_disconnected=is_disconnected)
     )
     await asyncio.sleep(0.05)
+    # The disconnect and a new job become visible together: the poll aborts on
+    # the disconnect and must hand the dequeued job back to the worker queue.
     disconnected = True
+    worker.queue.put_nowait({"id": "job-kept", "tool": "run_shell"})
     res = await asyncio.wait_for(poll_task, timeout=2.0)
     assert res["job"] is None
-    assert "job-after-disconnect" not in mgr.claimed_jobs
+    assert res["heartbeat"] is True
+    assert "job-kept" not in mgr.claimed_jobs
+    assert worker.queue.get_nowait()["id"] == "job-kept"

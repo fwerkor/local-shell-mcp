@@ -281,3 +281,15 @@ def test_run_job_runner_cli_reaps_child_process_group_on_sigterm(tmp_path: Path)
             with contextlib.suppress(OSError):
                 os.kill(child_pid, signal.SIGKILL)
 
+
+def test_active_job_session_ids_skips_finished_jobs(monkeypatch):
+    from local_shell_mcp import jobs
+
+    monkeypatch.setattr(jobs, "_load_store", lambda: {"jobs": [
+        {"session_id": "job-a", "status": "running"},
+        {"session_id": "job-b", "status": "succeeded"},
+        {"session_id": "job-c", "status": "stopping"},
+        {"status": "running"},
+    ]})
+
+    assert jobs.active_job_session_ids() == {"job-a", "job-c"}

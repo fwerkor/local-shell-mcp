@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import hashlib
+import os
 import sqlite3
 from pathlib import Path
 
@@ -135,12 +136,40 @@ def test_lock_shards_bounded_and_same_shard_reentrant(tmp_path: Path) -> None:
     assert after_total - before_total <= 256
     assert 0 < len(db_entries) <= 256
     assert 0 < len(lock_files) <= 256
-    assert all(path.name.startswith("shard-") and len(path.name) == 13 for path in lock_files)
+    assert all(path.name.startswith("state-shard-") and len(path.name) == 19 for path in lock_files)
 
     colliding = next(keys for keys in shard_to_keys.values() if len(keys) >= 2)
     with store.lock(colliding[0]), store.lock(colliding[1]):
         store.write_bytes("same-shard-nested", b"ok")
     assert store.read_bytes("same-shard-nested") == b"ok"
+
+
+def test_state_lock_files_stay_out_of_the_fs_path_lock_namespace(tmp_path: Path, monkeypatch) -> None:
+    if os.name == "nt":
+        pytest.skip("POSIX flock namespace check")
+    import fcntl
+
+    from local_shell_mcp import fs_ops
+    from local_shell_mcp.settings import get_settings
+
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    store = SQLiteStateStore(tmp_path)
+    key_shard = hashlib.sha256(b"jobs").hexdigest()[:2]
+    for index in range(10_000):
+        candidate = tmp_path / f"workspace-{index}.bin"
+        if hashlib.sha256(str(candidate).encode("utf-8")).hexdigest()[:2] == key_shard:
+            break
+    else:  # pragma: no cover
+        pytest.fail("no workspace path hashes into the jobs lock shard")
+
+    path_lock_file = fs_ops._lock_shard_path(candidate)
+    with store.lock("jobs"), path_lock_file.open("a+b") as handle:
+        # Would raise BlockingIOError while the state lock holds the same file.
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    get_settings.cache_clear()
 
 
 def test_migration_rolls_back_after_io_failure(tmp_path: Path, monkeypatch) -> None:

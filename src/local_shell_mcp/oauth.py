@@ -1039,7 +1039,9 @@ async def oauth_token(request: Request) -> JSONResponse:
             with _REFRESH_LOCK, state_lock(REFRESH_STORE):
                 grants = _read_refresh_grants()
                 if len(grants) >= MAX_REFRESH_GRANTS:
-                    return _json({"error": "temporarily_unavailable"}, status_code=503)
+                    return _token_failed(
+                        "authorization_code", "refresh_grant_capacity", "temporarily_unavailable", status_code=503
+                    )
                 family = secrets.token_urlsafe(18)
                 row = {
                     "client_id": client_id, "scope": code_obj.scope,

@@ -6,6 +6,7 @@ import contextlib
 import contextvars
 import hashlib
 import hmac
+import http.client
 import json
 import math
 import os
@@ -759,7 +760,7 @@ class RemoteManager:
         self._lock = asyncio.Lock()
         self._state_lock = threading.RLock()
         self._registry_loaded = False
-        self._active_poll_waiters: dict[int, asyncio.Future[None]] = {}
+        self._active_poll_waiters: dict[int, list[asyncio.Future[None]]] = {}
 
     def _registry_path(self) -> Path:
         return get_settings().state_dir / REMOTE_WORKER_REGISTRY_FILE_NAME
@@ -1407,11 +1408,27 @@ class RemoteManager:
         loop = asyncio.get_running_loop()
         poll_key = id(queue)
         poll_waiter: asyncio.Future[None] = loop.create_future()
+        # Each worker lane keeps one poll outstanding, so a queue holds at most
+        # one waiter per lane the worker runs. Legacy workers poll on a single
+        # lane, where a second waiter is a poll the worker abandoned when it
+        # reconnected; lane-aware workers only exceed their slots on a reconnect
+        # too. Retire the oldest poll in that case, and only then: retiring on
+        # every poll makes the concurrent interactive lanes abort each other
+        # and turns the long poll into a busy re-poll loop.
+        lane_slots = (
+            REMOTE_WORKER_INTERACTIVE_CONCURRENCY
+            if protocol_version >= REMOTE_WORKER_LANE_PROTOCOL_VERSION
+            and lane == REMOTE_WORKER_INTERACTIVE_LANE
+            else 1
+        )
         with self._state_lock:
-            prev_waiter = self._active_poll_waiters.get(poll_key)
-            self._active_poll_waiters[poll_key] = poll_waiter
-        if prev_waiter is not None and not prev_waiter.done():
-            prev_waiter.set_result(None)
+            waiters = self._active_poll_waiters.setdefault(poll_key, [])
+            waiters.append(poll_waiter)
+            stale_waiters = waiters[: max(0, len(waiters) - lane_slots)]
+            del waiters[: len(stale_waiters)]
+        for stale_waiter in stale_waiters:
+            if not stale_waiter.done():
+                stale_waiter.set_result(None)
         deadline = loop.time() + effective_poll_timeout_s
         controls_token = _POLL_WAIT_CONTROLS.set((poll_waiter, is_disconnected))
         try:
@@ -1469,8 +1486,12 @@ class RemoteManager:
         finally:
             _POLL_WAIT_CONTROLS.reset(controls_token)
             with self._state_lock:
-                if self._active_poll_waiters.get(poll_key) is poll_waiter:
-                    self._active_poll_waiters.pop(poll_key, None)
+                waiters = self._active_poll_waiters.get(poll_key)
+                if waiters is not None:
+                    with contextlib.suppress(ValueError):
+                        waiters.remove(poll_waiter)
+                    if not waiters:
+                        self._active_poll_waiters.pop(poll_key, None)
 
     async def heartbeat(self, token: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         worker = self._worker_by_token(token)
@@ -3925,23 +3946,122 @@ def _worker_post_json_with_curl(
     return _parse_worker_http_json(url, status_code, response_body)
 
 
-def _worker_post_json_with_urllib(
-    url: str, body: bytes, headers: dict[str, str], timeout: float | None = None
+_WORKER_HTTP_POOL_LOCK = threading.Lock()
+_WORKER_HTTP_POOL: dict[tuple[str, str, int], list[http.client.HTTPConnection]] = {}
+_WORKER_HTTP_POOL_MAX_IDLE = 8
+_WORKER_HTTP_MAX_REDIRECTS = 10
+
+
+def _worker_http_origin(url: str) -> tuple[str, str, int, str]:
+    parsed = urllib.parse.urlsplit(url)
+    scheme = parsed.scheme
+    host = parsed.hostname or ""
+    port = parsed.port or (443 if scheme == "https" else 80)
+    target = parsed.path or "/"
+    if parsed.query:
+        target = f"{target}?{parsed.query}"
+    return scheme, host, port, target
+
+
+def _worker_url_has_env_proxy(url: str) -> bool:
+    scheme = urllib.parse.urlsplit(url).scheme
+    names = ("https_proxy", "HTTPS_PROXY") if scheme == "https" else ("http_proxy", "HTTP_PROXY")
+    return any(os.environ.get(name) for name in (*names, "all_proxy", "ALL_PROXY"))
+
+
+def _worker_http_open(
+    key: tuple[str, str, int], read_timeout: float | None, connect_timeout: float | None
+) -> tuple[http.client.HTTPConnection, bool]:
+    scheme, host, port = key
+    with _WORKER_HTTP_POOL_LOCK:
+        idle = _WORKER_HTTP_POOL.get(key)
+        while idle:
+            conn = idle.pop()
+            if conn.sock is None:
+                continue
+            try:
+                conn.sock.settimeout(read_timeout)
+            except OSError:
+                conn.close()
+                continue
+            return conn, True
+    cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+    conn = cls(host, port, timeout=connect_timeout)
+    conn.connect()
+    if conn.sock is not None:
+        conn.sock.settimeout(read_timeout)
+    return conn, False
+
+
+def _worker_http_release(key: tuple[str, str, int], conn: http.client.HTTPConnection) -> None:
+    with _WORKER_HTTP_POOL_LOCK:
+        idle = _WORKER_HTTP_POOL.setdefault(key, [])
+        if len(idle) < _WORKER_HTTP_POOL_MAX_IDLE:
+            idle.append(conn)
+            return
+    conn.close()
+
+
+def _worker_http_roundtrip(
+    url: str,
+    key: tuple[str, str, int],
+    target: str,
+    body: bytes,
+    headers: dict[str, str],
+    timeout: float | None,
+    connect_timeout: float | None,
+) -> tuple[int, str | None, bytes]:
+    for attempt in (0, 1):
+        conn: http.client.HTTPConnection | None = None
+        reused = False
+        try:
+            conn, reused = _worker_http_open(key, timeout, connect_timeout)
+            conn.request("POST", target, body=body, headers=headers)
+            response = conn.getresponse()
+            payload = response.read()
+            status = response.status
+            location = response.getheader("Location")
+            keep_alive = not response.will_close
+        except (http.client.HTTPException, OSError) as exc:
+            if conn is not None:
+                conn.close()
+            if reused and attempt == 0:
+                # The pool handed out a connection the server had already closed
+                # while idle; retry once on a fresh connection.
+                continue
+            if isinstance(exc, TimeoutError):
+                raise TimeoutError(f"worker HTTP POST {url} timed out") from exc
+            raise RuntimeError(
+                f"worker HTTP POST {url} failed: {type(exc).__name__}: {exc}"
+            ) from exc
+        if keep_alive:
+            _worker_http_release(key, conn)
+        else:
+            conn.close()
+        return status, location, payload
+    raise AssertionError("unreachable")
+
+
+def _worker_post_json_with_stdlib(
+    url: str,
+    body: bytes,
+    headers: dict[str, str],
+    timeout: float | None = None,
+    connect_timeout: float | None = _WORKER_CONNECT_TIMEOUT_S,
 ) -> dict[str, Any]:
-    request = urllib.request.Request(
-        url,
-        data=body,
-        headers={"Content-Type": "application/json", **headers},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310  # URL validated by _worker_post_json.
-            response_body = response.read().decode("utf-8", errors="replace")
-            status_code = response.status
-    except urllib.error.HTTPError as exc:
-        response_body = exc.read().decode("utf-8", errors="replace")
-        return _parse_worker_http_json(url, exc.code, response_body)
-    return _parse_worker_http_json(url, status_code, response_body)
+    """POST over a pooled stdlib connection so polls reuse the TLS session."""
+    current = url
+    request_headers = {"Content-Type": "application/json", **headers}
+    for _ in range(_WORKER_HTTP_MAX_REDIRECTS + 1):
+        scheme, host, port, target = _worker_http_origin(current)
+        status, location, payload = _worker_http_roundtrip(
+            current, (scheme, host, port), target, body, request_headers, timeout, connect_timeout
+        )
+        if status in {301, 302, 303, 307, 308} and location:
+            current = urllib.parse.urljoin(current, location)
+            continue
+        return _parse_worker_http_json(current, status, payload.decode("utf-8", errors="replace"))
+    raise RuntimeError(f"worker HTTP POST {url} exceeded {_WORKER_HTTP_MAX_REDIRECTS} redirects")
 
 
 def _worker_post_json(
@@ -3956,11 +4076,14 @@ def _worker_post_json(
         raise ValueError("worker server URL must use absolute HTTP(S)")
     body = json.dumps(payload).encode("utf-8")
     request_headers = headers or {}
-    if shutil.which("curl"):
+    if (
+        getattr(_worker_request_context, "cancellation", None) is not None
+        or _worker_url_has_env_proxy(url)
+    ) and shutil.which("curl"):
+        # Killable result uploads and proxy-routed hosts keep the curl transport;
+        # every other poll or report reuses a pooled keep-alive connection.
         return _worker_post_json_with_curl(url, body, request_headers, timeout, connect_timeout)
-    if timeout is not None and parsed.path.endswith(f"{REMOTE_API_PREFIX}/poll"):
-        raise RuntimeError("curl is required for bounded worker poll requests")
-    return _worker_post_json_with_urllib(url, body, request_headers, timeout)
+    return _worker_post_json_with_stdlib(url, body, request_headers, timeout, connect_timeout)
 
 
 _WORKER_RETRY_INITIAL_DELAY_S = 1.0

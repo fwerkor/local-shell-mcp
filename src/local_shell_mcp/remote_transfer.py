@@ -1002,6 +1002,9 @@ async def download_endpoint(request: Request):  # noqa: ANN201
 
     try:
         path, handle = await asyncio.to_thread(_open_download, ticket, start)
+    except asyncio.CancelledError:
+        _release_ticket(token)
+        raise
     except FileNotFoundError as exc:
         _release_ticket(token)
         return _error_response(404, "transfer_not_found", str(exc))

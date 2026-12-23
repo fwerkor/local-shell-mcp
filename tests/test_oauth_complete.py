@@ -1018,3 +1018,22 @@ def test_mcp_well_known_public_boundary_and_routes_property(tmp_path, monkeypatc
         assert mcp_as.json() == client.get("/.well-known/oauth-authorization-server", headers=headers).json()
         for method in ("GET", "POST", "DELETE"):
             assert client.request(method, "/mcp", headers=headers).status_code == 401
+
+
+def test_refresh_grant_capacity_failure_is_audited(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    events: list[tuple[str, dict]] = []
+    monkeypatch.setattr(oauth, "audit", lambda ev, **kw: events.append((ev, kw)))
+    client = TestClient(_app())
+    _, form = _connector_code(client)
+
+    monkeypatch.setattr(oauth, "MAX_REFRESH_GRANTS", 0)
+    start = len(events)
+    response = client.post("/oauth/token", data=form)
+
+    assert response.status_code == 503
+    assert response.json() == {"error": "temporarily_unavailable"}
+    fails = [kw for event, kw in events[start:] if event == "oauth_token_failed"]
+    assert len(fails) == 1
+    assert fails[0]["grant_type"] == "authorization_code"
+    assert fails[0]["reason"] == "refresh_grant_capacity"
