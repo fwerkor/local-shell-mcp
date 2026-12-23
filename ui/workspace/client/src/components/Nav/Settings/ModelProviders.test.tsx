@@ -274,6 +274,17 @@ it('lets a manual channel switch provider protocol and keeps it locked for accou
   expect(screen.getByLabelText('Model provider')).toBeDisabled();
 });
 
+it('keeps provider protocol locked for a built-in legacy channel', async () => {
+  get.mockResolvedValue({ providers: [{
+    provider: 'openai', base_url: 'https://api.openai.com/v1', models: ['gpt-4.1-mini'],
+    auto_discover: false, configured: true, source: 'saved',
+  }] });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit OpenAI Chat Completions (legacy)' }));
+  expect(screen.getByLabelText('Model provider')).toBeDisabled();
+  expect(screen.getByLabelText('Model provider')).toHaveValue('openai');
+});
+
 it('opens the editor above settings and cancels without modifying the saved channel', async () => {
   get.mockResolvedValue({ providers: [{ ...existing, auto_discover: false }] });
   const closeSettings = jest.fn();
