@@ -1163,3 +1163,39 @@ def test_corrupt_cold_archive_does_not_affect_hot_query(tmp_path, monkeypatch):
     result = audit_module.query_audit(search="hot_event")
 
     assert [entry["event"] for entry in result["entries"]] == ["hot_event"]
+
+def test_query_audit_reuses_unchanged_log_and_sees_appends(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    path = get_settings().audit_log_path
+    path.write_text(
+        json.dumps({"id": "one", "ts": 1, "event": "first_event"}) + "\n",
+        encoding="utf-8",
+    )
+
+    parse_calls = {"count": 0}
+    original_parse = audit_module._parse_audit_records
+
+    def counting_parse(raw):
+        parse_calls["count"] += 1
+        return original_parse(raw)
+
+    monkeypatch.setattr(audit_module, "_parse_audit_records", counting_parse)
+
+    first = audit_module.query_audit(sort="asc")
+    second = audit_module.query_audit(sort="asc")
+    detail = audit_module.get_audit_entry("one", full=False)
+
+    assert [entry["event"] for entry in first["entries"]] == ["first_event"]
+    assert second == first
+    assert detail["event"] == "first_event"
+    assert parse_calls["count"] == 1
+
+    path.write_text(
+        path.read_text(encoding="utf-8")
+        + json.dumps({"id": "two", "ts": 2, "event": "second_event"})
+        + "\n",
+        encoding="utf-8",
+    )
+    updated = audit_module.query_audit(sort="asc")
+    assert [entry["event"] for entry in updated["entries"]] == ["first_event", "second_event"]
+    assert parse_calls["count"] == 2

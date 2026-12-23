@@ -31,6 +31,8 @@ _AUDIT_CALL_STATE: ContextVar[dict[str, Any] | None] = ContextVar(
     "local_shell_mcp_audit_call_state", default=None
 )
 _AUDIT_LOCK = threading.Lock()
+_AUDIT_QUERY_CACHE_LOCK = threading.Lock()
+_AUDIT_QUERY_CACHE: dict[str, Any] | None = None
 _AUDIT_PREVIEW_STRING_CHARS = 2_000
 _AUDIT_PREVIEW_ITEMS = 100
 _AUDIT_INLINE_VALUE_BYTES = 16 * 1024
@@ -1606,27 +1608,29 @@ def _audit_summary_entry(row: dict[str, Any]) -> dict[str, Any]:
     return summary
 
 
-def _read_audit_records() -> list[dict[str, Any]]:
+def _read_audit_log_bytes() -> bytes:
     settings = get_settings()
     max_bytes = max(1, settings.max_audit_log_bytes)
     if settings.state_backend == "file":
         path = settings.audit_log_path
         if not path.exists():
-            return []
+            return b""
         size = path.stat().st_size
         with path.open("rb") as handle:
             if size > max_bytes:
                 handle.seek(size - max_bytes)
                 handle.readline()
-            raw = handle.read(max_bytes)
-    else:
-        raw = get_state_store().read_bytes("audit.jsonl") or b""
-        if len(raw) > max_bytes:
-            raw = raw[-max_bytes:]
-            newline = raw.find(b"\n")
-            if newline >= 0:
-                raw = raw[newline + 1 :]
+            return handle.read(max_bytes)
+    raw = get_state_store().read_bytes("audit.jsonl") or b""
+    if len(raw) > max_bytes:
+        raw = raw[-max_bytes:]
+        newline = raw.find(b"\n")
+        if newline >= 0:
+            raw = raw[newline + 1 :]
+    return raw
 
+
+def _parse_audit_records(raw: bytes) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for line in raw.splitlines():
         try:
@@ -1636,6 +1640,38 @@ def _read_audit_records() -> list[dict[str, Any]]:
         if isinstance(record, dict):
             records.append(record)
     return records
+
+
+def _audit_query_snapshot() -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return parsed, preview, and coalesced audit rows, reusing an unchanged log."""
+
+    global _AUDIT_QUERY_CACHE
+    settings = get_settings()
+    raw = _read_audit_log_bytes()
+    cache_key = (
+        settings.state_backend,
+        str(settings.state_dir),
+        str(settings.audit_log_path),
+        max(1, settings.max_audit_log_bytes),
+        hashlib.sha256(raw).digest(),
+    )
+    with _AUDIT_QUERY_CACHE_LOCK:
+        cached = _AUDIT_QUERY_CACHE
+        if cached is not None and cached["key"] == cache_key:
+            return cached["records"], cached["preview"], cached["rows"]
+
+    records = _parse_audit_records(raw)
+    preview = [_resolve_record_payloads(record, full=False) for record in records]
+    rows = _coalesce_audit_records(preview)
+    snapshot = {
+        "key": cache_key,
+        "records": records,
+        "preview": preview,
+        "rows": rows,
+    }
+    with _AUDIT_QUERY_CACHE_LOCK:
+        _AUDIT_QUERY_CACHE = snapshot
+    return records, preview, rows
 
 
 def _matching_audit_rows(
@@ -1648,6 +1684,7 @@ def _matching_audit_rows(
     search: str | None,
     start_ts: float | None,
     end_ts: float | None,
+    coalesced: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     needle = (search or "").casefold().strip()
     node_filter = (node or "").casefold().strip()
@@ -1655,6 +1692,7 @@ def _matching_audit_rows(
     operation_filter = (operation or "").casefold().strip()
     session_filter = (session or "").casefold().strip()
     matched: list[dict[str, Any]] = []
+    coalesced_rows = coalesced if coalesced is not None else _coalesce_audit_records(records)
 
     def in_time_range(ts: Any) -> bool:
         timestamp = float(ts or 0)
@@ -1662,7 +1700,7 @@ def _matching_audit_rows(
             end_ts is None or timestamp <= end_ts
         )
 
-    for row in _coalesce_audit_records(records):
+    for row in coalesced_rows:
         related_events = row.get("related_events") or []
         related_events = [item for item in related_events if isinstance(item, dict)]
         parent_node_matches = not node_filter or node_filter == str(row.get("node") or "local").casefold()
@@ -1722,8 +1760,7 @@ def query_audit(
     """Read, pair, filter, and sort the bounded live audit log."""
 
     bounded_limit = max(1, min(int(limit), 2_000))
-    records = _read_audit_records()
-    preview_records = [_resolve_record_payloads(record, full=False) for record in records]
+    _records, preview_records, coalesced_rows = _audit_query_snapshot()
     matched = _matching_audit_rows(
         preview_records,
         node=node,
@@ -1733,6 +1770,7 @@ def query_audit(
         search=search,
         start_ts=start_ts,
         end_ts=end_ts,
+        coalesced=coalesced_rows,
     )
     reverse = sort.lower() != "asc"
     matched.sort(key=lambda item: float(item.get("ts") or 0), reverse=reverse)
@@ -1761,9 +1799,11 @@ def get_audit_entry(entry_id: str, *, full: bool = True) -> dict[str, Any]:
     normalized = str(entry_id).strip()
     if not normalized:
         raise ValueError("audit entry id is required")
-    records = _read_audit_records()
-    preview_records = [_resolve_record_payloads(record, full=False) for record in records]
-    selected = _find_audit_row(preview_records, normalized)
+    records, preview_records, coalesced_rows = _audit_query_snapshot()
+    selected = next(
+        (row for row in coalesced_rows if str(row.get("id") or "") == normalized),
+        None,
+    )
     if selected is None:
         raise ValueError(f"Unknown audit entry: {normalized}")
     if not full:
