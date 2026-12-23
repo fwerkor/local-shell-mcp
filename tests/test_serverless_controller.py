@@ -136,6 +136,8 @@ def test_file_and_memory_state_store_round_trip(tmp_path):
     assert file_store.size_bytes("missing") is None
     assert file_store.read_bytes("nested/value.bin") == b"value+"
     assert file_store.list_keys("nested/") == ["nested/value.bin"]
+    assert file_store.read_prefix_bytes("nested/") == {"nested/value.bin": b"value+"}
+    assert file_store.read_prefix_bytes("missing/") == {}
     with file_store.lock("nested/value.bin"):
         assert file_store.read_bytes("nested/value.bin") == b"value+"
     file_store.delete("nested/value.bin")
@@ -159,6 +161,8 @@ def test_file_and_memory_state_store_round_trip(tmp_path):
     assert first.read_bytes("key") == b"one+"
     assert second.read_bytes("key") == b"other"
     assert first.list_keys("nested/") == ["nested/key"]
+    assert first.read_prefix_bytes("nested/") == {"nested/key": b"two"}
+    assert first.read_prefix_bytes("missing/") == {}
     with first.lock("key"):
         assert first.read_bytes("key") == b"one+"
     first.delete("key")
@@ -228,6 +232,9 @@ def test_redis_state_store_round_trip_and_lock(monkeypatch):
             prefix = match.removesuffix("*")
             return [key.encode("utf-8") for key in self.values if key.startswith(prefix)]
 
+        def mget(self, keys):
+            return [self.values.get(key) for key in keys]
+
         def lock(self, key, *, timeout, blocking_timeout, thread_local):
             self.last_lock_args = (key, timeout, blocking_timeout, thread_local)
             return self.next_lock
@@ -252,6 +259,23 @@ def test_redis_state_store_round_trip_and_lock(monkeypatch):
     assert store.size_bytes("missing") is None
     assert store.read_bytes("jobs/one") == b"1+"
     assert store.list_keys("jobs/") == ["jobs/one", "jobs/two"]
+    assert store.read_prefix_bytes("jobs/") == {"jobs/one": b"1+", "jobs/two": b"2"}
+    assert store.read_prefix_bytes("missing/") == {}
+    store.write_bytes("jobs/racy", b"gone")
+    original_mget = client.mget
+
+    def mget_missing_first(keys):
+        values = original_mget(keys)
+        if values:
+            values[0] = None
+        return values
+
+    client.mget = mget_missing_first
+    racy = store.read_prefix_bytes("jobs/")
+    assert "jobs/one" not in racy
+    assert racy["jobs/two"] == b"2"
+    client.mget = original_mget
+    store.delete("jobs/racy")
     with store.lock("jobs"):
         assert store.read_bytes("jobs/two") == b"2"
         deadline = time.monotonic() + 1

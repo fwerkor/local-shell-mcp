@@ -490,6 +490,10 @@ def test_shared_backend_skips_reparsing_unchanged_session_payloads(tmp_path, mon
         assert first[0]["session_id"] == session_id
         assert second[0]["objective"] == "Cached task"
         assert parses["count"] == 0
+        shared_store.write_bytes("sessions/notes.txt", b"ignore")
+        shared_store.write_bytes("sessions/broken.json", b"{")
+        skipped = manager.list_sessions(subject="user")
+        assert [item["session_id"] for item in skipped] == [session_id]
     finally:
         get_settings.cache_clear()
         clear_memory_state()
@@ -1508,9 +1512,14 @@ def test_list_sessions_falls_back_when_store_cannot_batch_read(tmp_path, monkeyp
             self.delegate = delegate
 
         def list_keys(self, prefix=""):
-            return self.delegate.list_keys(prefix)
+            keys = self.delegate.list_keys(prefix)
+            if prefix == "sessions/":
+                return [*keys, "sessions/gone.json", "sessions/notes.txt"]
+            return keys
 
         def read_bytes(self, key):
+            if key == "sessions/gone.json":
+                return None
             return self.delegate.read_bytes(key)
 
         def write_bytes(self, key, value):
@@ -1532,6 +1541,10 @@ def test_list_sessions_falls_back_when_store_cannot_batch_read(tmp_path, monkeyp
         listed = manager.list_sessions(subject="user")
         assert listed[0]["session_id"] == started["session_id"]
         assert listed[0]["objective"] == "Fallback task"
+        shared_store.write_bytes("sessions/notes.txt", b"ignore")
+        shared_store.write_bytes("sessions/broken.json", b"{")
+        refreshed = manager.list_sessions(subject="user")
+        assert [item["session_id"] for item in refreshed] == [started["session_id"]]
     finally:
         get_settings.cache_clear()
         clear_memory_state()
