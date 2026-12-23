@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -107,3 +109,40 @@ def test_deferred_job_updates_recover_after_sqlite_cutover(sqlite_controller: Pa
     assert jobs._load_store()["jobs"][0]["output_bytes"] == 123
     assert not deferred.exists()
     assert (sqlite_controller / "jobs" / "deferred").is_dir()
+
+
+def test_sqlite_idle_job_list_does_not_rewrite_store(sqlite_controller: Path, monkeypatch) -> None:
+    from local_shell_mcp import jobs
+
+    jobs._save_store(
+        {
+            "version": jobs.JOB_STORE_VERSION,
+            "jobs": [
+                {
+                    "job_id": "job-idle-sqlite",
+                    "kind": "shell",
+                    "status": "succeeded",
+                    "created_at": time.time(),
+                    "updated_at": time.time(),
+                    "completed_at": time.time(),
+                    "command": "echo hi",
+                    "session_id": "s-idle",
+                    "backend": "native",
+                    "exit_code": 0,
+                }
+            ],
+        }
+    )
+    saves = {"count": 0}
+    original_save = jobs._save_store
+
+    def counting_save(store):
+        saves["count"] += 1
+        return original_save(store)
+
+    monkeypatch.setattr(jobs, "_save_store", counting_save)
+    listed = asyncio.run(jobs.list_jobs())
+    assert listed["jobs"][0]["job_id"] == "job-idle-sqlite"
+    assert saves["count"] == 0
+    store = get_state_store()
+    assert store.read_bytes("jobs.json") is not None
