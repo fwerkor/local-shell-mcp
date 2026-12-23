@@ -146,7 +146,7 @@ function formPrompts(form = []) {
 
 export async function createV2(definition, storageDirectory) {
   const durable = storage(storageDirectory);
-  let cleanup;
+  let cleanup, catalogReady;
   let records, integrations, methods, candidates, hookList, activeAuth, activeIntegration, defaultSelection;
   let transforms;
   const connection = () => activeAuth && ({
@@ -231,6 +231,12 @@ export async function createV2(definition, storageDirectory) {
   async function setup(auth, integrationID) {
     if (typeof cleanup === 'function') { const previous = cleanup; cleanup = undefined; await previous(); }
     activeAuth = auth; activeIntegration = integrationID;
+    // Magpie starts discovery in the background. Its first connection-scoped
+    // reload, not setup completion, publishes the authenticated catalog.
+    let publish;
+    catalogReady = auth && definition.id === '@magpie-community/opencode-qoder-auth' &&
+      ['qoder-cn', 'qoder', 'qoder-team'].includes(integrationID)
+      ? new Promise(resolve => { publish = resolve; }) : undefined;
     transforms = {provider: [], model: [], integration: []};
     hookList = [];
     reload();
@@ -238,7 +244,10 @@ export async function createV2(definition, storageDirectory) {
       async transform(callback) { const handle = registration(transforms[name], callback); reload(); return {
         async dispose() { await handle.dispose(); reload(); },
       }; },
-      async reload() { reload(); },
+      async reload() {
+        reload();
+        if (records.get(integrationID)?.sourceConnection) publish?.();
+      },
     });
     const output = data => ({location: {directory: process.cwd()}, data});
     const integrationInfo = id => ({
@@ -358,7 +367,17 @@ export async function createV2(definition, storageDirectory) {
           };
         },
       },
-      provider: {async models() { return catalog(id).models; }},
+      provider: {async models() {
+        // The host RPC deadline bounds discovery. Never delay ordinary chat.
+        if (catalogReady && !records.get(id)?.sourceConnection) await catalogReady;
+        const models = catalog(id).models;
+        // On gateway failure the bridge republishes the bundled CN tiers.
+        // Fail discovery rather than overwrite a previously usable channel.
+        const tiers = ['ultimate', 'performance', 'efficient', 'lite'];
+        if (catalogReady && id === 'qoder-cn' && Object.keys(models).length === tiers.length &&
+            tiers.every(key => Object.hasOwn(models, key))) fail('Account catalog unavailable');
+        return models;
+      }},
     };
   }
   return {

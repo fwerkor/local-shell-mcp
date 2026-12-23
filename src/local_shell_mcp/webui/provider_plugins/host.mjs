@@ -23,6 +23,12 @@ let failureStage;
 // Never serialize a thrown value: even validation paths may contain user data.
 function failureCode(error) {
   try {
+    if (failureStage === 'pat_exchange') {
+      if ([400, 401, 403].includes(error?.status)) return 'pat_rejected';
+      if (typeof error?.message === 'string' && error.message.endsWith('PAT sign-in: could not determine user id'))
+        return 'pat_profile';
+      return failureStage;
+    }
     if (error?.name === 'ZodError') return 'validation';
     const code = error?.cause?.code ?? error?.code;
     if (error?.name === 'TimeoutError' || ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT',
@@ -200,11 +206,13 @@ async function authorize(params) {
   if (selected?.type !== 'oauth' || pendingAuthorization) fail();
   const completed = await nextPrompt(params, true);
   if (!completed.complete) fail();
+  const pat = ['qoder', 'qoder-cn'].includes(params.provider) && Object.hasOwn(completed.answers, 'pat');
+  if (pat) completed.answers.pat = String(completed.answers.pat).trim();
   const authorization = await selected.authorize(selected.prompts?.length ? completed.answers : undefined);
   if (!authorization || typeof authorization.callback !== 'function' || !['code', 'auto'].includes(authorization.method)) fail();
   const url = new URL(authorization.url);
   if (url.protocol !== 'https:' || url.username || url.password) fail();
-  pendingAuthorization = {provider: params.provider, authorization};
+  pendingAuthorization = {provider: params.provider, authorization, pat};
   return {url: url.href, instructions: text(authorization.instructions), method: authorization.method};
 }
 
@@ -214,6 +222,7 @@ async function callback(params) {
   if (!pending) fail();
   const code = pending.authorization.method === 'code' ? params.code : undefined;
   if (pending.authorization.method === 'code' && (typeof code !== 'string' || !code || code.length > 16384)) fail();
+  if (pending.pat) failureStage = 'pat_exchange';
   return successAuth(await pending.authorization.callback(code), pending.provider);
 }
 
