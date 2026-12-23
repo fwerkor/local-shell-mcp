@@ -135,8 +135,10 @@ def test_run_agent_history_scope_is_not_conversation_selection(state, fts):
     run, _ = store.begin('alice', {'text': 'Confidential project detail'}, private)
     assert store.finish('alice', run.run_id, status='complete', text='Confidential project response')
     with db.connect() as connection:
+        # The conversation records the agent that started it; partitioning still
+        # follows runs, because this chat has one.
         assert connection.execute('SELECT agent_id FROM conversations WHERE id=?',
-                                  (run.conversation_id,)).fetchone()[0] is None
+                                  (run.conversation_id,)).fetchone()[0] == private['id']
 
     def search(partition=''):
         return retrieve(memory, 'alice', partition, query='Confidential project',

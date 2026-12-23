@@ -754,7 +754,7 @@ def test_live_compaction_rejects_active_graph_agent(ctx):
     run, _ = store.begin('a', {'text': 'Run graph'}, graph)
     with db.connect() as conn:
         assert conn.execute('SELECT agent_id FROM conversations WHERE id=?',
-                            (run.conversation_id,)).fetchone()[0] is None
+                            (run.conversation_id,)).fetchone()[0] == graph['id']
         assert conn.execute('SELECT agent_id FROM runs WHERE id=?',
                             (run.run_id,)).fetchone()[0] == graph['id']
     with pytest.raises(ValueError, match='multi-agent graphs'):

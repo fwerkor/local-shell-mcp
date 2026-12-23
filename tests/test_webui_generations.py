@@ -390,3 +390,34 @@ def test_empty_aborted_terminal_has_no_uncommitted_assistant(database):
         "parentMessageId": final["requestMessage"]["messageId"],
     })
     assert fresh and followup.run_id != job.run_id
+
+
+def test_new_conversation_records_the_generating_agent(database):
+    """A new chat must remember which agent started it.
+
+    The WebUI resolves a chat's agent badge from conversations.agent_id and
+    otherwise picks an arbitrary agent from its own map, so a generation
+    created for a specific agent was displayed under an unrelated one.
+    """
+    from local_shell_mcp.webui.agents import AgentRepository
+
+    agents = AgentRepository(database)
+    agent = agents.create("alice", {"name": "Scheduler", "provider": "openAI", "model": "test"})
+    store = GenerationStore(database)
+
+    run, _ = store.begin("alice", {"text": "Check the queue"}, agent)
+    with database.connect() as db:
+        assert db.execute("SELECT agent_id FROM conversations WHERE id=?",
+                          (run.conversation_id,)).fetchone()[0] == agent["id"]
+        assert db.execute("SELECT agent_id FROM runs WHERE id=?",
+                          (run.run_id,)).fetchone()[0] == agent["id"]
+
+
+def test_new_conversation_without_an_agent_stays_unassigned(database):
+    """An ordinary chat has no agent, and must not acquire one."""
+    store = GenerationStore(database)
+
+    run, _ = store.begin("alice", {"text": "Plain chat", "endpoint": "agents", "model": "test"})
+    with database.connect() as db:
+        assert db.execute("SELECT agent_id FROM conversations WHERE id=?",
+                          (run.conversation_id,)).fetchone()[0] is None
