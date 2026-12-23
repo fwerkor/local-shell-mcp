@@ -28,6 +28,21 @@ def test_transactional_binary_state(tmp_path: Path) -> None:
     assert store.read_bytes("job/a") is None
 
 
+def test_read_prefix_bytes_matches_individual_reads(tmp_path: Path) -> None:
+    store = SQLiteStateStore(tmp_path)
+    payload = bytes(range(256))
+    store.write_bytes("job/a", payload)
+    store.append_bytes("job/a", payload)
+    store.write_bytes("job/b", b"other")
+    store.write_bytes("other/c", b"skip")
+    prefixed = store.read_prefix_bytes("job/")
+    assert prefixed == {
+        "job/a": store.read_bytes("job/a"),
+        "job/b": store.read_bytes("job/b"),
+    }
+    assert store.read_prefix_bytes("missing/") == {}
+
+
 def test_prefix_literal_escaping(tmp_path: Path) -> None:
     store = SQLiteStateStore(tmp_path)
     for name in ("a_1", "a%2", "ax2", "a\\z"):

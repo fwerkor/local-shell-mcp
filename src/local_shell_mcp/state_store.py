@@ -95,6 +95,14 @@ class FileStateStore:
                 keys.append(key)
         return sorted(keys)
 
+    def read_prefix_bytes(self, prefix: str = "") -> dict[str, bytes]:
+        payloads: dict[str, bytes] = {}
+        for key in self.list_keys(prefix):
+            raw = self.read_bytes(key)
+            if raw is not None:
+                payloads[key] = raw
+        return payloads
+
     @contextlib.contextmanager
     def lock(self, key: str) -> Iterator[None]:
         del key
@@ -177,6 +185,16 @@ class MemoryStateStore:
             ]
         return sorted(keys)
 
+    def read_prefix_bytes(self, prefix: str = "") -> dict[str, bytes]:
+        namespace_prefix = f"{self._namespace}:"
+        with _MEMORY_GUARD:
+            return {
+                remove_prefix(key, namespace_prefix): bytes(value)
+                for key, value in _MEMORY_VALUES.items()
+                if key.startswith(namespace_prefix)
+                and remove_prefix(key, namespace_prefix).startswith(prefix)
+            }
+
     @contextlib.contextmanager
     def lock(self, key: str) -> Iterator[None]:
         with self._locked_key(key):
@@ -237,6 +255,17 @@ class RedisStateStore:
             if decoded.startswith(namespace_prefix):
                 keys.append(remove_prefix(decoded, namespace_prefix))
         return sorted(keys)
+
+    def read_prefix_bytes(self, prefix: str = "") -> dict[str, bytes]:
+        keys = self.list_keys(prefix)
+        if not keys:
+            return {}
+        values = self._client.mget([self._key(key) for key in keys])
+        payloads: dict[str, bytes] = {}
+        for key, value in zip(keys, values, strict=True):
+            if value is not None:
+                payloads[key] = bytes(value)
+        return payloads
 
     @contextlib.contextmanager
     def lock(self, key: str) -> Iterator[None]:
