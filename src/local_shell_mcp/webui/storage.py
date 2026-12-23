@@ -64,8 +64,16 @@ class WorkspaceRepository:
         self.database = database
 
     @staticmethod
-    def _convo(row: Any) -> dict:
-        data = _decode(row["metadata"])
+    def _clean_optional_ids(metadata: dict) -> dict:
+        """Drop stored null agent/assistant ids; absent is their cleared state."""
+        for key in ("agent_id", "assistant_id"):
+            if metadata.get(key) is None:
+                metadata.pop(key, None)
+        return metadata
+
+    @classmethod
+    def _convo(cls, row: Any) -> dict:
+        data = cls._clean_optional_ids(_decode(row["metadata"]))
         data.update(
             conversationId=row["id"], title=row["title"],
             projectId=row["project_id"], chatProjectId=row["project_id"], agent_id=row["agent_id"],
@@ -198,8 +206,9 @@ class WorkspaceRepository:
             updates = {allowed[k]: int(bool(v)) if k in {"isArchived", "pinned"} else v
                        for k, v in changes.items() if k in allowed}
             metadata = _decode(row["metadata"])
-            metadata.update({key: value for key, value in changes.items() if key not in allowed and key != "conversationId"})
-            updates["metadata"] = _json(metadata)
+            metadata.update({key: value for key, value in changes.items()
+                             if key not in allowed and key != "conversationId"})
+            updates["metadata"] = _json(self._clean_optional_ids(metadata))
             updates["updated_at"] = _now()
             values = list(updates.values())
             db.execute("UPDATE conversations SET " + ",".join(f"{name}=?" for name in updates)
