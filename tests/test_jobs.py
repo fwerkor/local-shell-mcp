@@ -1828,3 +1828,65 @@ async def test_job_tail_reconciles_disappearing_pane_before_declaring_lost(
     assert result["job"]["status"] == "succeeded"
     assert result["job"]["exit_code"] == 0
     assert result["output"] == "done\n"
+
+
+def test_idle_job_get_and_tail_skip_shell_enumeration(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    get_settings.cache_clear()
+    log_path = tmp_path / "job-idle.log"
+    log_path.write_text("done\n", encoding="utf-8")
+    jobs_module._save_store(
+        {
+            "version": jobs_module.JOB_STORE_VERSION,
+            "jobs": [
+                {
+                    "job_id": "job-idle-get",
+                    "kind": "shell",
+                    "status": "succeeded",
+                    "created_at": time.time(),
+                    "updated_at": time.time(),
+                    "completed_at": time.time(),
+                    "command": "echo hi",
+                    "session_id": "s-idle",
+                    "backend": "native",
+                    "exit_code": 0,
+                    "log_path": str(log_path),
+                }
+            ],
+        }
+    )
+    calls = {"count": 0}
+
+    async def counting_shells():
+        calls["count"] += 1
+        return {"sessions": [{"session_id": "s-running"}]}
+
+    monkeypatch.setattr(jobs_module, "list_shells", counting_shells)
+    fetched = asyncio.run(get_job("job-idle-get"))
+    tailed = asyncio.run(tail_job("job-idle-get"))
+    assert fetched["job"]["status"] == "succeeded"
+    assert tailed["job"]["status"] == "succeeded"
+    assert calls["count"] == 0
+
+    jobs_module._save_store(
+        {
+            "version": jobs_module.JOB_STORE_VERSION,
+            "jobs": [
+                {
+                    "job_id": "job-running-get",
+                    "kind": "shell",
+                    "status": "running",
+                    "created_at": time.time(),
+                    "updated_at": time.time(),
+                    "command": "sleep 10",
+                    "session_id": "s-running",
+                    "backend": "native",
+                    "log_path": str(log_path),
+                }
+            ],
+        }
+    )
+    fetched = asyncio.run(get_job("job-running-get"))
+    assert fetched["job"]["status"] == "running"
+    assert calls["count"] == 1
