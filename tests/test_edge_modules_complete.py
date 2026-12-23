@@ -201,21 +201,16 @@ def test_auth_oauth_body_and_mcp_helpers(tmp_path, monkeypatch):
         LOCAL_SHELL_MCP_OAUTH_JWT_SECRET="x" * 40,
         LOCAL_SHELL_MCP_PUBLIC_BASE_URL="http://testserver",
     )
-    settings = get_settings()
     with pytest.raises(HTTPException, match="Missing OAuth"):
-        auth._verify_oauth(_request(), settings)
+        auth._verify_oauth(_request())
 
     import local_shell_mcp.oauth as oauth
 
     monkeypatch.setattr(oauth, "validate_bearer_token", lambda *args: (_ for _ in ()).throw(jwt.InvalidTokenError("bad")))
     with pytest.raises(HTTPException, match="Invalid OAuth"):
-        auth._verify_oauth(
-            _request(headers={"authorization": "Bearer bad"}), settings
-        )
+        auth._verify_oauth(_request(headers={"authorization": "Bearer bad"}))
     monkeypatch.setattr(oauth, "validate_bearer_token", lambda *args: {"sub": "user", "scope": "shell:read"})
-    verified = auth._verify_oauth(
-        _request(headers={"authorization": "Bearer good"}), settings
-    )
+    verified = auth._verify_oauth(_request(headers={"authorization": "Bearer good"}))
     assert verified.subject == "user"
 
     messages = iter(

@@ -90,7 +90,7 @@ async def test_first_party_oauth_ticket_is_renewable_after_short_bearer(
         redirect_uris=redirects,
     ))
     from local_shell_mcp import auth as controller_auth
-    monkeypatch.setattr(controller_auth, '_verify_oauth', lambda request, settings: SimpleNamespace(
+    monkeypatch.setattr(controller_auth, '_verify_oauth', lambda request: SimpleNamespace(
         subject='alice', claims={'client_id': 'oauth-browser', 'scope': 'shell:read',
                                  'exp': int(auth.time.time()) + 80},
     ))

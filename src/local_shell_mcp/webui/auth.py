@@ -264,7 +264,7 @@ async def login_ticket(request: Request) -> Response:
     if settings.auth_mode == "oauth" and request.headers.get("authorization"):
         from ..auth import _verify_oauth
 
-        request.state.principal = _verify_oauth(request, settings)
+        request.state.principal = _verify_oauth(request)
     owner, scopes, expiry = _owner(request)
     principal = getattr(request.state, "principal", None)
     client_id = getattr(principal, "claims", {}).get("client_id")
