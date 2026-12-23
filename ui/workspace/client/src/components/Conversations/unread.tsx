@@ -13,6 +13,16 @@ export function unreadMarker(snapshot: UnreadSnapshot | undefined, id: string | 
     : undefined;
 }
 
+/**
+ * Attention states the user must actually notice: a run that failed or was
+ * interrupted, and a run parked on a question, tool approval or sign-in.
+ * A completed answer is ordinary news and is acknowledged by having the chat
+ * open; these are not, because nothing about looking at the chat resolves them.
+ */
+export function isAttentionMarker(marker: string | undefined): boolean {
+  return marker?.startsWith('fail:') === true || marker?.startsWith('ask:') === true;
+}
+
 export function useUnreadQuery(enabled: boolean) {
   return useQuery({
     queryKey: key,
@@ -110,7 +120,10 @@ export function useConversationReadReceipt(conversationId: string, enabled: bool
       .fetchQuery({ queryKey: key, queryFn: fetchUnread, staleTime: 0 })
       .then((snapshot) => {
         const current = unreadMarker(snapshot, conversationId);
-        if (!cancelled && current) {
+        // Entering the chat acknowledges a completed answer and retires a
+        // manual mark (it stays "until the next visit"), but an attention
+        // state is not resolved by looking at it.
+        if (!cancelled && current && !isAttentionMarker(current)) {
           return setUnread(conversationId, false, current);
         }
       })
