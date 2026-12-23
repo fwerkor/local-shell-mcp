@@ -1830,6 +1830,50 @@ async def test_job_tail_reconciles_disappearing_pane_before_declaring_lost(
     assert result["output"] == "done\n"
 
 
+def test_idle_job_reads_skip_unchanged_store_writes(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    get_settings.cache_clear()
+    jobs_module._save_store(
+        {
+            "version": jobs_module.JOB_STORE_VERSION,
+            "jobs": [
+                {
+                    "job_id": "job-idle",
+                    "kind": "shell",
+                    "status": "succeeded",
+                    "created_at": time.time(),
+                    "updated_at": time.time(),
+                    "completed_at": time.time(),
+                    "command": "echo hi",
+                    "session_id": "s-idle",
+                    "backend": "native",
+                    "exit_code": 0,
+                }
+            ],
+        }
+    )
+    saves = {"count": 0}
+    original_save = jobs_module._save_store
+
+    def counting_save(store):
+        saves["count"] += 1
+        return original_save(store)
+
+    monkeypatch.setattr(jobs_module, "_save_store", counting_save)
+    listed = asyncio.run(list_jobs())
+    fetched = asyncio.run(get_job("job-idle"))
+    assert listed["jobs"][0]["job_id"] == "job-idle"
+    assert fetched["job"]["status"] == "succeeded"
+    assert saves["count"] == 0
+
+    with jobs_module._store_transaction() as store:
+        store["jobs"][0]["status"] = "failed"
+        store["jobs"][0]["error"] = "changed"
+    assert saves["count"] == 1
+    assert asyncio.run(get_job("job-idle"))["job"]["status"] == "failed"
+
+
 def test_idle_job_get_and_tail_skip_shell_enumeration(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
     monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
@@ -1890,7 +1934,6 @@ def test_idle_job_get_and_tail_skip_shell_enumeration(tmp_path, monkeypatch):
     fetched = asyncio.run(get_job("job-running-get"))
     assert fetched["job"]["status"] == "running"
     assert calls["count"] == 1
-
 
 @pytest.mark.asyncio
 async def test_job_list_reuses_provided_active_sessions(tmp_path, monkeypatch):
