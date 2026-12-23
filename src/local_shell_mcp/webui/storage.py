@@ -405,8 +405,8 @@ class WorkspaceRepository:
     def compact_message_history(self, owner: str, conversation_id: str, recent: int = 30) -> list[dict]:
         """Keep branch topology and usage metadata, defer historical assistant bodies.
 
-        The latest two rows remain complete for ordinary append/resume paths;
-        additional recent rows fit within a byte budget.
+        Even the latest turn must fit the byte budget. Oversized bodies
+        require explicit expansion instead of viewport-triggered hydration.
         The client hydrates visible turns and their parents before offering
         editing or regeneration. No history is modified on disk.
         """
@@ -428,13 +428,12 @@ class WorkspaceRepository:
                     ORDER BY created_at DESC,id DESC LIMIT ?
                 ), ranked AS (
                     SELECT id,
-                           row_number() OVER tail AS position,
                            sum(body_bytes) OVER tail AS total_bytes
                     FROM candidates
                     WINDOW tail AS (ORDER BY created_at DESC,id DESC
                                     ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
                 ), recent AS (
-                    SELECT id FROM ranked WHERE position <= 2 OR total_bytes <= ?
+                    SELECT id FROM ranked WHERE total_bytes <= ?
                 )
                 SELECT m.id,m.conversation_id,m.parent_id,m.role,m.metadata,
                        m.created_at,m.updated_at,
@@ -442,10 +441,13 @@ class WorkspaceRepository:
                             THEN substr(m.text,1,512) ELSE m.text END AS text,
                        CASE WHEN r.id IS NULL
                             THEN '{}' ELSE m.content END AS content,
-                       (r.id IS NULL) AS history_stub
+                       (r.id IS NULL) AS history_stub,
+                       CASE WHEN r.id IS NULL THEN
+                           length(CAST(m.text AS BLOB)) + length(CAST(m.content AS BLOB)) > ?
+                       ELSE 0 END AS oversized
                 FROM messages m LEFT JOIN recent r ON r.id=m.id
                 WHERE m.conversation_id=? ORDER BY m.created_at,m.id
-            """, (conversation_id, recent, _HISTORY_RECENT_BYTES, conversation_id)).fetchall()
+            """, (conversation_id, recent, _HISTORY_RECENT_BYTES, _HISTORY_RECENT_BYTES, conversation_id)).fetchall()
             full_rows = [row for row in rows if not row["history_stub"]]
             full = {message["messageId"]: message
                     for message in self._serialize_message_rows(db, owner, full_rows)}
@@ -492,6 +494,8 @@ class WorkspaceRepository:
                     if resources:
                         message["attachments"] = resources
                     message["historyStub"] = True
+                    if row["oversized"]:
+                        message["historyOversized"] = True
                     message["historyMetrics"] = metrics[row["id"]]
                     result.append(message)
                 else:

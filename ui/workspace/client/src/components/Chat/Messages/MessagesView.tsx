@@ -14,7 +14,7 @@ import { useChatSurface } from '~/components/Chat/Subagents/surface';
 import useThreadRows from '~/hooks/Messages/useThreadRows';
 import { steerOverlayHeightFamily } from '~/store/steer';
 import { autoScrollAtom } from '~/store/autoScroll';
-import { FLAT_THREAD, ThreadList } from './Thread';
+import { ThreadList } from './Thread';
 import { fontSizeAtom } from '~/store/fontSize';
 import MultiMessage from './MultiMessage';
 import ScrollButton from './ScrollButton';
@@ -54,7 +54,7 @@ function MessagesViewContent({
 
   const { conversationId } = conversation ?? {};
   const fileMap = useFileMapContext();
-  const threadRows = useThreadRows(FLAT_THREAD ? messages : null, conversationId, fileMap);
+  const threadRows = useThreadRows(messages, conversationId, fileMap);
 
   const { index, latestMessageDepth } = useChatContext();
   const isSubmitting = useRecoilValue(store.isSubmittingFamily(index));
@@ -66,7 +66,7 @@ function MessagesViewContent({
    *  the fact — visibly unmounting rows the user is already reading. */
   const treeConversationId = _messagesTree?.[0]?.conversationId ?? conversationId;
   const mountWindow = useProgressiveRowMount({
-    tailDepth: FLAT_THREAD ? undefined : latestMessageDepth,
+    tailDepth: messages ? undefined : latestMessageDepth,
     anchorBottom: !target && (autoScroll || isSubmitting),
     isSubmitting,
     conversationId: treeConversationId,
@@ -173,7 +173,7 @@ function MessagesViewContent({
                 <>
                   <div ref={screenshotTargetRef} data-testid="screenshot-target">
                     <RowMountProvider mountWindow={target ? null : mountWindow}>
-                      {FLAT_THREAD && threadRows ? (
+                      {threadRows ? (
                         <ThreadList
                           rows={threadRows}
                           scrollableRef={scrollableRef}

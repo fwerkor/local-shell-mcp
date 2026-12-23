@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -158,7 +159,7 @@ async def conversation_messages(request: Request):
     if request.method == "GET":
         try:
             if request.query_params.get("compact") == "1":
-                return _result(repo.compact_message_history(owner, conversation_id))
+                return await run_in_threadpool(lambda: _result(repo.compact_message_history(owner, conversation_id)))
             # The original LibreChat GET /api/messages/:conversationId endpoint
             # returns an array, unlike the paginated GET /api/messages query.
             pages = []
@@ -189,8 +190,8 @@ async def message_bodies(request: Request):
     ):
         raise HTTPException(400, detail="Expected 1 to 100 message ids")
     try:
-        return _result(_repo().message_bodies(
-            _owner(request), request.path_params["conversation_id"], ids))
+        repo, owner, cid = _repo(), _owner(request), request.path_params["conversation_id"]
+        return await run_in_threadpool(lambda: _result(repo.message_bodies(owner, cid, ids)))
     except KeyError:
         _not_found()
 
