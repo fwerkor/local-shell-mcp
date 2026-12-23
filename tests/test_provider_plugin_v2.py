@@ -76,6 +76,19 @@ class ProviderPluginV2Test(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(values["visits"], 3)
         self.assertTrue(values["cleanup"])
 
+    async def test_qoder_waits_for_the_signed_in_account_catalog(self):
+        from local_shell_mcp.webui.provider_plugins.runtime import PluginError, open_entry
+
+        async with open_entry(FIXTURE.with_name("async-qoder-v2.mjs"), timeout=5) as (host, initial):
+            self.assertEqual(initial[0]["models"][0]["id"], "ultimate")
+            params = {"provider": "qoder-cn", "auth": {
+                "type": "oauth", "access": "fixture", "refresh": "", "expires": 0}}
+            catalog = await host.call("discover", params)
+            self.assertEqual([model["id"] for model in catalog["models"]], ["qmodel_latest", "dmodel"])
+            params["auth"]["access"] = "fallback"
+            with self.assertRaises(PluginError):
+                await host.call("discover", params)
+
     async def test_http_hooks_and_wire_alias(self):
         from local_shell_mcp.webui.provider_plugins.runtime import PluginTransport
 
@@ -152,3 +165,31 @@ class ProviderPluginV2Test(unittest.IsolatedAsyncioTestCase):
             params["answers"]["pat"] = "fixture"
             self.assertEqual((await host.call("authorize", params))["method"], "auto")
             self.assertEqual((await host.call("callback", {}))["access"], "fake")
+
+    async def test_qoder_pat_diagnostics(self):
+        from local_shell_mcp.webui.provider_plugins import flows
+
+        entry = self.directory / 'pat.mjs'
+        self.manifest.write_text(json.dumps({'v2': str(entry)}))
+        entry.write_text("""
+          export default {id: 'demo', async setup(ctx) {
+            await ctx.integration.transform(editor => {
+              editor.method.update({integrationID: 'qoder-cn',
+                method: {type: 'oauth', id: 'pat', label: 'Token',
+                  form: [{type: 'string', key: 'pat', required: true}]},
+                async authorize({pat}) {
+                  return {mode: 'auto', url: 'https://example.invalid',
+                    callback: Promise.reject(Object.assign(Error('private ' + pat),
+                      {status: pat === 'fixture' ? 403 : 500}))};
+                }
+              });
+            });
+          }};
+        """)
+        for value, expected in [(' fixture ', 'pat_rejected'), ('other', 'pat_exchange')]:
+            params = {'provider': 'qoder-cn', 'method': 0, 'answers': {'pat': value}}
+            result = await flows.start('v2', params, lambda *_: 'unused')
+            identity = result['flow']
+            self.addAsyncCleanup(flows.cancel, identity)
+            await flows.get(identity).task
+            self.assertEqual(flows.status(identity), {'state': 'failed', 'name': None, 'error': expected})

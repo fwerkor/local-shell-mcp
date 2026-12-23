@@ -53,6 +53,9 @@ _RUNTIME_ERRORS = {
     "head": "Invalid provider plugin response head",
 }
 _HOST_ERRORS = {
+    "pat_rejected": "Provider rejected the personal access token",
+    "pat_profile": "Provider account lookup failed",
+    "pat_exchange": "Personal access token exchange failed",
     "operation": "Provider plugin operation failed",
     "loader": "Provider plugin authentication or loader hook failed",
     "request": "Provider plugin request preparation failed; check the endpoint and model catalog",
