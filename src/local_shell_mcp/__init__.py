@@ -1,3 +1,3 @@
 """local-shell-mcp."""
 
-__version__ = "6.1.7"
+__version__ = "6.1.8"
