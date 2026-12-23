@@ -1,5 +1,5 @@
 import type { TMessage } from 'librechat-data-provider';
-import { isHeavyHistory } from './historyWindow';
+import { isHeavyHistory, needsExpansion } from './historyWindow';
 
 const row = (message: Partial<TMessage>) => ({ message: message as TMessage });
 
@@ -31,4 +31,11 @@ describe('isHeavyHistory', () => {
     expect(isHeavyHistory([row({ text: 'x'.repeat(300_000) })])).toBe(true);
     expect(isHeavyHistory([row({ historyStub: true })])).toBe(true);
   });
+});
+
+it('does not auto-hydrate oversized previews', () => {
+  const body = { ...row({ historyStub: true }).message, historyOversized: true };
+  expect(needsExpansion(body)).toBe(true);
+  expect(needsExpansion({ ...body, historyStub: false })).toBe(false);
+  expect(needsExpansion(row({ historyStub: true }).message)).toBe(false);
 });

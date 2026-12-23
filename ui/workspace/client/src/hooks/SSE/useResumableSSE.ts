@@ -3156,7 +3156,7 @@ export default function useResumableSSE(
               const fetched = await queryClient.fetchQuery<TMessage[]>({
                 queryKey: messageQueryKey,
                 // The first stream can finish before CREATED mounts the saved-chat query.
-                queryFn: () => dataService.getMessagesByConvoId(convoId),
+                queryFn: () => dataService.getMessagesByConvoId(convoId, true),
               });
               if (!isCurrentSubscription()) {
                 return;

@@ -26,3 +26,11 @@ export function isHeavyHistory(rows: readonly Pick<ThreadRow, 'message'>[]): boo
   }
   return false;
 }
+
+export function needsExpansion(message: ThreadRow['message']): boolean {
+  return (
+    message.historyStub === true &&
+    'historyOversized' in message &&
+    message.historyOversized === true
+  );
+}

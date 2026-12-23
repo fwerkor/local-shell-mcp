@@ -8,7 +8,8 @@ import type { TMessageProps } from '~/common';
 import { toHistoryStub } from '~/utils/tokens';
 import { registerVirtualThreadCapture } from '~/hooks/Messages/virtualThreadCapture';
 import Row from './Row';
-import { isHeavyHistory } from './historyWindow';
+import useLocalize from '~/hooks/useLocalize';
+import { isHeavyHistory, needsExpansion } from './historyWindow';
 
 const RECENT_ROWS = 30;
 const INITIAL_ROWS = 16;
@@ -32,6 +33,7 @@ type RowProps = Pick<ListProps, 'currentEditId' | 'setCurrentEditId'> & {
   mounted: boolean;
   parentReady: boolean;
   failed: boolean;
+  expand?: () => void;
   retry: () => void;
 };
 
@@ -52,8 +54,10 @@ const VirtualRow = memo(function VirtualRow({
   parentReady,
   failed,
   retry,
+  expand,
   ...edit
 }: RowProps) {
+  const localize = useLocalize();
   const ref = useRef<HTMLDivElement>(null);
   const height = useRef(0);
   const previousId = useRef(row.message.messageId);
@@ -85,6 +89,15 @@ const VirtualRow = memo(function VirtualRow({
     >
       {renderBody ? (
         <Row row={row} {...edit} />
+      ) : mounted && expand ? (
+        <div id={row.message.messageId} className="message-render mx-auto max-w-3xl p-4">
+          <div className="whitespace-pre-wrap break-words">
+            {row.message.historyStub ? row.message.text : ''}
+          </div>
+          <button type="button" onClick={expand} className="text-sm underline">
+            {localize('com_ui_show_more')}
+          </button>
+        </div>
       ) : (
         <div
           id={row.message.messageId}
@@ -196,7 +209,15 @@ function List({
   const stubs = new Set(
     rows.filter((row) => row.message.historyStub).map((row) => row.message.messageId),
   );
-  const missingKey = JSON.stringify(rowIds.filter((id) => needed.has(id) && stubs.has(id)));
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const deferred = new Set(
+    rows
+      .filter(({ message }) => needsExpansion(message) && !expanded.has(message.messageId))
+      .map(({ message }) => message.messageId),
+  );
+  const missingKey = JSON.stringify(
+    rowIds.filter((id) => needed.has(id) && stubs.has(id) && !deferred.has(id)),
+  );
 
   useEffect(() => {
     const ids: string[] = JSON.parse(missingKey);
@@ -332,6 +353,15 @@ function List({
             row.message.isCreatedByUser ||
             !row.message.parentMessageId ||
             !stubs.has(row.message.parentMessageId)
+          }
+          expand={
+            deferred.has(row.message.messageId)
+              ? () => setExpanded((prev) => new Set(prev).add(row.message.messageId))
+              : !row.message.isCreatedByUser &&
+                  row.message.parentMessageId &&
+                  deferred.has(row.message.parentMessageId)
+                ? () => setExpanded((prev) => new Set(prev).add(row.message.parentMessageId!))
+                : undefined
           }
           failed={failed}
           retry={retry}
