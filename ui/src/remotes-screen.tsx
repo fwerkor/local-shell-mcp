@@ -131,12 +131,18 @@ export function RemotesScreen({
   setStatus,
   keyboardEnabled,
   onInteractionLockChange,
+  machine,
+  onMachine,
+  onMachinesChanged,
 }: {
   width: number
   height: number
   setStatus: (message: string) => void
   keyboardEnabled: boolean
   onInteractionLockChange: (locked: boolean) => void
+  machine: string
+  onMachine: (machine: string) => void
+  onMachinesChanged: () => Promise<void> | void
 }) {
   const [machines, setMachines] = useState<Machine[]>([])
   const [enabled, setEnabled] = useState(true)
@@ -227,9 +233,13 @@ export function RemotesScreen({
 
   const rename = async (newName: string) => {
     if (dialog.type !== "rename") return
+    const previous = dialog.machine.name
+    const next = newName.trim()
     try {
-      await api.remoteAction("rename", { machine: dialog.machine.name, new_name: newName.trim() })
+      await api.remoteAction("rename", { machine: previous, new_name: next })
       setDialog({ type: "none" })
+      if (machine === previous) onMachine(next)
+      await onMachinesChanged()
       await refresh(true)
     } catch (error) {
       setStatus(`Rename: ${formatError(error)}`)
@@ -294,10 +304,13 @@ export function RemotesScreen({
     if (dialog.type === "revoke") {
       if (key.name === "escape" || key.name === "n") setDialog({ type: "none" })
       if (key.name === "y" || key.name === "return") {
+        const revoked = dialog.machine.name
         void api
-          .remoteAction("revoke", { machine: dialog.machine.name })
+          .remoteAction("revoke", { machine: revoked })
           .then(async () => {
             setDialog({ type: "none" })
+            if (machine === revoked) onMachine("local")
+            await onMachinesChanged()
             await refresh(true)
           })
           .catch((error) => setStatus(`Revoke: ${formatError(error)}`))
