@@ -610,6 +610,43 @@ CREATE TABLE IF NOT EXISTS attachment_deletions (
     phase TEXT NOT NULL CHECK(phase IN ('prepared','committed')),
     created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER))
 );
+-- A follow-up turn the owner queued behind a running generation. The backend
+-- owns admission: it claims the head row when the predecessor terminalizes and
+-- starts a real generation itself. `revision` is an immutable per-conversation
+-- enqueue sequence the client orders by; `claimed` rows that cannot prove
+-- admission keep failure_code so they are never silently resent.
+CREATE TABLE IF NOT EXISTS agent_queued_turns (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    parent_message_id TEXT NOT NULL,
+    client_request_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK(status IN
+       ('queued','claimed','admitted','cancelled','dead')),
+    text TEXT NOT NULL,
+    files TEXT NOT NULL DEFAULT '[]',
+    quotes TEXT NOT NULL DEFAULT '[]',
+    manual_skills TEXT NOT NULL DEFAULT '[]',
+    code_approval_mode TEXT,
+    priority INTEGER NOT NULL DEFAULT 0,
+    expected_predecessor_created_at INTEGER,
+    -- Principal scopes captured at enqueue. Admission revalidates them against
+    -- a still-live session, so a sign-out stops an already queued turn.
+    granted_scopes TEXT NOT NULL DEFAULT '[]',
+    effective_predecessor_created_at INTEGER,
+    root_predecessor INTEGER NOT NULL DEFAULT 0,
+    failure_code TEXT,
+    failure_message TEXT,
+    admitted_run_id TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(owner,conversation_id,client_request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_agent_queued_turns_pending
+    ON agent_queued_turns(owner,conversation_id,status,revision);
+CREATE INDEX IF NOT EXISTS idx_agent_queued_turns_request
+    ON agent_queued_turns(owner,conversation_id,client_request_id);
 """
 
 _FTS_SCHEMA = """
@@ -731,6 +768,14 @@ class SQLiteDatabase:
                 db.execute("ALTER TABLE runs ADD COLUMN terminal_at INTEGER")
                 db.execute("UPDATE runs SET terminal_at=updated_at "
                            "WHERE status IN ('complete','error','aborted','interrupted')")
+            # A database created before admission scopes were captured must not
+            # silently admit queued turns with no authorization at all.
+            queued_columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(agent_queued_turns)")
+            }
+            if queued_columns and "granted_scopes" not in queued_columns:
+                db.execute("ALTER TABLE agent_queued_turns "
+                           "ADD COLUMN granted_scopes TEXT NOT NULL DEFAULT '[]'")
             if "events_compacted" not in run_columns:
                 db.execute("ALTER TABLE runs ADD COLUMN events_compacted INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX IF NOT EXISTS idx_runs_event_retention "

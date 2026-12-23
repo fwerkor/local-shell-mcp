@@ -38,6 +38,9 @@ _TASK_GUARD = asyncio.Lock()
 # Preserve durable running checkpoints only for cooperative Controller shutdown.
 # Explicit abort/disconnect cancellation keeps its existing terminal semantics.
 _SHUTDOWN_TASKS: set[asyncio.Task] = set()
+# Detached admission tasks. They outlive the generation that scheduled them, so
+# they need a strong reference, and a controller shutdown must not start new runs.
+_ADMISSION_TASKS: set[asyncio.Task] = set()
 
 
 def _safe_model_error(error: Exception) -> str:
@@ -509,6 +512,10 @@ async def _run_model(
         repo.finish(owner, generation.run_id, status="complete", text=runner.partial_text,
                     model_steps=model_steps(finished_messages, history_start), actor_lease=actor_lease,
                     title_update=title_update)
+        # The client never submits a queued follow-up itself, so a cleanly
+        # completed run must admit the next one or the row stays stuck forever.
+        # A detached task keeps admission off this run's own lease release.
+        await _admit_queued_successor(owner, generation)
     except asyncio.CancelledError:
         if wakeup_lease is not None or event_delivery_lease is not None or actor_lease is not None:
             check_wakeup_lease()
@@ -637,6 +644,40 @@ async def _start_task(owner: str, generation: Generation, profile: ProviderConfi
         _TASKS[generation.run_id] = task
         task.add_done_callback(cleanup_failed_task)
         return True
+
+
+async def _admit_queued_successor(owner: str, generation: Generation) -> None:
+    """Start the next queued turn behind a cleanly completed generation.
+
+    Admission must not delay or fail this run's own teardown, and it must not
+    inherit this run's actor lease. It is therefore a separate task whose
+    failures are logged, never raised into the finished generation.
+    """
+    from .queued_turns import QueuedTurnStore
+
+    try:
+        if not QueuedTurnStore(_database()).has_pending(owner, generation.conversation_id):
+            return
+    except Exception as exc:
+        log.warning("Queued turn lookup failed for %s (%s)", generation.run_id, type(exc).__name__)
+        return
+
+    async def admit() -> None:
+        from .queued_turn_admission import admit_next
+
+        try:
+            await admit_next(owner, generation.conversation_id,
+                             predecessor_created_at=generation.generation_created_at,
+                             predecessor_status="complete")
+        except Exception as exc:
+            # Admission already classifies its own failures durably; this only
+            # keeps an unexpected error from becoming an unretrieved task.
+            log.warning("Queued turn admission failed for %s (%s)",
+                        generation.conversation_id, type(exc).__name__)
+
+    task = asyncio.create_task(admit(), name="webui-queued-turn-" + generation.run_id)
+    _ADMISSION_TASKS.add(task)
+    task.add_done_callback(_ADMISSION_TASKS.discard)
 
 
 async def _resume_ready_oauth(owner: str, generation: Generation,
@@ -1413,7 +1454,61 @@ async def shutdown_generations() -> None:
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=2.5)
     finally:
+        # A queued turn admitted during shutdown would start a run nobody awaits.
+        for task in list(_ADMISSION_TASKS):
+            task.cancel()
         await shutdown_subagent_tasks()
+
+
+async def enqueue_queued_turn(request: Request):
+    """Durably queue a follow-up turn behind the conversation's active run.
+
+    A bounded 4xx proves the row was not committed. The client relies on that:
+    a 5xx or timeout is outcome-ambiguous and must never be treated as a
+    rejection, or the same words could be submitted twice.
+    """
+    from .queued_turns import QueuedTurnRejection, QueuedTurnStore
+
+    owner = _owner(request)
+    body = await _body(request)
+    # The versioned URL is the capability gate for preserving an approval
+    # snapshot through admission; the unversioned path must not accept one.
+    protocol_version = 2 if request.url.path.rstrip("/").endswith("/v2") else None
+    scopes, _ = _request_grant(request)
+    try:
+        result = QueuedTurnStore(_database()).enqueue(
+            owner, body, protocol_version=protocol_version,
+            granted_scopes=frozenset(scopes))
+    except QueuedTurnRejection as exc:
+        return JSONResponse(exc.body(), status_code=exc.status)
+    return JSONResponse(result, status_code=202)
+
+
+async def list_queued_turns(request: Request):
+    """Authoritative queue snapshot and known-id reconciliation channel."""
+    from .queued_turns import QueuedTurnRejection, QueuedTurnStore
+
+    owner = _owner(request)
+    conversation_id = request.query_params.get("conversationId")
+    client_request_ids = request.query_params.getlist("clientRequestIds")
+    try:
+        result = QueuedTurnStore(_database()).list(owner, conversation_id, client_request_ids)
+    except QueuedTurnRejection as exc:
+        return JSONResponse(exc.body(), status_code=exc.status)
+    return JSONResponse(result)
+
+
+async def cancel_queued_turn(request: Request):
+    """Remove a queued turn. The client requires status 'cancelled'."""
+    from .queued_turns import QueuedTurnRejection, QueuedTurnStore
+
+    owner = _owner(request)
+    queued_turn_id = request.path_params["queued_turn_id"]
+    try:
+        result = QueuedTurnStore(_database()).cancel(owner, queued_turn_id)
+    except QueuedTurnRejection as exc:
+        return JSONResponse(exc.body(), status_code=exc.status)
+    return JSONResponse(result)
 
 
 def generation_routes() -> list[Route]:
@@ -1430,6 +1525,12 @@ def generation_routes() -> list[Route]:
         Route("/api/agents/chat/steer/cancel", mutate_steer, methods=["POST"]),
         Route("/api/agents/chat/steer/arm", mutate_steer, methods=["POST"]),
         Route("/api/agents/chat/resume", resume_generation, methods=["POST"]),
+        # Must precede the {endpoint} catch-all, which would otherwise treat a
+        # queued-turns POST as a generation for an endpoint named "queued-turns".
+        Route("/api/agents/chat/queued-turns/v2", enqueue_queued_turn, methods=["POST"]),
+        Route("/api/agents/chat/queued-turns", enqueue_queued_turn, methods=["POST"]),
+        Route("/api/agents/chat/queued-turns", list_queued_turns, methods=["GET"]),
+        Route("/api/agents/chat/queued-turns/{queued_turn_id}", cancel_queued_turn, methods=["DELETE"]),
         Route("/api/agents/chat", start_generation, methods=["POST"]),
         Route("/api/agents/chat/{endpoint}", start_generation, methods=["POST"]),
     ]
