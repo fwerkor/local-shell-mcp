@@ -216,20 +216,28 @@ class SessionRuntimeManager:
             str(settings.state_dir),
         )
 
+    def _prefixed_payloads_locked(self, prefix: str) -> dict[str, bytes]:
+        store = self._state_store()
+        reader = getattr(store, "read_prefix_bytes", None)
+        if callable(reader):
+            return dict(reader(prefix))
+        payloads: dict[str, bytes] = {}
+        for key in store.list_keys(prefix):
+            raw = store.read_bytes(key)
+            if raw is not None:
+                payloads[key] = raw
+        return payloads
+
     def _ensure_loaded_locked(self) -> None:
         signature = self._storage_signature()
         if self._loaded_storage == signature:
             return
-        store = self._state_store()
         loaded_sessions: dict[str, LogicalSession] = {}
         loaded_payloads: dict[str, bytes] = {}
-        for key in store.list_keys("sessions/"):
+        for key, raw in self._prefixed_payloads_locked("sessions/").items():
             if not key.endswith(".json"):
                 continue
             try:
-                raw = store.read_bytes(key)
-                if raw is None:
-                    continue
                 payload = json.loads(raw.decode("utf-8"))
                 session = self._session_from_payload(payload)
             except (
@@ -285,14 +293,28 @@ class SessionRuntimeManager:
         if not self._uses_shared_state_backend():
             return
         refreshed: dict[str, LogicalSession] = {}
-        store = self._state_store()
-        for key in store.list_keys("sessions/"):
+        for key, raw in self._prefixed_payloads_locked("sessions/").items():
             if not key.endswith(".json"):
                 continue
             session_id = key.removeprefix("sessions/").removesuffix(".json")
-            session = self._load_session_from_store_locked(session_id)
-            if session is not None:
-                refreshed[session.session_id] = session
+            cached = self._sessions.get(session_id)
+            if cached is not None and self._session_payloads.get(session_id) == raw:
+                refreshed[cached.session_id] = cached
+                continue
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+                session = self._session_from_payload(payload)
+            except (
+                OSError,
+                UnicodeDecodeError,
+                ValueError,
+                TypeError,
+                json.JSONDecodeError,
+            ):
+                self._session_payloads.pop(session_id, None)
+                continue
+            self._session_payloads[session_id] = raw
+            refreshed[session.session_id] = session
         self._sessions = refreshed
 
     @contextlib.contextmanager

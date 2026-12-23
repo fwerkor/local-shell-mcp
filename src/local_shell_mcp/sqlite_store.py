@@ -872,6 +872,26 @@ class SQLiteStateStore:
             )
             return [row[0] for row in rows]
 
+    def read_prefix_bytes(self, prefix: str = "") -> dict[str, bytes]:
+        """Return every key under prefix with the same payload `read_bytes` would."""
+        with self.database.connect() as db:
+            rows = db.execute(
+                "SELECT key, value FROM state WHERE key>=? AND instr(key,?)=1 ORDER BY key",
+                (prefix, prefix),
+            ).fetchall()
+            chunks = db.execute(
+                "SELECT key, value FROM state_append_chunks "
+                "WHERE key>=? AND instr(key,?)=1 ORDER BY key, id",
+                (prefix, prefix),
+            ).fetchall()
+        payloads = {str(row[0]): bytes(row[1]) for row in rows}
+        extras: dict[str, list[bytes]] = {}
+        for key, value in chunks:
+            extras.setdefault(str(key), []).append(bytes(value))
+        for key, parts in extras.items():
+            payloads[key] = payloads.get(key, b"") + b"".join(parts)
+        return payloads
+
     @contextlib.contextmanager
     def lock(self, key: str) -> Iterator[None]:
         """Reentrant local locking plus cross-process advisory lock for transactions."""

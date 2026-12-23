@@ -490,6 +490,10 @@ def test_shared_backend_skips_reparsing_unchanged_session_payloads(tmp_path, mon
         assert first[0]["session_id"] == session_id
         assert second[0]["objective"] == "Cached task"
         assert parses["count"] == 0
+        shared_store.write_bytes("sessions/notes.txt", b"ignore")
+        shared_store.write_bytes("sessions/broken.json", b"{")
+        skipped = manager.list_sessions(subject="user")
+        assert [item["session_id"] for item in skipped] == [session_id]
     finally:
         get_settings.cache_clear()
         clear_memory_state()
@@ -1472,3 +1476,75 @@ def test_continuation_abandon_expires_idle_session(tmp_path):
 
     assert manager.abandon_plan_continuation(session_id, claim["claim_id"]) is False
     assert manager.get(session_id)["status"] == "stale"
+
+
+def test_sqlite_list_sessions_sees_updates_from_another_manager(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND", "sqlite")
+    get_settings.cache_clear()
+    try:
+        first = SessionRuntimeManager()
+        second = SessionRuntimeManager()
+        started = first.manage("user", action="start", objective="Shared sqlite task")
+        session_id = started["session_id"]
+        listed = second.list_sessions(subject="user")
+        assert [item["session_id"] for item in listed] == [session_id]
+        first.manage("user", action="report", session_id=session_id, summary="from first")
+        refreshed = second.list_sessions(subject="user")
+        assert refreshed[0]["progress"]["summary"] == "from first"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_list_sessions_falls_back_when_store_cannot_batch_read(tmp_path, monkeypatch):
+    clear_memory_state()
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / ".state"))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND", "redis")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND_URL", "redis://state.test/0")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_BACKEND_PREFIX", "session-list-fallback-test")
+    get_settings.cache_clear()
+    shared_store = MemoryStateStore("session-list-fallback-test")
+
+    class UnbatchedStore:
+        def __init__(self, delegate):
+            self.delegate = delegate
+
+        def list_keys(self, prefix=""):
+            keys = self.delegate.list_keys(prefix)
+            if prefix == "sessions/":
+                return [*keys, "sessions/gone.json", "sessions/notes.txt"]
+            return keys
+
+        def read_bytes(self, key):
+            if key == "sessions/gone.json":
+                return None
+            return self.delegate.read_bytes(key)
+
+        def write_bytes(self, key, value):
+            return self.delegate.write_bytes(key, value)
+
+        def delete(self, key):
+            return self.delegate.delete(key)
+
+        def lock(self, key):
+            return self.delegate.lock(key)
+
+    monkeypatch.setattr(
+        "local_shell_mcp.session_runtime.get_state_store",
+        lambda: UnbatchedStore(shared_store),
+    )
+    try:
+        manager = SessionRuntimeManager()
+        started = manager.manage("user", action="start", objective="Fallback task")
+        listed = manager.list_sessions(subject="user")
+        assert listed[0]["session_id"] == started["session_id"]
+        assert listed[0]["objective"] == "Fallback task"
+        shared_store.write_bytes("sessions/notes.txt", b"ignore")
+        shared_store.write_bytes("sessions/broken.json", b"{")
+        refreshed = manager.list_sessions(subject="user")
+        assert [item["session_id"] for item in refreshed] == [started["session_id"]]
+    finally:
+        get_settings.cache_clear()
+        clear_memory_state()
