@@ -29,6 +29,38 @@ log = logging.getLogger(__name__)
 _TERMINAL = frozenset({"complete", "aborted", "error", "interrupted"})
 _MAX_PROMPT_BYTES = 128 * 1024
 
+# Unread marker prefixes. A completed answer (`run:`) is ordinary news and may
+# be acknowledged by simply having the chat open. The other two are attention
+# states the user must actually notice, so viewing the chat never clears them:
+# a failed or interrupted run (`fail:`) and a run parked on a question, tool
+# approval or sign-in (`ask:`). They retire only when the underlying condition
+# is resolved or the user marks the conversation read by hand. `manual:` is the
+# user's own mark and always wins over anything a run writes.
+RUN_MARKER = "run:"
+FAIL_MARKER = "fail:"
+ASK_MARKER = "ask:"
+
+
+def _raise_attention(db: Any, conversation_id: str, marker: str) -> None:
+    """Record an attention state without overriding an explicit manual mark."""
+    db.execute(
+        "UPDATE conversations SET unread_marker="
+        "CASE WHEN unread_marker LIKE 'manual:%' THEN unread_marker ELSE ? END "
+        "WHERE id=?",
+        (marker, conversation_id),
+    )
+
+
+def _retire_attention(db: Any, conversation_id: str, marker: str) -> None:
+    """Clear exactly the marker a resolved interrupt wrote, never a newer one."""
+    db.execute("UPDATE conversations SET unread_marker=NULL WHERE id=? AND unread_marker=?",
+               (conversation_id, marker))
+
+
+def _ask_marker(run_id: str, pending: Any) -> str:
+    action_id = pending.get("actionId") if isinstance(pending, dict) else None
+    return ASK_MARKER + run_id + ":" + (action_id if isinstance(action_id, str) else "")
+
 
 @dataclass(frozen=True)
 class Generation:
@@ -445,6 +477,10 @@ class GenerationStore:
             db.execute("INSERT INTO generation_events(run_id,data) VALUES(?,?)",
                        (run_id, _json({"event": "on_pending_action",
                                         "data": self.client_pending_action(pending)})))
+            # A parked question/approval waits on the user, not on the model.
+            # Surface it as an attention state so a chat left open in another
+            # pane still reports that it needs an answer.
+            _raise_attention(db, row["conversation_id"], _ask_marker(run_id, pending))
             return True
 
     def pause_for_oauth(self, owner: str, run_id: str, pending: dict,
@@ -503,6 +539,9 @@ class GenerationStore:
             # OAuth is presented by the retained React ToolCall component;
             # do not inject the Ask User/Approval pending-action UI here.
             db.execute("INSERT INTO generation_events(run_id,data) VALUES(?,?)", (run_id, _json(auth_delta)))
+            # Sign-in is a human step too: the run cannot continue until the
+            # user acts, so it must not look like ordinary in-progress work.
+            _raise_attention(db, row["conversation_id"], _ask_marker(run_id, pending))
             return True
 
     def claim_oauth(self, owner: str, run_id: str, action_id: str, call_id: str,
@@ -535,6 +574,8 @@ class GenerationStore:
             state.pop("pendingAction")
             db.execute("UPDATE runs SET state=?,status='running',updated_at=? WHERE id=?",
                        (_json(state), _now(), run_id))
+            # The user signed in, so this pause no longer waits on anyone.
+            _retire_attention(db, row["conversation_id"], _ask_marker(run_id, pending))
             # Clear the sign-in button using the retained React delta shape.
             # The prior URL remains in the immutable SSE log for audit/replay.
             step_id = payload.get("step_id")
@@ -663,6 +704,9 @@ class GenerationStore:
             state["partialText"] = partial_text
             db.execute("UPDATE runs SET state=?,status='running',updated_at=? WHERE id=?",
                        (_json(state), _now(), run_id))
+            # The user answered, so the attention state is resolved. Retire only
+            # the exact marker this pause wrote; a newer interrupt must survive.
+            _retire_attention(db, row["conversation_id"], _ask_marker(run_id, pending))
             return self._run(row), history, partial_text
 
     def pause_for_approval(self, owner: str, run_id: str, pending: dict,
@@ -713,6 +757,8 @@ class GenerationStore:
             # after the claim must not erase the paused model continuation.
             db.execute("UPDATE runs SET state=?,status='running',updated_at=? WHERE id=?",
                        (_json(state), _now(), run_id))
+            # The user reviewed the batch, so this pause is resolved.
+            _retire_attention(db, row["conversation_id"], _ask_marker(run_id, pending))
             resumed = self._run({**dict(row), "status": "running"})
             return resumed, history, prior, batch
 
@@ -754,6 +800,8 @@ class GenerationStore:
                 state.pop("pendingAction")
                 db.execute("UPDATE runs SET state=?,status='running',updated_at=? WHERE id=?",
                            (_json(state), _now(), run_id))
+                # The re-submitted answer resolves the re-parked pause.
+                _retire_attention(db, row["conversation_id"], _ask_marker(run_id, pending))
             return (self._run({**dict(row), "status": "running"}), history,
                     state.get("partialText", ""), batch,
                     claim["pendingAction"].get("namespace", ""))
@@ -785,6 +833,8 @@ class GenerationStore:
                 state["pendingAction"] = pending
                 db.execute("UPDATE runs SET state=?,status='requires_action',updated_at=? WHERE id=?",
                            (_json(state), _now(), row["id"]))
+                # Parking again means the user is being asked again.
+                _raise_attention(db, row["conversation_id"], _ask_marker(row["id"], pending))
                 # Rewind to the text prefix in the *latest durable model
                 # checkpoint*, not the older human-pause state. A continuation
                 # can complete more model/tool turns before crashing, and those
@@ -2050,11 +2100,16 @@ class GenerationStore:
                 run_state.pop("approvedToolBatch", None)
             db.execute("UPDATE runs SET status=?,state=?,updated_at=?,terminal_at=? WHERE id=?",
                        (status, _json(run_state), now, now, run_id))
+            # A failed or interrupted run is an attention state, not ordinary
+            # news: its distinct prefix keeps an open chat from silently
+            # acknowledging it the way a completed answer is acknowledged.
             unread = db.execute(
                 "UPDATE conversations SET updated_at=?,unread_marker="
                 "CASE WHEN unread_marker LIKE 'manual:%' THEN ? ELSE ? END "
                 "WHERE id=? RETURNING unread_marker",
-                (now, "manual:" + run_id, "run:" + run_id, generation.conversation_id),
+                (now, "manual:" + run_id,
+                 (FAIL_MARKER if status in {"error", "interrupted"} else RUN_MARKER) + run_id,
+                 generation.conversation_id),
             ).fetchone()["unread_marker"]
             if status == "complete" and title_update is not None:
                 # A manual rename or changed preference during the auxiliary
@@ -2137,6 +2192,8 @@ class GenerationStore:
                             state.pop("oauthResume")
                             db.execute("UPDATE runs SET state=?,status='requires_action',updated_at=? WHERE id=?",
                                        (_json(state), _now(), row["id"]))
+                            # Recovered sign-in park: the user still has to act.
+                            _raise_attention(db, row["conversation_id"], _ask_marker(row["id"], pending))
                             recovered += 1
                             continue
             if self.finish(row["owner"], row["id"], status="interrupted",

@@ -24,7 +24,7 @@ import UnpinButton from './UnpinButton';
 import RenameForm from './RenameForm';
 import ConvoLink from './ConvoLink';
 import store from '~/store';
-import { useConversationUnread } from './unread';
+import { isAttentionMarker, useConversationUnread } from './unread';
 
 interface ConversationProps {
   conversation: TConversation;
@@ -52,6 +52,10 @@ function Conversation({
   keyShortcuts,
 }: ConversationProps) {
   const { marker: unreadMarker, setUnread } = useConversationUnread(conversation.conversationId);
+  /* A parked question, approval or sign-in reports the chat as active, so the
+     row shows a spinner instead of its menu. The run is nevertheless waiting on
+     the user, not the model, and must still be visible as needing attention. */
+  const needsAttention = isAttentionMarker(unreadMarker);
   const params = useParams();
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -259,7 +263,17 @@ function Conversation({
       return;
     }
 
-    if (currentConvoId === conversationId && !isPopoverActive && conversationId && unreadMarker) {
+    /* Clicking the chat you are already reading acknowledges a completed
+       answer. It must not clear a failure or a parked question: re-selecting
+       the row resolves neither, so those retire only by being resolved or by
+       an explicit "Mark as read". */
+    if (
+      currentConvoId === conversationId &&
+      !isPopoverActive &&
+      conversationId &&
+      unreadMarker &&
+      !needsAttention
+    ) {
       void setUnread(conversationId, false, unreadMarker).catch(() => {});
     }
     if (currentConvoId === conversationId || isPopoverActive) {
@@ -399,7 +413,7 @@ function Conversation({
       {isSharedBadgeVisible && (
         <Link2 className="icon-sm mr-1 shrink-0 text-text-secondary" aria-hidden="true" />
       )}
-      {unreadMarker && !isGenerating && !renaming && (
+      {unreadMarker && (needsAttention || !isGenerating) && !renaming && (
         <span
           role="img"
           aria-label={localize('com_ui_convo_unread')}

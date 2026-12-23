@@ -67,10 +67,11 @@ jest.mock('./RenameForm', () => ({
 }));
 jest.mock('./UnpinButton', () => ({ __esModule: true, default: () => null }));
 
-function renderConversation(unread = false) {
+function renderConversation(unread: boolean | string = false, isGenerating = false) {
+  const marker = typeof unread === 'string' ? unread : 'manual:1';
   return render(
     <UnreadProvider
-      value={{ snapshot: { unread: unread ? { 'chat-1': 'manual:1' } : {} }, setUnread: jest.fn() }}
+      value={{ snapshot: { unread: unread ? { 'chat-1': marker } : {} }, setUnread: jest.fn() }}
     >
       <Conversation
         conversation={
@@ -80,6 +81,7 @@ function renderConversation(unread = false) {
         }
         retainView={jest.fn()}
         toggleNav={jest.fn()}
+        isGenerating={isGenerating}
       />
     </UnreadProvider>,
   );
@@ -100,6 +102,21 @@ describe('conversation row context menu', () => {
   it('renders a small blue unread indicator for an unread conversation', () => {
     renderConversation(true);
     expect(screen.getByRole('img', { name: 'com_ui_convo_unread' })).toHaveClass('bg-blue-500');
+  });
+
+  it('keeps a completed answer hidden while generating but shows attention states', () => {
+    // An ordinary completion stays hidden behind the generating spinner.
+    const ordinary = renderConversation('run:1', true);
+    expect(screen.queryByRole('img', { name: 'com_ui_convo_unread' })).toBeNull();
+    ordinary.unmount();
+
+    // A parked question waits on the user, not the model: the run reports as
+    // active, so the dot would otherwise be hidden exactly when it matters.
+    for (const marker of ['ask:run_1:action_1', 'fail:run_1']) {
+      const view = renderConversation(marker, true);
+      expect(screen.getByRole('img', { name: 'com_ui_convo_unread' })).toBeInTheDocument();
+      view.unmount();
+    }
   });
   it('intercepts the browser menu and opens the existing actions at the mouse position', () => {
     renderConversation();
