@@ -14,7 +14,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .audit import audit
-from .settings import Settings, get_settings
+from .settings import get_settings
 from .ui_security import (
     has_valid_cli_local_token,
     is_loopback_connection,
@@ -239,7 +239,7 @@ def _is_cross_origin_request(request: Request) -> bool:
     return origin.rstrip("/") != expected
 
 
-def _verify_oauth(request: Request, settings: Settings) -> Principal:
+def _verify_oauth(request: Request) -> Principal:
     from .oauth import ALL_OAUTH_SCOPES, public_base_url, validate_bearer_token
 
     token = _extract_token(request)
@@ -352,7 +352,7 @@ def verify_request(request: Request) -> Principal:
     ):
         return Principal(email="localhost", subject="localhost", claims={"auth": "localhost-bypass"})
     if settings.auth_mode == "oauth":
-        principal = _verify_oauth(request, settings)
+        principal = _verify_oauth(request)
     else:
         raise HTTPException(status_code=500, detail=f"Unsupported auth_mode: {settings.auth_mode}")
     if not path.startswith(HUMAN_UI_API_PREFIX):
@@ -509,7 +509,7 @@ class AuthMiddleware:
             request = Request(scope, receive)
             if _extract_token(request):
                 try:
-                    request.state.principal = _verify_oauth(request, get_settings())
+                    request.state.principal = _verify_oauth(request)
                 except HTTPException:
                     # Expired or invalid credentials still get the anonymous
                     # config; no private feature flags are exposed.

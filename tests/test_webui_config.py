@@ -121,7 +121,7 @@ async def test_startup_config_real_auth_middleware_preserves_optional_identity(t
     monkeypatch.setattr(routes, "get_settings", lambda: settings)
     monkeypatch.setattr(auth, "get_settings", lambda: settings)
 
-    def verify(request, _settings):
+    def verify(request):
         token = request.headers.get("authorization")
         if token not in {"Bearer alice", "Bearer bob"}:
             raise HTTPException(401, detail="Invalid bearer")
