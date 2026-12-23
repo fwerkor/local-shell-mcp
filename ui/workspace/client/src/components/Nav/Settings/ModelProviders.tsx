@@ -546,7 +546,11 @@ export default function ModelProviders() {
                       || editor.original.auth_method || editor.original.provider_plugin))}
                     onChange={(event) => {
                     const provider = event.target.value as Kind;
-                    setDraft({ ...draft, provider, base: kinds.find((kind) => kind.value === provider)?.defaultUrl ?? '' });
+                    const previousDefault = kinds.find((kind) => kind.value === draft.provider)?.defaultUrl ?? '';
+                    const nextDefault = kinds.find((kind) => kind.value === provider)?.defaultUrl ?? '';
+                    const current = draft.base.trim().replace(/\/+$/, '');
+                    const keepCustom = Boolean(current) && current !== previousDefault.replace(/\/+$/, '');
+                    setDraft({ ...draft, provider, base: keepCustom ? draft.base : nextDefault });
                   }}>
                     {kinds.map((kind) => <option key={kind.value} value={kind.value}>{localize(kind.label)}</option>)}
                   </select>
