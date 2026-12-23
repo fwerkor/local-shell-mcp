@@ -9,6 +9,7 @@ turn, and a cleanly completed run actually admits the next one.
 from __future__ import annotations
 
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -568,3 +569,192 @@ async def test_admission_rejects_missing_agent(queued_env, monkeypatch):
         rows = QueuedTurnStore(generation_routes._database()).list("local", cid, ["agent"])["queuedTurns"]
         assert rows[0]["status"] == "dead"
         assert "no longer exists" in rows[0]["failure"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_admission_replays_quote_file_and_skill_payload(queued_env, monkeypatch):
+    """A queued turn must reach the model with its quotes, files and skills."""
+    from local_shell_mcp.webui import queued_turn_admission
+
+    captured: list[dict] = []
+
+    async def fake_model(*args, **kwargs):
+        captured.append(args[1])
+        yield "replayed"
+
+    monkeypatch.setattr(generation_routes, "provider_config", lambda *_: ProviderConfig(
+        "openai", "mock", "http://127.0.0.1:11434/v1/chat/completions", ""))
+    monkeypatch.setattr(generation_routes, "stream_model_with_tools", fake_model)
+    monkeypatch.setattr(queued_turn_admission, "_live_session_scopes", _all_scopes)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        with generation_routes._database().connect() as db:
+            db.execute(
+                "INSERT INTO attachments(id,owner,name,path,content_type,metadata,created_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("file-2", "local", "note.txt", "/tmp/note.txt", "text/plain", "{}", 1),
+            )
+            db.execute(
+                "INSERT INTO webui_skills(id,owner,name,record,version,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("skill-a", "local", "queued-skill", json.dumps({
+                    "description": "A queued skill", "body": "Follow this queued instruction.",
+                    "frontmatter": {"user-invocable": True}}), 1, 1, 1),
+            )
+            db.commit()
+        enqueue = await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "rich", "text": "use these",
+            "files": [{"file_id": "file-2"}], "quotes": ["quoted line"],
+            "manualSkills": ["skill-a"],
+        })
+        assert enqueue.status_code == 202, enqueue.text
+        assert await queued_turn_admission.admit_next(
+            "local", cid, predecessor_created_at=7, predecessor_status="complete") is True
+        for _ in poll_until_deadline(30):
+            if captured:
+                break
+            await asyncio.sleep(0.05)
+        assert captured, "the admitted run never reached the model"
+        history = json.dumps(captured[0], ensure_ascii=False)
+        assert "use these" in history
+        # The quote is applied with the same shape a steer uses.
+        assert "> quoted line" in history
+        assert "file-2" in history
+        # The manually selected Skill body is rendered into this single turn.
+        assert "Follow this queued instruction." in history
+        from local_shell_mcp.webui.queued_turns import QueuedTurnStore
+
+        assert QueuedTurnStore(generation_routes._database()).list(
+            "local", cid, ["rich"])["queuedTurns"][0]["status"] == "admitted"
+
+
+@pytest.mark.asyncio
+async def test_admission_reuses_an_existing_generation_for_the_same_id(queued_env, monkeypatch):
+    """A retried admission must adopt the run its idempotency key already owns."""
+    from local_shell_mcp.webui import queued_turn_admission
+    from local_shell_mcp.webui.queued_turns import QueuedTurnStore
+
+    monkeypatch.setattr(queued_turn_admission, "_live_session_scopes", _all_scopes)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        receipt = (await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "reused", "text": "already admitted once",
+        })).json()["receipt"]
+        store = QueuedTurnStore(generation_routes._database())
+        # A run already owns this clientRequestId, so begin() returns it as
+        # not-fresh instead of creating a second billed generation.
+        with generation_routes._database().connect() as db:
+            db.execute(
+                "INSERT INTO runs(id,conversation_id,status,state,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?)",
+                ("run_existing", cid, "complete",
+                 json.dumps({"userMessageId": "seed-user", "responseMessageId": "r1",
+                             "generationCreatedAt": 42, "clientRequestId": "reused",
+                             "generationProtocolVersion": 2, "model": "mock",
+                             "provider": "openai", "sampling": {}}), 1, 1),
+            )
+            db.execute("INSERT INTO generation_requests(owner,client_request_id,run_id) "
+                       "VALUES(?,?,?)", ("local", "reused", "run_existing"))
+            db.commit()
+        assert await queued_turn_admission.admit_next(
+            "local", cid, predecessor_created_at=42, predecessor_status="complete") is False
+        rows = store.list("local", cid, ["reused"])["queuedTurns"]
+        # It adopts the existing run rather than starting a duplicate.
+        assert rows[0]["status"] == "admitted"
+        with generation_routes._database().connect() as db:
+            run_id = db.execute("SELECT admitted_run_id FROM agent_queued_turns WHERE id=?",
+                                (receipt["queuedTurnId"],)).fetchone()[0]
+        assert run_id == "run_existing"
+
+
+@pytest.mark.asyncio
+async def test_started_false_marks_the_row_indeterminate(queued_env, monkeypatch):
+    """A created-but-unstarted run must not be released or re-admitted."""
+    from local_shell_mcp.webui import queued_turn_admission
+    from local_shell_mcp.webui.queued_turns import QueuedTurnStore
+
+    monkeypatch.setattr(queued_turn_admission, "_live_session_scopes", _all_scopes)
+
+    async def not_started(*args, **kwargs):
+        return False
+
+    monkeypatch.setattr(generation_routes, "_start_task", not_started)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": "unstarted", "text": "created but never ran",
+        })
+        assert await queued_turn_admission.admit_next(
+            "local", cid, predecessor_created_at=1, predecessor_status="complete") is False
+        rows = QueuedTurnStore(generation_routes._database()).list(
+            "local", cid, ["unstarted"])["queuedTurns"]
+        assert rows[0]["status"] == "claimed"
+        assert rows[0]["failure"]["code"] == "ADMISSION_INDETERMINATE"
+        assert "could not be started" in rows[0]["failure"]["message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason,expect_echo", [
+    ("A model channel is not configured", True),
+    ("Rejected: https://gateway.example.invalid/v1 and sk-secretvalue123", False),
+    ("Cannot read /root/private/config", False),
+    ("api_key was rejected", False),
+])
+async def test_rejection_reason_never_leaks_urls_paths_or_credentials(
+        queued_env, monkeypatch, reason, expect_echo):
+    from local_shell_mcp.webui import queued_turn_admission
+    from local_shell_mcp.webui.queued_turns import QueuedTurnStore
+
+    monkeypatch.setattr(queued_turn_admission, "_live_session_scopes", _all_scopes)
+
+    async def reject(*args, **kwargs):
+        raise ValueError(reason)
+
+    monkeypatch.setattr(generation_routes, "_start_task", reject)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        await client.post("/api/agents/chat/queued-turns", json={
+            "conversationId": cid, "parentMessageId": "seed-assistant",
+            "clientRequestId": f"reason-{expect_echo}-{len(reason)}", "text": "x",
+        })
+        assert await queued_turn_admission.admit_next(
+            "local", cid, predecessor_created_at=1, predecessor_status="complete") is False
+        rows = QueuedTurnStore(generation_routes._database()).list(
+            "local", cid, [f"reason-{expect_echo}-{len(reason)}"])["queuedTurns"]
+        message = rows[0]["failure"]["message"]
+        assert rows[0]["status"] == "dead"
+        if expect_echo:
+            assert reason in message
+        else:
+            # A URL, path or credential marker must never reach the owner.
+            assert reason not in message
+            assert "ValueError" in message
+
+
+@pytest.mark.asyncio
+async def test_malformed_stored_scopes_are_treated_as_no_authority(queued_env):
+    """A corrupted scope column must never widen a queued turn's authority."""
+    from local_shell_mcp.webui import queued_turn_admission
+
+    class Row(dict):
+        def __getitem__(self, key):
+            return self.get(key)
+
+    for stored in ("not-json", '{"a": 1}', "null", "[1, 2]"):
+        assert queued_turn_admission._stored_scopes(Row(granted_scopes=stored)) == frozenset()
+    assert queued_turn_admission._stored_scopes(
+        Row(granted_scopes='["shell:read", 5, "shell:write"]')) == frozenset(
+        {"shell:read", "shell:write"})
+
+
+@pytest.mark.asyncio
+async def test_admission_without_any_pending_row_is_a_no_op(queued_env):
+    from local_shell_mcp.webui.queued_turn_admission import admit_next
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
+        cid = await _seed(client)
+        assert await admit_next("local", cid, predecessor_created_at=1,
+                                predecessor_status="complete") is False
