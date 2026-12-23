@@ -255,7 +255,7 @@ export function TerminalsScreen({
         const terminal = await api.terminalRead(targetMachine, targetSession, Math.max(300, height * 8), controller.signal)
         if (!isCurrent()) return
         if (scrollOffsetRef.current > 0) pendingOutputRef.current = terminal.output
-        else setOutput(terminal.output)
+        else setOutput((current) => (current === terminal.output ? current : terminal.output))
         setOutputScope(targetScope)
         setOutputError(null)
       } catch (error) {
