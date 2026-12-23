@@ -54,6 +54,7 @@ MANAGED_JOB_STORE_RETRY_ATTEMPTS = 2
 MANAGED_DEFERRED_UPDATE_VERSION = 1
 MANAGED_DEFERRED_APPLIED_KEY = "managed_deferred_update_ids"
 TERMINAL_STATUSES = {"succeeded", "failed", "exited", "stopped", "lost"}
+_REFRESHABLE_JOB_STATUSES = frozenset({"starting", "running", "stopping", "retrying"})
 # Tmux can briefly stop listing a finished session while its runner is
 # publishing the atomic completion receipt. Do not permanently classify
 # that short handoff as a lost job.
@@ -968,11 +969,18 @@ async def _reconcile_cancelled_shell_stop(
             _clear_job_operation(job)
 
 
+def _jobs_need_shell_refresh(store: dict[str, Any]) -> bool:
+    return any(
+        isinstance(job, dict) and str(job.get("status") or "") in _REFRESHABLE_JOB_STATUSES
+        for job in store.get("jobs", [])
+    )
+
+
 def _refresh_job_status(
     job: dict[str, Any], active_sessions: set[str], now: float | None = None
 ) -> dict[str, Any]:
     status = str(job.get("status") or "unknown")
-    if status not in {"starting", "running", "stopping", "retrying"}:
+    if status not in _REFRESHABLE_JOB_STATUSES:
         return job
 
     updated = now or _utc()
@@ -1727,78 +1735,88 @@ async def list_jobs(
 ) -> dict[str, Any]:
     limit = max(1, min(int(limit), JOB_LIST_MAX_LIMIT))
     offset = max(0, int(offset))
-    active = (
-        set()
-        if get_settings().disable_local
-        else _active_session_ids(await list_shells())
-    )
-    now = _utc()
-    with _store_transaction() as store:
-        jobs = [_refresh_job_status(job, active, now) for job in store.get("jobs", [])]
-        store["jobs"] = jobs
-        _prune_store(store)
-        jobs = store["jobs"]
-        visible_jobs = (
-            [job for job in jobs if job.get("kind") == "managed"]
-            if get_settings().disable_local
-            else jobs
-        )
-        candidates = [
-            job
-            for job in visible_jobs
-            if include_finished or job.get("status") not in TERMINAL_STATUSES
-        ]
-        candidates.sort(
-            key=lambda job: (
-                job.get("status") not in TERMINAL_STATUSES,
-                float(job.get("created_at") or 0),
-            ),
-            reverse=True,
-        )
-        total = len(candidates)
-        counts: dict[str, int] = {}
-        known_statuses = TERMINAL_STATUSES | {"starting", "running", "stopping", "retrying"}
-        for job in visible_jobs:
-            status = str(job.get("status") or "unknown")
-            status = status if status in known_statuses else "unknown"
-            counts[status] = counts.get(status, 0) + 1
-
-        recent_failures = (
-            [
-                _job_list_summary(job)
-                for job in sorted(
-                    (
-                        job for job in visible_jobs
-                        if job.get("status") in {"failed", "lost"}
-                        and now - float(job.get("updated_at") or job.get("created_at") or 0) <= 86_400
+    disable_local = get_settings().disable_local
+    listed_shells = disable_local
+    active: set[str] = set()
+    if not disable_local and _jobs_need_shell_refresh(_load_store()):
+        active = _active_session_ids(await list_shells())
+        listed_shells = True
+    while True:
+        now = _utc()
+        retry_shell_list = False
+        with _store_transaction() as store:
+            if not listed_shells and _jobs_need_shell_refresh(store):
+                retry_shell_list = True
+            else:
+                jobs = [_refresh_job_status(job, active, now) for job in store.get("jobs", [])]
+                store["jobs"] = jobs
+                _prune_store(store)
+                jobs = store["jobs"]
+                visible_jobs = (
+                    [job for job in jobs if job.get("kind") == "managed"]
+                    if disable_local
+                    else jobs
+                )
+                candidates = [
+                    job
+                    for job in visible_jobs
+                    if include_finished or job.get("status") not in TERMINAL_STATUSES
+                ]
+                candidates.sort(
+                    key=lambda job: (
+                        job.get("status") not in TERMINAL_STATUSES,
+                        float(job.get("created_at") or 0),
                     ),
-                    key=lambda job: float(job.get("updated_at") or job.get("created_at") or 0),
                     reverse=True,
-                )[:3]
-            ]
-            if include_recent_failures
-            else None
-        )
-        extra = {"recent_failures": recent_failures} if recent_failures is not None else {}
-        rows: list[dict[str, Any]] = []
-        page_start = min(offset, total)
-        for job in candidates[page_start : page_start + limit]:
-            row = _job_list_summary(job)
-            new_returned = len(rows) + 1
-            next_offset = page_start + new_returned
-            candidate_response = {
-                "jobs": [*rows, row],
-                "counts": counts,
-                "total": total,
-                "returned": new_returned,
-                "offset": page_start,
-                "next_offset": next_offset if next_offset < total else None,
-                "truncated": next_offset < total,
-                **extra,
-            }
-            if len(json.dumps(candidate_response, ensure_ascii=True).encode("utf-8")) > JOB_LIST_MAX_RESPONSE_BYTES:
-                break
-            rows.append(row)
+                )
+                total = len(candidates)
+                counts: dict[str, int] = {}
+                known_statuses = TERMINAL_STATUSES | set(_REFRESHABLE_JOB_STATUSES)
+                for job in visible_jobs:
+                    status = str(job.get("status") or "unknown")
+                    status = status if status in known_statuses else "unknown"
+                    counts[status] = counts.get(status, 0) + 1
+
+                recent_failures = (
+                    [
+                        _job_list_summary(job)
+                        for job in sorted(
+                            (
+                                job for job in visible_jobs
+                                if job.get("status") in {"failed", "lost"}
+                                and now - float(job.get("updated_at") or job.get("created_at") or 0) <= 86_400
+                            ),
+                            key=lambda job: float(job.get("updated_at") or job.get("created_at") or 0),
+                            reverse=True,
+                        )[:3]
+                    ]
+                    if include_recent_failures
+                    else None
+                )
+                extra = {"recent_failures": recent_failures} if recent_failures is not None else {}
+                rows: list[dict[str, Any]] = []
+                page_start = min(offset, total)
+                for job in candidates[page_start : page_start + limit]:
+                    row = _job_list_summary(job)
+                    new_returned = len(rows) + 1
+                    next_offset = page_start + new_returned
+                    candidate_response = {
+                        "jobs": [*rows, row],
+                        "counts": counts,
+                        "total": total,
+                        "returned": new_returned,
+                        "offset": page_start,
+                        "next_offset": next_offset if next_offset < total else None,
+                        "truncated": next_offset < total,
+                        **extra,
+                    }
+                    if len(json.dumps(candidate_response, ensure_ascii=True).encode("utf-8")) > JOB_LIST_MAX_RESPONSE_BYTES:
+                        break
+                    rows.append(row)
+        if not retry_shell_list:
+            break
+        active = _active_session_ids(await list_shells())
+        listed_shells = True
 
     returned = len(rows)
     next_offset = page_start + returned
