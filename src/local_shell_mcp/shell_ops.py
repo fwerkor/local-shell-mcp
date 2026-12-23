@@ -1022,6 +1022,20 @@ async def _native_read_shell(session_id: str, lines: int = 200) -> dict:
     return {"session_id": session_id, "output": output}
 
 
+def _kill_native_process_group(proc: asyncio.subprocess.Process) -> None:
+    """Escalate to SIGKILL without waiting when a timed stop is abandoned."""
+    if proc.returncode is not None:
+        return
+    if sys.platform == "win32":
+        with suppress(OSError):
+            proc.kill()
+        return
+    with suppress(ProcessLookupError, PermissionError, OSError):
+        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    with suppress(OSError):
+        proc.kill()
+
+
 async def _native_stop_process(proc: asyncio.subprocess.Process) -> str:
     if proc.returncode is not None:
         return ""
@@ -1058,7 +1072,13 @@ async def _native_kill_shell(session_id: str) -> dict:
         audit("shell_kill", session=session_id, ok=True, backend="native")
         return {"session_id": session_id, "killed": True, "stderr": ""}
     _NATIVE_SHELL_SESSIONS.pop(session_id)
-    stderr = await _native_stop_process(session.process)
+    try:
+        stderr = await _native_stop_process(session.process)
+    except asyncio.CancelledError:
+        # A shutdown timeout may abandon the graceful stop; escalate so the
+        # already-untracked shell does not keep running.
+        _kill_native_process_group(session.process)
+        raise
     for reader in session.readers:
         reader.cancel()
     if session.readers:
@@ -1068,8 +1088,10 @@ async def _native_kill_shell(session_id: str) -> dict:
     return {"session_id": session_id, "killed": not stderr, "stderr": stderr}
 
 
-async def shutdown_native_shells() -> int:
-    session_ids = list(_NATIVE_SHELL_SESSIONS)
+async def shutdown_native_shells(*, keep: set[str] | None = None) -> int:
+    """Stop native shells except the session ids in ``keep`` (durable jobs)."""
+    skip = keep or set()
+    session_ids = [session_id for session_id in _NATIVE_SHELL_SESSIONS if session_id not in skip]
     if not session_ids:
         return 0
     await asyncio.gather(

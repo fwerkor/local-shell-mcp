@@ -891,7 +891,10 @@ class SQLiteStateStore:
                 return
             lock_dir = self.root / "locks"
             lock_dir.mkdir(parents=True, exist_ok=True)
-            path = lock_dir / f"{shard}.lock"
+            # fs_ops shards its path locks into the same directory; prefix the
+            # state lock files so unrelated state keys and workspace paths
+            # never exclude each other.
+            path = lock_dir / f"state-{shard}.lock"
             with path.open("a+b") as handle:
                 if os.name == "nt":
                     import msvcrt

@@ -587,6 +587,20 @@ def _active_session_ids(shells: dict[str, Any]) -> set[str]:
     }
 
 
+def active_job_session_ids() -> set[str]:
+    """Session ids owned by tracked jobs that have not reached a terminal state."""
+    with contextlib.suppress(Exception):
+        store = _load_store()
+        return {
+            str(job.get("session_id"))
+            for job in store.get("jobs", [])
+            if isinstance(job, dict)
+            and job.get("session_id")
+            and str(job.get("status") or "") not in TERMINAL_STATUSES
+        }
+    return set()
+
+
 def _private_write_text(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")

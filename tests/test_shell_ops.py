@@ -802,3 +802,62 @@ async def test_shutdown_native_shells_reaps_active_sessions_and_children(tmp_pat
     assert session_id not in shell_ops._NATIVE_SHELL_SESSIONS
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
+
+
+@pytest.mark.asyncio
+async def test_native_shell_shutdown_keeps_job_runner_sessions(tmp_path, monkeypatch):
+    import os
+
+    if os.name == "nt":
+        pytest.skip("POSIX native shell shutdown test")
+    from local_shell_mcp import shell_ops
+    from local_shell_mcp.settings import get_settings
+
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    kept = await shell_ops._native_start_shell(cwd=str(tmp_path), name="job-kept")
+    dropped = await shell_ops._native_start_shell(cwd=str(tmp_path), name="shell-dropped")
+    kept_id = kept["session_id"]
+    dropped_id = dropped["session_id"]
+
+    closed = await shell_ops.shutdown_native_shells(keep={kept_id})
+
+    assert closed >= 1
+    assert kept_id in shell_ops._NATIVE_SHELL_SESSIONS
+    assert shell_ops._NATIVE_SHELL_SESSIONS[kept_id].process.returncode is None
+    assert dropped_id not in shell_ops._NATIVE_SHELL_SESSIONS
+    await shell_ops._native_kill_shell(kept_id)
+
+
+@pytest.mark.asyncio
+async def test_native_shell_kill_escalates_to_sigkill_when_cancelled(tmp_path, monkeypatch):
+    import os
+    import signal as signal_module
+
+    if os.name == "nt":
+        pytest.skip("POSIX native shell shutdown test")
+    from local_shell_mcp import shell_ops
+    from local_shell_mcp.settings import get_settings
+
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    started = await shell_ops._native_start_shell(cwd=str(tmp_path), name="cancel-test")
+    session_id = started["session_id"]
+    session = shell_ops._NATIVE_SHELL_SESSIONS[session_id]
+    proc = session.process
+
+    async def never_finishes(_proc):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(shell_ops, "_native_stop_process", never_finishes)
+    task = asyncio.create_task(shell_ops._native_kill_shell(session_id))
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    await asyncio.wait_for(proc.wait(), timeout=2.0)
+    assert proc.returncode == -signal_module.SIGKILL
+    for reader in session.readers:
+        reader.cancel()
+    await asyncio.gather(*session.readers, return_exceptions=True)

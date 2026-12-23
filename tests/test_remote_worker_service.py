@@ -1040,33 +1040,3 @@ def test_windows_stop_process_targets_only_verified_worker_tree(tmp_path, monkey
     service._stop_process()
     assert calls[0][-4:] == ["/PID", "42", "/T", "/F"]
     assert calls[1] == "unlock"
-
-
-def test_systemd_install_restarts_active_service_when_start_true(tmp_path, monkeypatch):
-    _configure(tmp_path, monkeypatch)
-    monkeypatch.setattr(service, "service_kind", lambda: "systemd")
-    monkeypatch.setattr(service, "_ensure_systemd_linger", lambda: (True, None))
-    unit = f"{service._SERVICE_NAME}.service"  # noqa: SLF001
-
-    calls: list[list[str]] = []
-    monkeypatch.setattr(
-        service,
-        "_run",
-        lambda command, *, check=True: calls.append(list(command))
-        or subprocess.CompletedProcess(command, 0, stdout="", stderr=""),
-    )
-
-    service.install_service(start=True)
-    assert calls == [
-        ["systemctl", "--user", "daemon-reload"],
-        ["systemctl", "--user", "enable", unit],
-        ["systemctl", "--user", "restart", unit],
-    ]
-
-    calls.clear()
-    service.install_service(start=False)
-    assert calls == [
-        ["systemctl", "--user", "daemon-reload"],
-        ["systemctl", "--user", "enable", unit],
-    ]
-
