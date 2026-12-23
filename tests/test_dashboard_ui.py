@@ -190,7 +190,7 @@ def test_dashboard_api_returns_macro_snapshot(tmp_path, monkeypatch):
             ]
         }
 
-    async def fake_jobs(include_finished=True, *, include_recent_failures=False):  # noqa: ARG001
+    async def fake_jobs(include_finished=True, *, include_recent_failures=False, **_kwargs):  # noqa: ARG001
         return {
             "jobs": [
                 {
@@ -288,7 +288,7 @@ def test_dashboard_api_prioritizes_critical_alerts_before_truncation(tmp_path, m
     monkeypatch.setattr(ui, "_local_system_snapshot", lambda: {"timestamp": 1, "disk_percent": 96})
     monkeypatch.setattr(ui, "list_shells", lambda: {"sessions": []})
 
-    async def no_jobs(include_finished=True):  # noqa: ARG001
+    async def no_jobs(include_finished=True, **_kwargs):  # noqa: ARG001
         return {"jobs": [], "counts": {}}
 
     monkeypatch.setattr(ui, "list_jobs", no_jobs)
@@ -462,6 +462,48 @@ def test_remote_dashboard_requests_bounded_failure_summaries(tmp_path, monkeypat
     failure = next(alert for alert in payload["alerts"] if alert["title"] == "Job failed failed")
     assert failure["detail"] == "OOM"
     assert failure["node"] == "node1"
+
+
+def test_dashboard_reuses_the_shell_listing_for_job_refresh(tmp_path, monkeypatch):
+    import local_shell_mcp.jobs as jobs
+
+    _configure(tmp_path, monkeypatch)
+    shell_lists = {"ui": 0, "jobs": 0}
+
+    async def fake_shells():
+        shell_lists["ui"] += 1
+        return {"sessions": [{"session_id": "job-session"}, {"session_id": "manual"}]}
+
+    async def unexpected_job_shells():
+        shell_lists["jobs"] += 1
+        raise AssertionError("dashboard job refresh should reuse the shell listing")
+
+    async def fake_jobs(include_finished=True, *, include_recent_failures=False, active_sessions=None, **_kwargs):  # noqa: ARG001
+        assert active_sessions == {"job-session", "manual"}
+        return {
+            "jobs": [
+                {
+                    "job_id": "job-1",
+                    "status": "running",
+                    "session_id": "job-session",
+                    "created_at": 1,
+                }
+            ],
+            "counts": {"running": 1},
+        }
+
+    monkeypatch.setattr(ui, "list_shells", fake_shells)
+    monkeypatch.setattr(jobs, "list_shells", unexpected_job_shells)
+    monkeypatch.setattr(ui, "list_jobs", fake_jobs)
+    monkeypatch.setattr(ui, "_machine_rows", lambda: {"machines": [], "counts": {}})
+    monkeypatch.setattr(ui, "_local_system_snapshot", lambda: {"disk_percent": 10})
+    monkeypatch.setattr(ui, "query_audit", lambda **kwargs: {"entries": [], "total_matched": 0})
+    monkeypatch.setattr(ui, "version_info", lambda: {"version": "current"})
+
+    payload = TestClient(Starlette(routes=ui.ui_routes())).get("/api/ui/dashboard").json()["data"]
+    assert shell_lists == {"ui": 1, "jobs": 0}
+    assert [session["session_id"] for session in payload["sessions"]] == ["manual"]
+    assert payload["jobs"][0]["job_id"] == "job-1"
 
 
 def test_dashboard_job_alert_age_uses_the_same_timestamp_as_the_recent_filter(monkeypatch):

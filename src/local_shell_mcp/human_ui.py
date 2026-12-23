@@ -834,7 +834,10 @@ _DASHBOARD_ACTIVE_STATUSES = {"starting", "running", "stopping", "retrying"}
 
 
 async def _dashboard_standalone_sessions(
-    machine: str, sessions: list[dict[str, Any]], first_page: dict[str, Any]
+    machine: str,
+    sessions: list[dict[str, Any]],
+    first_page: dict[str, Any],
+    active_sessions: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     unmatched = {row["session_id"] for row in sessions if row.get("session_id")}
     counts = first_page.get("counts") or {}
@@ -855,7 +858,11 @@ async def _dashboard_standalone_sessions(
         with suppress_audit():
             page = await _machine_dispatch(
                 machine,
-                lambda start=offset: list_jobs(include_finished=False, offset=start),
+                lambda start=offset: list_jobs(
+                    include_finished=False,
+                    offset=start,
+                    active_sessions=active_sessions,
+                ),
                 "job_list",
                 {"include_finished": False, "offset": offset},
             )
@@ -876,6 +883,7 @@ async def api_dashboard(request: Request) -> Response:
     )
 
     source_alerts: list[dict[str, Any]] = []
+    listed_sessions: set[str] | None = None
     with suppress_audit():
         try:
             terminals = await _machine_dispatch(machine, list_shells, "shell_list", {})
@@ -890,10 +898,21 @@ async def api_dashboard(request: Request) -> Response:
                     "node": machine,
                 }
             )
+        else:
+            if machine == "local":
+                listed_sessions = {
+                    str(item.get("session_id"))
+                    for item in (terminals or {}).get("sessions") or []
+                    if item.get("session_id")
+                }
         try:
             jobs_payload = await _machine_dispatch(
                 machine,
-                lambda: list_jobs(include_finished=True, include_recent_failures=True),
+                lambda: list_jobs(
+                    include_finished=True,
+                    include_recent_failures=True,
+                    active_sessions=listed_sessions,
+                ),
                 "job_list",
                 {"include_finished": True, "include_recent_failures": True},
             )
@@ -951,7 +970,9 @@ async def api_dashboard(request: Request) -> Response:
     ]
     active_jobs = [job for job in jobs if job.get("status") in _DASHBOARD_ACTIVE_STATUSES]
     try:
-        standalone_sessions = await _dashboard_standalone_sessions(machine, sessions, jobs_payload)
+        standalone_sessions = await _dashboard_standalone_sessions(
+            machine, sessions, jobs_payload, listed_sessions
+        )
     except Exception as exc:
         _LOGGER.debug("Dashboard session classification failed", exc_info=True)
         standalone_sessions = []
