@@ -124,7 +124,7 @@ async def test_bound_continue_uses_reserved_child_thread_and_source_order_lane(a
     child_generation, options = received[0]
     assert child_generation.conversation_id == binding['threadId']
     assert child_generation.agent_id == child['id']
-    assert options['native_file_tools'] is False and options['granted_scopes'] == frozenset()
+    assert options['granted_scopes'] == frozenset()
     with db.connect() as conn:
         content = conn.execute('SELECT parent_id FROM messages WHERE id=?',
                                (child_generation.user_message_id,)).fetchone()

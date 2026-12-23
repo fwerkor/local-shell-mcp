@@ -121,7 +121,6 @@ async def test_schedule_dispatch_creates_real_generation_and_settles(state, monk
         from local_shell_mcp.oauth import ALL_OAUTH_SCOPES
         assert owner == 'alice' and kwargs['granted_scopes'] == frozenset(ALL_OAUTH_SCOPES)
         assert kwargs['mcp_enabled'] and kwargs['ask_user_enabled']
-        assert kwargs['native_file_tools'] and kwargs['write_tools']
         assert repo.conversation('alice', generation.conversation_id)['title'] == 'New chat'
         # Claim retry does not execute the model twice.
         assert (await c.post('/api/schedules/' + created['id'] + '/run')).status_code == 409

@@ -242,7 +242,6 @@ def _generation_error_report(exc: Exception, generation: Generation, profile: Pr
 async def _run_model(
     owner: str, generation: Generation, profile: ProviderConfig,
     *, instructions: str = "", parameters: dict | None = None,
-    native_file_tools: bool = False, write_tools: bool = False,
     ask_user_enabled: bool = False, mcp_enabled: bool = False,
     parent_agent: dict | None = None,
     resume_history: list[dict] | None = None, partial_text: str = "",
@@ -561,8 +560,7 @@ async def _run_model(
 
 
 async def _start_task(owner: str, generation: Generation, profile: ProviderConfig,
-                      agent: dict | None, native_file_tools: bool = False, write_tools: bool = False,
-                      ask_user_enabled: bool = False, mcp_enabled: bool = False,
+                      agent: dict | None, ask_user_enabled: bool = False, mcp_enabled: bool = False,
                       artifacts_mode: str | None = None,
                       resume_history: list[dict] | None = None, partial_text: str = "",
                       approved_batch=None, resume_namespace: str = "",
@@ -626,7 +624,6 @@ async def _start_task(owner: str, generation: Generation, profile: ProviderConfi
             _run_model(owner, generation, profile,
                        instructions=instructions,
                        parameters=(agent or {}).get("model_parameters") or generation.sampling,
-                       native_file_tools=native_file_tools, write_tools=write_tools,
                        ask_user_enabled=ask_user_enabled, mcp_enabled=mcp_enabled,
                        parent_agent=agent,
                        resume_history=resume_history, partial_text=partial_text,
@@ -733,7 +730,7 @@ async def _resume_ready_oauth(owner: str, generation: Generation,
             return False
     # Machine exposure is a UI preference, not a requirement to expand the
     # browser's OAuth grant. Native tool calls enforce their scopes separately.
-    policy = resolve_access(owner, generation.conversation_id)
+    resolve_access(owner, generation.conversation_id)
     repo = ActionRepository(database)
     if not await access_token(repo, owner, aid):
         from .action_oauth import begin_flow
@@ -747,8 +744,6 @@ async def _resume_ready_oauth(owner: str, generation: Generation,
     profile = provider_config(state.get("provider") or "openai", state.get("model") or None)
     flags = effective_features(owner, generation.conversation_id)
     started = await _start_task(owner, generation, profile, agent,
-                      native_file_tools=any(level in {"read", "write"} for level in policy.values()),
-                      write_tools=any(level == "write" for level in policy.values()),
                       ask_user_enabled=bool(state.get("askUserEnabled")),
                       mcp_enabled=isinstance(flags, dict) and flags.get("mcp", True) is True,
                       resume_namespace=pending.get("namespace", ""), granted_scopes=frozenset(scopes),
@@ -867,11 +862,9 @@ async def _admit_generation(request: Request, payload: dict, *, compaction_recei
         raise HTTPException(400, detail=str(exc)) from exc
     protocol = min(protocol, result.protocol_version)
     if fresh:
-        policy = resolve_access(owner, result.conversation_id)
-        requested_tools = any(level in {"read", "write"} for level in policy.values())
+        resolve_access(owner, result.conversation_id)
         mcp_enabled = effective_features(owner, result.conversation_id)["mcp"]
-        await _start_task(owner, result, profile, agent, native_file_tools=requested_tools,
-                          write_tools=any(level == "write" for level in policy.values()),
+        await _start_task(owner, result, profile, agent,
                           ask_user_enabled=True, mcp_enabled=mcp_enabled,
                           artifacts_mode=artifact_mode(payload, agent),
                           granted_scopes=frozenset(scopes), grant_expires=grant_expires,
@@ -1228,7 +1221,7 @@ async def _reattach_running_actor(request: Request, owner: str, generation: Gene
             raise HTTPException(409, detail="Generation has no recoverable checkpoint")
     try:
         scopes, expiry = _request_grant(request)
-        machine_policy = resolve_access(owner, cid)
+        resolve_access(owner, cid)
     except PermissionError as exc:
         raise HTTPException(403, detail=str(exc)) from exc
     with _database().connect() as db:
@@ -1246,8 +1239,6 @@ async def _reattach_running_actor(request: Request, owner: str, generation: Gene
         raise HTTPException(409, detail="Invalid recoverable text checkpoint")
     await _start_task(
         owner, generation, profile, agent,
-        native_file_tools=any(level in {"read", "write"} for level in machine_policy.values()),
-        write_tools=any(level == "write" for level in machine_policy.values()),
         ask_user_enabled=bool(state.get("askUserEnabled")),
         mcp_enabled=bool(effective_features(owner, cid)["mcp"]),
         resume_history=_generation_store().history(owner, cid, message_id=generation.user_message_id),
@@ -1302,7 +1293,7 @@ async def resume_generation(request: Request):
         from .machine_permissions import resolve_access
 
         scopes, expiry = _request_grant(request)
-        machine_policy = resolve_access(owner, cid)
+        resolve_access(owner, cid)
         claim = store.resume_claim(owner, generation.run_id)
         pending = store.pending_action(owner, generation.run_id)
         if claim is not None and claim.get("actionId") == action_id:
@@ -1396,8 +1387,6 @@ async def resume_generation(request: Request):
         raise HTTPException(409 if conflict else 400, detail=detail) from exc
 
     await _start_task(owner, resumed, profile, agent,
-                      native_file_tools=any(level in {"read", "write"} for level in machine_policy.values()),
-                      write_tools=any(level == "write" for level in machine_policy.values()),
                       ask_user_enabled=bool(state.get("askUserEnabled")),
                       artifacts_mode=state.get("artifactsMode"),
                       mcp_enabled=bool(effective_features(owner, cid)["mcp"]),

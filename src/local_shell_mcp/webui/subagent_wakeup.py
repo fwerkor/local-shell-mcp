@@ -424,8 +424,8 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                 if branch is None:
                     _retire(db, task_id, "Original parent reply was not persisted")
                     continue
-                policy = resolve_access(owner, row["parent_conversation_id"],
-                                        repo=WorkspaceRepository(database))
+                resolve_access(owner, row["parent_conversation_id"],
+                               repo=WorkspaceRepository(database))
                 try:
                     # Pure-text wakeups do not require machine OAuth grants.
                     # Every actual native tool operation revalidates its own
@@ -458,7 +458,7 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                 db.execute("UPDATE subagent_wakeups SET status='dispatched',run_id=?,"
                            "lease_owner=?,lease_until=?,updated_at=? WHERE task_id=? AND status='pending'",
                            (generation.run_id, token, now + _LEASE_MS, now, task_id))
-                prepared = (generation, profile, agent, owner, scopes, expiry, policy, True, task_id, token)
+                prepared = (generation, profile, agent, owner, scopes, expiry, True, task_id, token)
             else:
                 generation = store.get(owner, row["run_id"]) if row["run_id"] else None
                 if generation is None:
@@ -493,8 +493,8 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                     _dead_dispatched(db, store, row, task_id, now,
                                      'Parent Agent removed during continuation')
                     continue
-                policy = resolve_access(owner, row["parent_conversation_id"],
-                                        repo=WorkspaceRepository(database))
+                resolve_access(owner, row["parent_conversation_id"],
+                               repo=WorkspaceRepository(database))
                 try:
                     # Pure-text wakeups do not require machine OAuth grants.
                     # Every actual native tool operation revalidates its own
@@ -515,9 +515,9 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                 ).rowcount
                 if claimed != 1:
                     continue
-                prepared = (generation, profile, agent, owner, scopes, expiry, policy, False, task_id, token)
+                prepared = (generation, profile, agent, owner, scopes, expiry, False, task_id, token)
         if prepared is not None:
-            generation, profile, agent, owner, scopes, expiry, policy, new_turn, task_id, token = prepared
+            generation, profile, agent, owner, scopes, expiry, new_turn, task_id, token = prepared
             from . import generation_routes as runner
             # The existing scheduler owns provider streaming and tools. It is
             # the only task runner; the wakeup queue only admits trusted turns.
@@ -528,8 +528,6 @@ async def process_wakeups(database: Any, *, dispatch: Callable | None = None) ->
                                            repo=WorkspaceRepository(database))
                 try:
                     await dispatch(owner, generation, profile, agent,
-                                   native_file_tools=any(v in {"read", "write"} for v in policy.values()),
-                                   write_tools=any(v == "write" for v in policy.values()),
                                    ask_user_enabled=False,
                                    mcp_enabled=flags["mcp"] and (not ordinary_chat or bool(options.get("mcp_enabled"))),
                                    resume_history=None if new_turn else store.history(
