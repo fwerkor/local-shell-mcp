@@ -23,7 +23,9 @@ import {
   liveWorkspaceResumeHintFromOpenAiGlobals,
   liveWorkspaceWidgetStateWithHint,
   truncateContext,
+  fileEditHasUnsavedChanges,
   preservedFileEditContent,
+  preservedFilePathDraft,
   type LiveEvent,
 } from "./live-workspace-utils"
 
@@ -115,15 +117,29 @@ describe("live workspace utilities", () => {
     expect(css).toContain(".tabs { grid-column: 1 / -1; grid-row: 2;")
   })
 
-  test("opening a different file from Activity drops the previous edit session", async () => {
+  test("opening a different file from Activity asks before dropping unsaved edits", async () => {
     const source = await Bun.file(new URL("./live-workspace.ts", import.meta.url)).text()
     const openStart = source.indexOf('action === "activity-open-files"')
     const openEnd = source.indexOf('action === "activity-open-remotes"', openStart)
     const openSource = source.slice(openStart, openEnd)
     expect(openSource).toContain("nextMachine !== fileMachine || nextPath !== filePath || nextSelected !== selectedFile")
-    expect(openSource).toContain("fileEditing = false")
-    expect(openSource).toContain('fileEditContent = ""')
-    expect(openSource).toContain('fileEditSha = ""')
+    expect(openSource).toContain("if (!await confirmDiscardFileEdit()) return")
+    expect(openSource).toContain("clearFileEdit()")
+  })
+
+  test("leaving a dirty Live Workspace editor asks before discarding the draft", async () => {
+    const source = await Bun.file(new URL("./live-workspace.ts", import.meta.url)).text()
+    const selectStart = source.indexOf("async function selectFile")
+    const selectEnd = source.indexOf("async function refreshFiles", selectStart)
+    const selectSource = source.slice(selectStart, selectEnd)
+    const switchStart = source.indexOf("async function switchTab")
+    const switchEnd = source.indexOf("function mainNode", switchStart)
+    const switchSource = source.slice(switchStart, switchEnd)
+    expect(selectSource).toContain("if (!await confirmDiscardFileEdit()) return")
+    expect(source).toContain('Discard unsaved changes')
+    expect(source).not.toContain("window.confirm")
+    expect(source).toContain("if (!await tryResetFileTarget(fileMachine, parentPath(filePath))) return")
+    expect(switchSource).toContain('if (activeTab === "files") captureFileEditor()')
   })
 
   test("file refresh keeps the selected preview and an in-progress editor", async () => {
@@ -627,6 +643,18 @@ describe("live workspace utilities", () => {
     expect(preservedFileEditContent(true, "saved", "typed more")).toBe("typed more")
     expect(preservedFileEditContent(true, "saved", undefined)).toBe("saved")
     expect(preservedFileEditContent(false, "saved", "typed more")).toBe("saved")
+  })
+
+  test("dirty file edits are the unsaved Live Workspace drafts", () => {
+    expect(fileEditHasUnsavedChanges(true, "saved", "typed more")).toBe(true)
+    expect(fileEditHasUnsavedChanges(true, "saved", "saved")).toBe(false)
+    expect(fileEditHasUnsavedChanges(false, "saved", "typed more")).toBe(false)
+  })
+
+  test("uncommitted file path drafts survive a files view rebuild", () => {
+    expect(preservedFilePathDraft(".", ".", "typed-while-preview")).toBe("typed-while-preview")
+    expect(preservedFilePathDraft(".", ".", undefined)).toBe(".")
+    expect(preservedFilePathDraft("src", ".", "typed-before-refresh")).toBe("src")
   })
 
   test("ChatGPT widget state ignores empty workspace hints", () => {

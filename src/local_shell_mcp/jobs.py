@@ -213,13 +213,37 @@ def _load_store_file(path: Path) -> dict[str, Any]:
     }
 
 
+def _parse_store_payload(payload: bytes, source: str) -> tuple[dict[str, Any], bool]:
+    data = json.loads(payload.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"unsupported or invalid job store: {source}")
+    version = data.get("version")
+    if version != JOB_STORE_VERSION and version not in JOB_STORE_LEGACY_VERSIONS:
+        raise ValueError(f"unsupported or invalid job store: {source}")
+    rows = data.get("jobs")
+    if not isinstance(rows, list):
+        raise ValueError(f"job store jobs field is invalid: {source}")
+    return (
+        {
+            "version": JOB_STORE_VERSION,
+            "jobs": [job for job in rows if isinstance(job, dict)],
+        },
+        version != JOB_STORE_VERSION,
+    )
+
+
 def _load_store() -> dict[str, Any]:
+    store, _rewrite_required = _load_store_with_rewrite_flag()
+    return store
+
+
+def _load_store_with_rewrite_flag() -> tuple[dict[str, Any], bool]:
     if get_settings().state_backend != "file":
         store = get_state_store()
         raw = store.read_bytes(JOB_STORE_FILE_NAME)
         backup_raw = store.read_bytes(JOB_STORE_BACKUP_FILE_NAME)
         if raw is None and backup_raw is None:
-            return _empty_store()
+            return _empty_store(), False
         for source, payload in (
             (JOB_STORE_FILE_NAME, raw),
             (JOB_STORE_BACKUP_FILE_NAME, backup_raw),
@@ -227,32 +251,30 @@ def _load_store() -> dict[str, Any]:
             if payload is None:
                 continue
             try:
-                data = json.loads(payload.decode("utf-8"))
-                if not isinstance(data, dict):
-                    raise ValueError(f"unsupported or invalid job store: {source}")
-                version = data.get("version")
-                if version != JOB_STORE_VERSION and version not in JOB_STORE_LEGACY_VERSIONS:
-                    raise ValueError(f"unsupported or invalid job store: {source}")
-                rows = data.get("jobs")
-                if not isinstance(rows, list):
-                    raise ValueError(f"job store jobs field is invalid: {source}")
-                return {
-                    "version": JOB_STORE_VERSION,
-                    "jobs": [job for job in rows if isinstance(job, dict)],
-                }
+                loaded, migrated = _parse_store_payload(payload, source)
             except (UnicodeDecodeError, ValueError, json.JSONDecodeError) as exc:
                 audit("job_store_unreadable", path=source, error=repr(exc))
+                continue
+            recovered = source != JOB_STORE_FILE_NAME
+            backup_stale = backup_raw != raw
+            return loaded, recovered or migrated or backup_stale
         raise RuntimeError("Job store is unreadable and no valid backup is available")
 
     path = _job_store_path()
     backup_path = _job_store_backup_path()
     if not path.exists() and not backup_path.exists():
-        return _empty_store()
+        return _empty_store(), False
 
     main_error: Exception | None = None
     if path.exists():
         try:
-            return _load_store_file(path)
+            loaded = _load_store_file(path)
+            migrated = json.loads(path.read_text(encoding="utf-8")).get("version") != JOB_STORE_VERSION
+            backup_stale = (
+                not backup_path.exists()
+                or backup_path.read_bytes() != path.read_bytes()
+            )
+            return loaded, migrated or backup_stale
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             main_error = exc
             audit("job_store_unreadable", path=str(path), error=repr(exc))
@@ -264,13 +286,13 @@ def _load_store() -> dict[str, Any]:
             audit("job_store_backup_unreadable", path=str(backup_path), error=repr(exc))
         else:
             audit("job_store_recovered", path=str(path), backup_path=str(backup_path))
-            return store
+            return store, True
 
     if main_error is not None or path.exists() or backup_path.exists():
         raise RuntimeError(
             "Job store is unreadable and no valid backup is available; refusing to reset it"
         ) from main_error
-    return _empty_store()
+    return _empty_store(), False
 
 
 def _remove_attempt_paths(paths: dict[str, Path] | None) -> None:
@@ -336,6 +358,23 @@ def _prune_store(store: dict[str, Any]) -> None:
             ):
                 with contextlib.suppress(OSError):
                     script.unlink(missing_ok=True)
+
+
+def _job_store_fingerprint(store: dict[str, Any]) -> str:
+    return json.dumps(store, separators=(",", ":"), sort_keys=True)
+
+
+def _commit_store_transaction(
+    store: dict[str, Any],
+    before: str,
+    deferred_paths: list[Path],
+    *,
+    rewrite_required: bool = False,
+) -> None:
+    _prune_store(store)
+    if rewrite_required or deferred_paths or _job_store_fingerprint(store) != before:
+        _save_store(store)
+    _remove_managed_deferred_updates(deferred_paths)
 
 
 def _save_store(store: dict[str, Any]) -> None:
@@ -537,11 +576,16 @@ def _store_transaction():  # noqa: ANN201
             raise TimeoutError("timed out acquiring the in-process job store lock")
         try:
             with state_lock("jobs"):
-                store = _load_store()
+                store, rewrite_required = _load_store_with_rewrite_flag()
+                before = _job_store_fingerprint(store)
                 deferred_paths = _reconcile_managed_deferred_updates(store)
                 yield store
-                _save_store(store)
-                _remove_managed_deferred_updates(deferred_paths)
+                _commit_store_transaction(
+                    store,
+                    before,
+                    deferred_paths,
+                    rewrite_required=rewrite_required,
+                )
         finally:
             _JOB_STORE_THREAD_LOCK.release()
         return
@@ -562,11 +606,16 @@ def _store_transaction():  # noqa: ANN201
             except TimeoutError as exc:
                 raise _job_store_busy_error(lock_path, lock_kind="file") from exc
             try:
-                store = _load_store()
+                store, rewrite_required = _load_store_with_rewrite_flag()
+                before = _job_store_fingerprint(store)
                 deferred_paths = _reconcile_managed_deferred_updates(store)
                 yield store
-                _save_store(store)
-                _remove_managed_deferred_updates(deferred_paths)
+                _commit_store_transaction(
+                    store,
+                    before,
+                    deferred_paths,
+                    rewrite_required=rewrite_required,
+                )
             finally:
                 _unlock_store_file(handle)
     finally:

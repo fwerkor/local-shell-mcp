@@ -7,7 +7,7 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from .runtime import open_plugin
+from .runtime import PluginError, open_plugin
 
 _TTL = 600
 _MAX_FLOWS = 8
@@ -87,6 +87,9 @@ async def start(plugin, params, save):
         except Exception as exc:
             flow.state = "failed"
             flow.error = "timeout" if isinstance(exc, TimeoutError) else stage
+            if stage == "callback" and isinstance(exc, PluginError) and exc.code in {
+                    "pat_rejected", "pat_profile", "pat_exchange"}:
+                flow.error = exc.code
             # Do not log exception text: plugins can include codes or credentials.
             logger.warning("Provider plugin authorization failed at %s (%s)", stage, type(exc).__name__)
         finally:
