@@ -12,6 +12,8 @@ and `artifact` already carry the model-visible projection.
 
 import json
 
+import pytest
+
 from local_shell_mcp.sqlite_store import SQLiteDatabase
 from local_shell_mcp.webui.checkpoints import (
     CHECKPOINT_HARD_LIMIT_BYTES,
@@ -196,3 +198,133 @@ def test_terminal_run_without_terminal_at_is_still_reclaimed(tmp_path):
     assert maintain_checkpoints(db, now=2_000_000_000.0) == 3
     with db.connect() as conn:
         assert conn.execute("SELECT count(*) FROM agent_checkpoints").fetchone()[0] == 0
+
+
+def test_reclaim_ignores_malformed_and_non_reclaimable_rows(tmp_path):
+    db = SQLiteDatabase(tmp_path)
+    with db.connect() as conn:
+        conn.execute("INSERT INTO conversations(id,owner,title) VALUES('thread','alice','t')")
+        rows = {
+            # Contains raw_result but is not JSON at all.
+            "broken": '{"modelSteps": [{"raw_result": ',
+            # Valid JSON, but neither an object nor a list of steps.
+            "scalar": json.dumps("modelSteps"),
+            # Valid JSON whose steps are not a list.
+            "badsteps2": json.dumps({"modelSteps": {"raw_result": "x"}}),
+            # Valid JSON, but not an object.
+            "notobject": json.dumps(["modelSteps"]),
+            # Valid JSON without canonical steps.
+            "nosteps": json.dumps({"model": "m"}),
+            # Tool messages with no raw_result, or a non-string one.
+            "noraw": json.dumps({"modelSteps": [
+                {"role": "tool", "content": "a"},
+                {"role": "tool", "content": "b", "raw_result": 7},
+                "not-a-dict"]}),
+            # A raw_result that is not JSON, and one already slimmed.
+            "notjson": json.dumps({"modelSteps": [
+                {"role": "tool", "content": "a", "raw_result": "plain text"}]}),
+            # A tool envelope with no image payload left to remove.
+            "already": json.dumps({"modelSteps": [
+                {"role": "tool", "content": "a",
+                 "raw_result": json.dumps({"content": [{"type": "text", "text": "x"}]})}]}),
+            # Reclaimable bytes below the write threshold.
+            "tiny": json.dumps({"modelSteps": [
+                {"role": "tool", "content": "a",
+                 "raw_result": json.dumps({"content": [
+                     {"type": "image", "data": "A" * 64}]})}]}),
+        }
+        for run_id, state in rows.items():
+            conn.execute("INSERT INTO runs(id,conversation_id,status,state) VALUES(?,?,?,?)",
+                         (run_id, "thread", "complete", state))
+    assert reclaimable_bytes(db) == 0
+    assert reclaim_duplicated_tool_images(db) == 0
+    with db.connect() as conn:
+        for run_id, state in rows.items():
+            stored = conn.execute("SELECT state FROM runs WHERE id=?", (run_id,)).fetchone()["state"]
+            assert stored == state
+
+
+def test_reclaim_skips_a_run_deleted_between_discovery_and_write(tmp_path):
+    db = SQLiteDatabase(tmp_path)
+    with db.connect() as conn:
+        conn.execute("INSERT INTO conversations(id,owner,title) VALUES('thread','alice','t')")
+        conn.execute("INSERT INTO runs(id,conversation_id,status,state) VALUES('gone','thread','complete',?)",
+                     (json.dumps({"modelSteps": [
+                         {"role": "tool", "content": "a",
+                          "raw_result": _envelope(HUGE_B64)}]}),))
+    real_connect = db.connect
+    opened = {"n": 0}
+
+    class _Dropping:
+        """Delete the row after discovery, before its write transaction."""
+
+        def __enter__(self):
+            opened["n"] += 1
+            if opened["n"] == 2:
+                # A concurrent writer removes the row after discovery.
+                with real_connect() as other:
+                    other.execute("DELETE FROM runs WHERE id='gone'")
+            self._inner = real_connect()
+            return self._inner.__enter__()
+
+        def __exit__(self, *exc):
+            return self._inner.__exit__(*exc)
+
+    db.connect = _Dropping
+    try:
+        assert reclaim_duplicated_tool_images(db) == 0
+    finally:
+        db.connect = real_connect
+    assert opened["n"] == 2
+
+
+async def _no_sleep(_seconds):
+    return None
+
+
+def test_reclaim_drains_until_a_pass_reclaims_nothing(monkeypatch):
+    import asyncio
+
+    from local_shell_mcp.webui import durable_state_reclaim as module
+
+    calls = {"n": 0}
+
+    def scripted(database, *, limit=module.BATCH_SIZE):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return module.MIN_RECLAIMABLE_BYTES * 2
+        if calls["n"] == 2:
+            return module.MIN_RECLAIMABLE_BYTES - 1
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(module, "reclaim_duplicated_tool_images", scripted)
+    monkeypatch.setattr(module, "MAINTENANCE_SECONDS", 0)
+    monkeypatch.setattr(module.asyncio, "sleep", _no_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(module.serve_durable_state_reclaim(object()))
+    # A productive pass keeps draining; a quiet one ends the cycle.
+    assert calls["n"] == 3
+
+
+def test_reclaim_keeps_serving_after_a_failed_pass(monkeypatch, caplog):
+    import asyncio
+    import logging
+
+    from local_shell_mcp.webui import durable_state_reclaim as module
+
+    calls = {"n": 0}
+
+    def flaky(database, *, limit=module.BATCH_SIZE):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("database is locked")
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(module, "reclaim_duplicated_tool_images", flaky)
+    monkeypatch.setattr(module, "MAINTENANCE_SECONDS", 0)
+    with (caplog.at_level(logging.ERROR, logger=module.log.name),
+          pytest.raises(asyncio.CancelledError)):
+        asyncio.run(module.serve_durable_state_reclaim(object()))
+    # A failed pass is logged and retried; cancellation still propagates.
+    assert calls["n"] == 2
+    assert "Durable state reclaim failed" in caplog.text
