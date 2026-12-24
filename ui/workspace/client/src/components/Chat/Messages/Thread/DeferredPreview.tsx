@@ -16,6 +16,25 @@ import { MessageContext } from '~/Providers';
 import useLocalize from '~/hooks/useLocalize';
 import store from '~/store';
 
+/** The server's `compact_message_history` truncates a deferred turn's text to
+ *  this many characters, so a shorter preview is the complete text and must not
+ *  be faded as though it were cut off. */
+const PREVIEW_TEXT_LIMIT = 512;
+
+/** Bottom fade that shows the preview stopping short of the full turn, so the
+ *  toggle below it reads as "there is more" rather than the row simply ending.
+ *
+ *  A `mask-image` stencil rather than a painted gradient, for the same reason
+ *  `Reasoning`'s peek uses one: only alpha is read, so it is correct on any
+ *  background. This preview renders on `presentation` for an assistant turn and
+ *  inside a `surface-tertiary` bubble for a user turn, and a painted gradient
+ *  would have to pick one of those and be wrong on the other.
+ *
+ *  The fade starts at `max(50%, 100% - 5rem)`: a fixed 5rem band on a tall
+ *  preview, capped at half so a short one never fades away entirely. Tailwind
+ *  has no mask utility that expresses this, hence the inline style. */
+const PREVIEW_FADE = 'linear-gradient(to bottom, #000 max(50%, calc(100% - 5rem)), transparent)';
+
 /**
  * The preview a deferred (oversized) historical turn renders before its body is
  * fetched. It is the message, not a placeholder: it goes through the same
@@ -94,10 +113,9 @@ const DeferredPreview = memo(function DeferredPreview({
    *  setting off, in which case the text is shown verbatim. */
   const renderMarkdown = !isCreatedByUser || enableUserMsgMarkdown;
 
-  /** Code execution stays off: `MarkdownLite`'s runnable fences resolve their
-   *  tool-call key from a part index this preview has no part for, so a Run
-   *  Code button here would target nothing. The body renders them for real
-   *  once "Show more" mounts it. */
+  /** Only a truncated preview is faded. A complete one would read as a
+   *  rendering fault, and a row still waiting on its parent has no text. */
+  const truncated = text.length >= PREVIEW_TEXT_LIMIT;
 
   return (
     <MessageRow
@@ -126,14 +144,30 @@ const DeferredPreview = memo(function DeferredPreview({
               isCreatedByUser && !enableUserMsgMarkdown && 'whitespace-pre-wrap',
               'text-text-primary',
             )}
+            style={
+              truncated ? { maskImage: PREVIEW_FADE, WebkitMaskImage: PREVIEW_FADE } : undefined
+            }
+            data-testid="deferred-preview-text"
           >
-            {renderMarkdown ? <MarkdownLite content={text} codeExecution={false} /> : text}
+            {renderMarkdown ? (
+              /* Code execution stays off: `MarkdownLite`'s runnable fences
+               * resolve their tool-call key from a part index this preview has
+               * no part for, so a Run Code button here would target nothing.
+               * The body renders them for real once "Show more" mounts it. */
+              <MarkdownLite content={text} codeExecution={false} />
+            ) : (
+              text
+            )}
           </div>
+          {/* A bordered pill rather than a bare link: the preview reads as a
+           *  complete message, so the control that reveals the rest has to
+           *  announce itself as one instead of looking like body text. */}
           <Button
             type="button"
-            variant="link"
+            variant="subtle"
             onClick={expand}
-            className="mt-1 h-auto gap-1 p-0 text-xs"
+            data-testid="deferred-preview-expand"
+            className="mt-2 h-auto gap-1.5 rounded-full px-3 py-1 text-xs font-medium"
           >
             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
             {localize('com_ui_show_more')}
