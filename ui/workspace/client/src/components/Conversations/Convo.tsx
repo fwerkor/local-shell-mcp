@@ -54,7 +54,8 @@ function Conversation({
   const { marker: unreadMarker, setUnread } = useConversationUnread(conversation.conversationId);
   /* A parked question, approval or sign-in reports the chat as active, so the
      row shows a spinner instead of its menu. The run is nevertheless waiting on
-     the user, not the model, and must still be visible as needing attention. */
+     the user, not the model, and must still be visible as needing attention.
+     A finished run keeps the existing behaviour: reading it clears it. */
   const needsAttention = isAttentionMarker(unreadMarker);
   const params = useParams();
   const localize = useLocalize();
@@ -263,10 +264,10 @@ function Conversation({
       return;
     }
 
-    /* Clicking the chat you are already reading acknowledges a completed
-       answer. It must not clear a failure or a parked question: re-selecting
-       the row resolves neither, so those retire only by being resolved or by
-       an explicit "Mark as read". */
+    /* Clicking the chat you are already reading acknowledges any finished run.
+       It must not clear a parked question: re-selecting the row does not answer
+       it, so that one retires only when the user actually responds or marks the
+       conversation read by hand. */
     if (
       currentConvoId === conversationId &&
       !isPopoverActive &&

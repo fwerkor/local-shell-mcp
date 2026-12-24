@@ -104,19 +104,17 @@ describe('conversation row context menu', () => {
     expect(screen.getByRole('img', { name: 'com_ui_convo_unread' })).toHaveClass('bg-blue-500');
   });
 
-  it('keeps a completed answer hidden while generating but shows attention states', () => {
-    // An ordinary completion stays hidden behind the generating spinner.
+  it('keeps a finished run hidden while generating but shows a parked question', () => {
+    // A finished run stays hidden behind the generating spinner.
     const ordinary = renderConversation('run:1', true);
     expect(screen.queryByRole('img', { name: 'com_ui_convo_unread' })).toBeNull();
     ordinary.unmount();
 
     // A parked question waits on the user, not the model: the run reports as
     // active, so the dot would otherwise be hidden exactly when it matters.
-    for (const marker of ['ask:run_1:action_1', 'fail:run_1']) {
-      const view = renderConversation(marker, true);
-      expect(screen.getByRole('img', { name: 'com_ui_convo_unread' })).toBeInTheDocument();
-      view.unmount();
-    }
+    const parked = renderConversation('ask:run_1:action_1', true);
+    expect(screen.getByRole('img', { name: 'com_ui_convo_unread' })).toBeInTheDocument();
+    parked.unmount();
   });
   it('intercepts the browser menu and opens the existing actions at the mouse position', () => {
     renderConversation();
