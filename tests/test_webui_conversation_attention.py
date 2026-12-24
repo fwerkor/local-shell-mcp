@@ -28,21 +28,20 @@ def _marker(db, conversation_id):
 
 
 @pytest.mark.asyncio
-async def test_failed_and_interrupted_runs_get_a_distinct_marker(tmp_path, monkeypatch):
-    """A failed run must not look like a completed answer that viewing clears."""
+async def test_every_terminal_run_is_marked_unread(tmp_path, monkeypatch):
+    """A failed or interrupted run is unread news too, and reading it clears it."""
     db = SQLiteDatabase(tmp_path / 'state')
     store = GenerationStore(db)
     async with _client(db, monkeypatch) as client:
-        for status in ('complete', 'error', 'interrupted'):
+        for status in ('complete', 'error', 'aborted', 'interrupted'):
             run, _ = store.begin(OWNER, {'text': 'Hello'})
             assert store.finish(OWNER, run.run_id, status=status, text='Answer')
-            prefix = 'run:' if status == 'complete' else 'fail:'
-            assert _marker(db, run.conversation_id) == prefix + run.run_id
-            # An explicit mark-read is still honoured for every state.
+            marker = _marker(db, run.conversation_id)
+            assert marker == 'run:' + run.run_id
+            # Opening the chat acknowledges it, whatever the outcome was.
             cleared = await client.post('/api/convos/unread',
                                         json={'conversationId': run.conversation_id,
-                                              'unread': False,
-                                              'expected': prefix + run.run_id})
+                                              'unread': False, 'expected': marker})
             assert cleared.json()['marker'] is None
 
 

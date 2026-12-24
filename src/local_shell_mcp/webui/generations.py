@@ -29,15 +29,14 @@ log = logging.getLogger(__name__)
 _TERMINAL = frozenset({"complete", "aborted", "error", "interrupted"})
 _MAX_PROMPT_BYTES = 128 * 1024
 
-# Unread marker prefixes. A completed answer (`run:`) is ordinary news and may
-# be acknowledged by simply having the chat open. The other two are attention
-# states the user must actually notice, so viewing the chat never clears them:
-# a failed or interrupted run (`fail:`) and a run parked on a question, tool
-# approval or sign-in (`ask:`). They retire only when the underlying condition
-# is resolved or the user marks the conversation read by hand. `manual:` is the
-# user's own mark and always wins over anything a run writes.
+# Unread marker prefixes. Every terminal run — completed, failed or
+# interrupted — writes `run:`: finishing is news, and opening the chat is how
+# the user acknowledges it. A run parked on a question, tool approval or
+# sign-in writes `ask:` instead, because viewing the chat resolves nothing
+# there: it retires only when the user actually answers, approves or signs in,
+# or marks the conversation read by hand. `manual:` is the user's own mark and
+# always wins over anything a run writes.
 RUN_MARKER = "run:"
-FAIL_MARKER = "fail:"
 ASK_MARKER = "ask:"
 
 
@@ -2100,16 +2099,14 @@ class GenerationStore:
                 run_state.pop("approvedToolBatch", None)
             db.execute("UPDATE runs SET status=?,state=?,updated_at=?,terminal_at=? WHERE id=?",
                        (status, _json(run_state), now, now, run_id))
-            # A failed or interrupted run is an attention state, not ordinary
-            # news: its distinct prefix keeps an open chat from silently
-            # acknowledging it the way a completed answer is acknowledged.
+            # A failed or interrupted run is marked unread exactly like a
+            # completed one: the user still has to see that the turn ended, and
+            # opening the chat is what acknowledges it.
             unread = db.execute(
                 "UPDATE conversations SET updated_at=?,unread_marker="
                 "CASE WHEN unread_marker LIKE 'manual:%' THEN ? ELSE ? END "
                 "WHERE id=? RETURNING unread_marker",
-                (now, "manual:" + run_id,
-                 (FAIL_MARKER if status in {"error", "interrupted"} else RUN_MARKER) + run_id,
-                 generation.conversation_id),
+                (now, "manual:" + run_id, RUN_MARKER + run_id, generation.conversation_id),
             ).fetchone()["unread_marker"]
             if status == "complete" and title_update is not None:
                 # A manual rename or changed preference during the auxiliary

@@ -66,9 +66,9 @@ it('does not interpret inherited object properties as unread markers', () => {
   expect(unreadMarker({ unread: {} }, 'constructor')).toBeUndefined();
 });
 
-it('keeps a failed run and a parked question until they are resolved', async () => {
+it('acknowledges a failed run but keeps a parked question until it is resolved', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const unread: Record<string, string> = { a: 'fail:run_1' };
+  const unread: Record<string, string> = { a: 'ask:run_1:action_1' };
   get.mockImplementation(async () => ({ unread: { ...unread } }) as never);
   post.mockImplementation(async (_url, body) => {
     if (unread[body.conversationId] === body.expected) {
@@ -94,33 +94,29 @@ it('keeps a failed run and a parked question until they are resolved', async () 
     await act(async () => {});
   }
 
-  // Opening the failed chat, re-entering it, and a completion event for it
-  // must all leave the attention state in place.
+  // A parked question is never auto-acknowledged: opening the chat, re-entering
+  // it, and a completion event for it all leave the state in place.
   await act(async () => {});
-  expect(unread.a).toBe('fail:run_1');
+  expect(unread.a).toBe('ask:run_1:action_1');
   await leaveAndReturn('a');
   await act(async () => {
-    notifyConversationCompletion('a', 'fail:run_1');
     notifyConversationCompletion('a', 'ask:run_1:action_1');
   });
-  expect(unread.a).toBe('fail:run_1');
+  expect(unread.a).toBe('ask:run_1:action_1');
 
-  // A parked question is likewise never auto-acknowledged.
-  unread.a = 'ask:run_2:action_2';
-  await leaveAndReturn('a');
-  expect(unread.a).toBe('ask:run_2:action_2');
-
-  // Only a completed answer is acknowledged by having the chat open.
-  unread.a = 'run:run_3';
-  await leaveAndReturn('a');
+  // A failed run is ordinary news: the final event acknowledges it, exactly as
+  // a completed answer does.
+  unread.a = 'run:run_2';
+  await act(async () => {
+    notifyConversationCompletion('a', 'run:run_2');
+  });
   await waitFor(() => expect(unread.a).toBeUndefined());
 
   unmount();
   client.clear();
 });
 
-it('classifies attention markers apart from completed answers', () => {
-  expect(isAttentionMarker('fail:run_1')).toBe(true);
+it('classifies a parked interrupt apart from any finished run', () => {
   expect(isAttentionMarker('ask:run_1:action_1')).toBe(true);
   expect(isAttentionMarker('run:run_1')).toBe(false);
   expect(isAttentionMarker('manual:1')).toBe(false);
