@@ -192,3 +192,56 @@ async def test_native_decoded_arguments_must_be_strict_json(transport, provider,
         events[:] = [{"candidates": [{"content": {"parts": [part]}}]}]
     with pytest.raises(ModelToolCallError):
         await drain(provider)
+
+
+async def test_native_invalid_index_is_recorded_and_the_stream_drains(transport):
+    """A malformed index must be recorded, not raised mid-stream."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    events, _ = transport
+    events[:] = [
+        {"type": "content_block_start", "index": -1, "content_block": {
+            "type": "tool_use", "id": "bad", "name": "file_read", "input": {}}},
+        {"type": "content_block_delta", "index": 0,
+         "delta": {"type": "input_json_delta", "partial_json": '{"path":"a.txt"}'}},
+        {"type": "message_delta", "delta": {"stop_reason": "max_tokens"}},
+    ]
+    received = []
+    with pytest.raises(ModelToolCallError, match="index"):
+        async for item in stream_model_with_tools(
+            ProviderConfig("anthropic", "test", "https://provider.test/stream", "secret"),
+            [{"role": "user", "content": "Read a file"}], tools=TOOLS):
+            received.append(item)
+    assert not any(isinstance(item, ModelToolCall) for item in received)
+
+
+async def test_native_arguments_before_declaration_are_recorded(transport):
+    """Arguments arriving before the tool block must not raise mid-stream."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    events, _ = transport
+    events[:] = [{"type": "content_block_delta", "index": 0,
+                  "delta": {"type": "input_json_delta", "partial_json": "{}"}}]
+    with pytest.raises(ModelToolCallError, match="before tool declaration"):
+        await drain("anthropic")
+
+
+async def test_native_malformed_function_call_is_recorded(transport):
+    """A non-object Gemini functionCall must not raise mid-stream."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    events, _ = transport
+    events[:] = [{"candidates": [{"content": {"parts": [{"functionCall": []}]}}]}]
+    with pytest.raises(ModelToolCallError, match="Invalid model tool call"):
+        await drain("google")
+
+
+async def test_native_missing_tool_name_is_an_incomplete_call(transport):
+    """A declared tool without a name is an incomplete call, not a crash."""
+    from local_shell_mcp.webui.provider_errors import IncompleteModelToolCallError
+
+    events, _ = transport
+    block = {"type": "tool_use", "id": "tool-1", "name": "", "input": {}}
+    events[:] = [{"type": "content_block_start", "index": 0, "content_block": block}]
+    with pytest.raises(IncompleteModelToolCallError, match="Incomplete model tool call"):
+        await drain("anthropic")

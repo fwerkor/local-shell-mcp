@@ -706,3 +706,94 @@ async def test_a_usable_batch_resets_the_unusable_turn_budget():
                                     dispatch=dispatch, on_text=on_text)
     assert len(executed) == 3
     assert messages[-1]["content"] == "finished"
+
+
+@pytest.mark.asyncio
+async def test_recovery_keeps_settled_calls_and_covers_the_durable_boundary():
+    """A resumed batch may carry settled calls; their requests must survive."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    # A resumed checkpoint already holds a result for one call of the batch.
+    state.messages.append({"role": "assistant", "content": None, "tool_calls": [
+        {"id": "settled", "type": "function", "function": {"name": "file_read", "arguments": "{}"}}]})
+    state.messages.append({"role": "tool", "tool_call_id": "settled", "content": "already done"})
+    state.pending_calls = [ModelToolCall("settled", "file_read", {}),
+                           ModelToolCall("fresh", "file_read", {"path": "/tmp/b"})]
+    state.tool_step_started = True
+    boundaries = []
+    saved = []
+
+    async def dispatch(calls, current):
+        raise ModelToolCallError("Tool call IDs must be non-empty and unique")
+
+    async def on_boundary(current, boundary):
+        boundaries.append(boundary)
+        return False
+
+    async def save(current, calls):
+        saved.append(list(calls))
+
+    async def stream(*args, **kwargs):
+        yield "final"
+
+    await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                         dispatch=dispatch, on_text=lambda _: asyncio.sleep(0),
+                         on_boundary=on_boundary, save_state=save)
+    # The settled call keeps both its request and its result; the fresh one is
+    # gone, so no request is left unanswered.
+    assert [call["id"] for m in state.messages if isinstance(m.get("tool_calls"), list)
+            for call in m["tool_calls"]] == ["settled"]
+    assert [m.get("tool_call_id") for m in state.messages if m.get("role") == "tool"] == ["settled"]
+    assert boundaries == ["stream", "terminal"]
+    assert saved and saved[-1] == []
+    assert state.messages[-1]["content"] == "final"
+
+
+@pytest.mark.asyncio
+async def test_unusable_stream_turn_with_no_text_records_only_the_note():
+    """A tool-only broken turn must not append an empty assistant message."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    turns = []
+
+    async def stream(*args, **kwargs):
+        turns.append(1)
+        if len(turns) == 1:
+            raise ModelToolCallError("Incomplete model tool call")
+        yield "recovered"
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                                    dispatch=forbidden, on_text=lambda _: asyncio.sleep(0))
+    assert len(turns) == 2
+    # No assistant message with content=None was fabricated for the broken turn.
+    assert [m for m in messages if m.get("role") == "assistant" and m.get("content") is None] == []
+    assert any(m.get("source") == "tool_call_recovery" for m in messages)
+    assert messages[-1]["content"] == "recovered"
+
+
+@pytest.mark.asyncio
+async def test_unusable_stream_turn_preserves_reasoning():
+    """Reasoning streamed before a rejected call stays in history."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+    from local_shell_mcp.webui.providers import ModelThought
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    turns = []
+
+    async def stream(*args, **kwargs):
+        turns.append(1)
+        if len(turns) == 1:
+            yield ModelThought("thinking", text="planning")
+            raise ModelToolCallError("Invalid JSON in model tool call")
+        yield "recovered"
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                                    dispatch=forbidden, on_text=lambda _: asyncio.sleep(0))
+    thinking = [m for m in messages if m.get("role") == "assistant" and m.get("reasoning")]
+    assert len(thinking) == 1
+    assert thinking[0]["reasoning"][0]["thinking"] == "planning"

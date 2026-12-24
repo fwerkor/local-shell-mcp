@@ -403,3 +403,63 @@ async def test_deeply_nested_arguments_are_rejected_not_crashing(monkeypatch):
     tools = [{"type": "function", "function": {"name": "file_list"}}]
     with pytest.raises(ModelToolCallError):
         [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+
+
+@pytest.mark.asyncio
+async def test_arguments_sent_as_an_object_are_serialized_not_repred(monkeypatch):
+    """Some gateways send decoded arguments; NaN inside must still be rejected."""
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":'
+        '{"name":"file_list","arguments":{"path":"."}}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    result = [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+    assert result == [ModelToolCall("call", "file_list", {"path": "."})]
+
+
+@pytest.mark.asyncio
+async def test_arguments_sent_as_a_non_string_non_object_are_unusable(monkeypatch):
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":'
+        '{"name":"file_list","arguments":7}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    with pytest.raises(ModelToolCallError, match="JSON string or object"):
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+
+
+@pytest.mark.asyncio
+async def test_oversized_arguments_are_rejected_while_draining(monkeypatch):
+    """The size ceiling must reject without buffering the rest of the turn."""
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":'
+        '{"name":"file_list","arguments":"{\\"path\\":\\"' + "x" * (1024 * 1024 + 8) + '\\"}"}}]}}]}',
+        'data: {"choices":[{"delta":{},"finish_reason":"length"}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    with pytest.raises(ModelToolCallError) as error:
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+    assert "exceed the supported size" in str(error.value)
+    # The stream was drained for diagnostics, so the output limit is visible.
+    assert any("Finish reason: length" in line for line in error.value.diagnostics)
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_turn_stops_accumulating_further_arguments(monkeypatch):
+    """After a rejection, later fragments must not grow the buffered arguments."""
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":-1,"id":"a"}]}}]}',
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":'
+        '{"name":"file_list","arguments":"{\\"path\\":\\".\\"}"}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    with pytest.raises(ModelToolCallError, match="index"):
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]
