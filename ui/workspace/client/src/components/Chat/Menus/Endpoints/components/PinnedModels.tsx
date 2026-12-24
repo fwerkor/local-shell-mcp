@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDrag, useDrop } from 'react-dnd';
 import { useQueryClient } from '@tanstack/react-query';
 import { useMediaQuery, useToastContext } from '@librechat/client';
@@ -36,6 +36,13 @@ function ReorderRow({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const hasHoverPointer = useMediaQuery('(hover: hover)');
+  /** Whether a press on this row is still in flight, during which the row's
+   *  own focus handling is held back. Pressing a row focuses it, and the
+   *  composite item's `onFocus` then moves focus silently back to the search
+   *  combobox; moving focus during the press cancels the browser's native
+   *  drag start, so `dragstart` never fires and the pointer appears to do
+   *  nothing at all -- no drag image, no reorder, no error. */
+  const pressedRef = useRef(false);
   const [{ isDragging }, drag] = useDrag({
     type: PINNED_MODEL_DRAG_TYPE,
     item: { key: entryKey },
@@ -49,6 +56,53 @@ function ReorderRow({
     collect: (monitor) => ({ over: monitor.isOver() && monitor.canDrop() }),
   });
   drag(drop(ref));
+
+  /* Attached natively rather than through React props: what is being held back
+   * is the menu item's own React `onFocus`, which React delivers from its root
+   * listener, so it has to be stopped in the capture phase on the row before
+   * it gets there. `focusin` is the event React listens for; `focus` is covered
+   * as well, because a different delegation root would otherwise silently
+   * reintroduce the dead drag. */
+  useEffect(() => {
+    const row = ref.current;
+    /* Only rows that can be dragged hold anything back, so a list whose order
+     * is still loading keeps the menu's ordinary focus behaviour. */
+    if (!row || !enabled || !hasHoverPointer) {
+      return;
+    }
+    const holdFocus = (event: Event) => {
+      if (pressedRef.current) {
+        event.stopPropagation();
+      }
+    };
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button === 0) {
+        pressedRef.current = true;
+      }
+    };
+    const release = () => {
+      pressedRef.current = false;
+    };
+    row.addEventListener('mousedown', onMouseDown, true);
+    row.addEventListener('focus', holdFocus, true);
+    row.addEventListener('focusin', holdFocus, true);
+    /* A press ends in a drag, a click or nothing at all, and every one of them
+     * has to release the hold: left held, the next keyboard press on this row
+     * would never reach the menu's own focus handling. */
+    window.addEventListener('mouseup', release, true);
+    window.addEventListener('blur', release);
+    row.addEventListener('dragend', release, true);
+    return () => {
+      row.removeEventListener('mousedown', onMouseDown, true);
+      row.removeEventListener('focus', holdFocus, true);
+      row.removeEventListener('focusin', holdFocus, true);
+      window.removeEventListener('mouseup', release, true);
+      window.removeEventListener('blur', release);
+      row.removeEventListener('dragend', release, true);
+      pressedRef.current = false;
+    };
+  }, [enabled, hasHoverPointer]);
+
   return (
     <div
       ref={ref}
