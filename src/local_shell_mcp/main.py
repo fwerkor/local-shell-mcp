@@ -228,6 +228,7 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
         recovery_task = None
         generation_retention_task = None
         checkpoint_task = None
+        durable_state_task = None
         if enabled:
             from .webui.durable_tasks import serve
 
@@ -242,6 +243,12 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
 
             checkpoint_task = asyncio.create_task(serve_checkpoint_maintenance(generation_store.database),
                                                   name="agent-checkpoint-maintenance")
+            from .webui.durable_state_reclaim import serve_durable_state_reclaim
+
+            durable_state_task = asyncio.create_task(
+                serve_durable_state_reclaim(generation_store.database),
+                name="durable-state-reclaim",
+            )
         async with inner_app.router.lifespan_context(inner_app):
             from .dynamic_mcp import DynamicMCPManager
 
@@ -311,7 +318,7 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
                 )
                 tail_tasks = [
                     t
-                    for t in (generation_retention_task, checkpoint_task, recovery_task)
+                    for t in (generation_retention_task, checkpoint_task, durable_state_task, recovery_task)
                     if t is not None
                 ]
                 for task in tail_tasks:

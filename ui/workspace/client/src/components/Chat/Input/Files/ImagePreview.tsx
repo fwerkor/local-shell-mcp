@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Button } from '@librechat/client';
-import { Maximize2, X } from 'lucide-react';
+import { Maximize2, X, ImageOff } from 'lucide-react';
 import { FileSources } from 'librechat-data-provider';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import ProgressCircle from './ProgressCircle';
 import SourceIcon from './SourceIcon';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
+import { useAttachmentPreview } from './useAttachmentPreview';
 
 type styleProps = {
   backgroundImage?: string;
@@ -37,6 +38,8 @@ const ImagePreview = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const requestedUrl = imageBase64 ?? url;
+  const preview = useAttachmentPreview(requestedUrl);
 
   const openModal = useCallback(() => {
     setIsModalOpen(true);
@@ -91,7 +94,11 @@ const ImagePreview = ({
     backgroundRepeat: 'no-repeat',
   };
 
-  const imageUrl = imageBase64 ?? url ?? '';
+  // A protected controller download only resolves after the bearer fetch, so
+  // wait for it instead of rendering an `<img>` that can only fail with 401.
+  const imageUrl = preview.url ?? '';
+  const pending = Boolean(requestedUrl) && !preview.url && !preview.failed;
+  const failed = preview.failed;
 
   const style: styleProps = imageUrl
     ? {
@@ -100,7 +107,7 @@ const ImagePreview = ({
       }
     : baseStyle;
 
-  if (typeof style.backgroundImage !== 'string' || style.backgroundImage.length === 0) {
+  if (!requestedUrl) {
     return null;
   }
 
@@ -127,6 +134,8 @@ const ImagePreview = ({
         style={style}
         aria-label={`View ${alt} in full size`}
         aria-haspopup="dialog"
+        aria-busy={pending || undefined}
+        disabled={pending || failed}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -137,13 +146,21 @@ const ImagePreview = ({
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
       >
-        {progress < 1 ? (
+        {progress < 1 || pending ? (
           <ProgressCircle
             circumference={circumference}
-            offset={offset}
+            offset={pending ? circumference : offset}
             circleCSSProperties={circleCSSProperties}
-            aria-label={`Loading progress: ${Math.round(progress * 100)}%`}
+            aria-label={`Loading progress: ${Math.round((pending ? 0 : progress) * 100)}%`}
           />
+        ) : failed ? (
+          <span
+            className="absolute inset-0 flex items-center justify-center text-text-secondary"
+            role="img"
+            aria-label={`${alt}: ${localize('com_ui_error')}`}
+          >
+            <ImageOff className="size-5" aria-hidden="true" />
+          </span>
         ) : (
           <div
             className={cn(
@@ -196,13 +213,18 @@ const ImagePreview = ({
 
             {/* Image container */}
             <div onClick={(e) => e.stopPropagation()}>
-              <img
-                ref={imageRef}
-                src={imageUrl}
-                alt={alt}
-                className="max-h-[85vh] max-w-[90vw] object-contain"
-                draggable={false}
-              />
+              {imageUrl ? (
+                <img
+                  ref={imageRef}
+                  src={imageUrl}
+                  alt={alt}
+                  data-source-url={requestedUrl}
+                  className="max-h-[85vh] max-w-[90vw] object-contain"
+                  draggable={false}
+                />
+              ) : (
+                <span className="text-sm text-white">{localize('com_ui_error')}</span>
+              )}
             </div>
           </DialogPrimitive.Content>
         </DialogPrimitive.Portal>

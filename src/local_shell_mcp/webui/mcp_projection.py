@@ -24,6 +24,54 @@ NATIVE_MEDIA_TOOLS = frozenset({"image_view", "gui_state"})
 # Stay below common per-image provider limits without resampling normal images.
 _NATIVE_IMAGE_MAX_BYTES = 4 * 1024 * 1024
 _ARTIFACT_PLACEHOLDER = "Tool response is included in the next message as a Human message"
+_OMITTED_IMAGE_DATA = "[native image bytes omitted from the durable checkpoint]"
+
+
+def _omit_image_payloads(value):
+    """Replace native image block bytes, keeping every other field intact."""
+    if isinstance(value, dict):
+        if value.get("type") == "image" and isinstance(value.get("data"), str):
+            omitted = {key: item for key, item in value.items() if key != "data"}
+            omitted["data"] = _OMITTED_IMAGE_DATA
+            omitted["bytes"] = len(value["data"]) * 3 // 4
+            return omitted, True
+        changed = False
+        result = {}
+        for key, item in value.items():
+            replaced, hit = _omit_image_payloads(item)
+            result[key] = replaced
+            changed = changed or hit
+        return (result, True) if changed else (value, False)
+    if isinstance(value, list):
+        changed = False
+        result = []
+        for item in value:
+            replaced, hit = _omit_image_payloads(item)
+            result.append(replaced)
+            changed = changed or hit
+        return (result, True) if changed else (value, False)
+    return value, False
+
+
+def _durable_raw_result(raw: str, value=None) -> str:
+    """Persist a replay-safe envelope without duplicating native image bytes.
+
+    `content` and `artifact` already carry the model-visible projection, and no
+    provider serializer reads `raw_result`. Keeping the original base64 there as
+    well doubled every viewed image inside the durable checkpoint and in
+    `runs.state.modelSteps`, which is what pushed a single large screenshot past
+    the durable checkpoint limit and aborted the whole generation. Every other
+    field, including `structuredContent` and text blocks, is preserved verbatim.
+    """
+    if value is None:
+        try:
+            value = json.loads(raw)
+        except (TypeError, ValueError):
+            return raw
+    slimmed, changed = _omit_image_payloads(value)
+    if not changed:
+        return raw
+    return _compact_json(slimmed)
 
 
 def _length(value: str) -> int:
@@ -244,7 +292,7 @@ def _native_history_message(message, raw, provider):
     metadata = value.get("structuredContent")
     if isinstance(metadata, dict):
         text = "\n".join(filter(None, (text, _compact_json(metadata))))
-    result = {**message, "content": text, "raw_result": raw,
+    result = {**message, "content": text, "raw_result": _durable_raw_result(raw, value),
               "is_error": bool(value.get("isError", value.get("is_error", False)))}
     if artifact is not None:
         result["artifact"] = artifact
@@ -259,9 +307,14 @@ def mcp_tool_history_message(call, raw: str, provider: str) -> dict:
     # Do not interpret arbitrary file_read/shell JSON as trusted media.
     if call.name != "mcp_tool_call":
         return message
-    message["raw_result"] = raw
     try:
-        envelope = _mcp_envelope(json.loads(raw), call.name)
+        parsed = json.loads(raw)
+    except (ValueError, TypeError):
+        message["raw_result"] = raw
+        return message
+    message["raw_result"] = _durable_raw_result(raw, parsed)
+    try:
+        envelope = _mcp_envelope(parsed, call.name)
     except (ValueError, TypeError):
         return message
     if envelope is None:

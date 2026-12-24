@@ -70,8 +70,12 @@ def _run_id(namespace: str) -> str:
 
 
 def _run_status(db, owner: str, thread: str, namespace: str):
+    # Older Controllers recorded terminal runs without terminal_at, which made
+    # their checkpoints immortal. Fall back to the last write so a finished run
+    # is always reclaimable after the grace period.
     return db.execute(
-        "SELECT r.status,r.terminal_at FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+        "SELECT r.status,coalesce(r.terminal_at,r.updated_at) AS terminal_at "
+        "FROM runs r JOIN conversations c ON c.id=r.conversation_id "
         "WHERE r.id=? AND r.conversation_id=? AND c.owner=?",
         (_run_id(namespace), thread, owner),
     ).fetchone()
@@ -308,6 +312,35 @@ class CheckpointTooLargeError(ValueError):
         super().__init__(f"Checkpoint state is {size} bytes, over the {limit} byte durable limit")
 
 
+def _durable_trims(checkpoint: Mapping):
+    """Yield progressively smaller durable copies of an oversized snapshot.
+
+    A tool message's `content` already holds the model-visible result, so
+    `raw_result` and `artifact` are replay conveniences rather than
+    authoritative history. Shedding them keeps a completed turn durable;
+    refusing to persist it throws the whole generation away. The newest artifact
+    is kept for as long as possible so the most recent image still replays.
+    """
+    values = checkpoint.get("channel_values")
+    messages = values.get("messages") if isinstance(values, Mapping) else None
+    if not isinstance(messages, list):
+        return
+    trimmed = copy.deepcopy(dict(checkpoint))
+    tools = [message for message in trimmed["channel_values"]["messages"]
+             if isinstance(message, dict) and message.get("role") == "tool"]
+    for message in tools:
+        message.pop("raw_result", None)
+    yield trimmed
+    artifacts = [message for message in tools
+                 if isinstance(message.get("artifact"), dict) and message["artifact"].get("content")]
+    if not artifacts:
+        return
+    for keep in (1, 0):
+        for message in artifacts[:max(0, len(artifacts) - keep)]:
+            message["artifact"] = {**message["artifact"], "content": []}
+        yield trimmed
+
+
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
@@ -420,6 +453,18 @@ class SQLiteCheckpointSaver:
             raise ValueError("Checkpoint id is required")
         state, meta = _json(checkpoint), _json(metadata)
         size = len(state.encode("utf-8")) + len(meta.encode("utf-8"))
+        if size > self.hard_limit_bytes:
+            for candidate in _durable_trims(checkpoint):
+                state = _json(candidate)
+                size = len(state.encode("utf-8")) + len(meta.encode("utf-8"))
+                if size <= self.hard_limit_bytes:
+                    log.warning("Durable checkpoint trimmed to fit the %s byte limit: %s bytes",
+                                self.hard_limit_bytes, size)
+                    checkpoint = candidate
+                    break
+            else:
+                state = _json(checkpoint)
+                size = len(state.encode("utf-8")) + len(meta.encode("utf-8"))
         if size > self.hard_limit_bytes:
             raise CheckpointTooLargeError(size, self.hard_limit_bytes)
         if size >= self.warn_bytes:

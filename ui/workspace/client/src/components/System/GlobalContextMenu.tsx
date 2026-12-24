@@ -78,7 +78,11 @@ export default function GlobalContextMenu() {
         addCopy(localize('com_ui_copy_link'), href);
       }
       const image = target.closest<HTMLImageElement>('img');
-      const src = image && webUrl(image.currentSrc || image.src);
+      // A bearer-protected preview renders from a short-lived object URL. Copy
+      // the durable attachment address instead, or the copied link would only
+      // resolve inside this page.
+      const source = image?.dataset.sourceUrl;
+      const src = image && webUrl(source || image.currentSrc || image.src);
       if (src) {
         addOpen(localize('com_lsm_context_open_image'), src);
         addCopy(localize('com_lsm_context_copy_image'), src);
