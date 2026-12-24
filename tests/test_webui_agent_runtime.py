@@ -553,3 +553,156 @@ async def test_backoff_honors_steer_before_next_request(monkeypatch):
     assert sleeps == [1]
     assert attempts == 2
     assert state.messages[-1]['content'] == 'continued'
+@pytest.mark.asyncio
+async def test_unusable_stream_tool_call_is_reported_to_the_model_not_fatal():
+    """A truncated provider tool call must not end the generation."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    turns = []
+    dispatched = []
+    text = []
+
+    async def stream(*args, **kwargs):
+        turns.append(kwargs)
+        if len(turns) == 1:
+            yield "Checking"
+            raise ModelToolCallError("Invalid JSON in model tool call",
+                                     diagnostics=("Argument characters: 667",))
+        if len(turns) == 2:
+            yield "Retrying"
+            yield ModelToolCall("call-1", "file_read", {"path": "/tmp/a"})
+            return
+        yield "done"
+
+    async def dispatch(calls, current):
+        dispatched.extend(call.call_id for call in calls)
+        return ToolBatchOutput([{"role": "tool", "tool_call_id": calls[0].call_id,
+                                 "content": "file contents"}])
+
+    async def on_text(chunk):
+        text.append(chunk)
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                                    dispatch=dispatch, on_text=on_text)
+    assert len(turns) == 3
+    assert dispatched == ["call-1"]
+    assert text == ["Checking", "Retrying", "done"]
+    notes = [m for m in messages if m.get("source") == "tool_call_recovery"]
+    assert len(notes) == 1 and notes[0]["role"] == "user"
+    assert "Invalid JSON in model tool call" in notes[0]["content"]
+    # The rejected turn must not leave an unanswered tool call in history.
+    requested = [call.get("id") for m in messages if isinstance(m.get("tool_calls"), list)
+                 for call in m["tool_calls"]]
+    answered = [m.get("tool_call_id") for m in messages if m.get("role") == "tool"]
+    assert requested == ["call-1"] and answered == ["call-1"]
+    assert messages[-1]["content"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_unusable_dispatch_batch_keeps_streamed_text_and_retries():
+    """A batch the dispatcher rejects before any side effect is recoverable."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    turns = []
+    executed = []
+    text = []
+
+    async def stream(*args, **kwargs):
+        turns.append(kwargs)
+        if len(turns) == 1:
+            yield "partial answer"
+            # Duplicate call IDs: rejected before any tool runs.
+            yield ModelToolCall("dup", "file_read", {"path": "/tmp/a"})
+            yield ModelToolCall("dup", "file_read", {"path": "/tmp/b"})
+        elif len(turns) == 2:
+            yield "retrying"
+            yield ModelToolCall("ok", "file_read", {"path": "/tmp/a"})
+        else:
+            yield "done"
+
+    async def dispatch(calls, current):
+        ids = [call.call_id for call in calls]
+        if len(set(ids)) != len(ids):
+            raise ModelToolCallError("Tool call IDs must be non-empty and unique")
+        executed.extend(ids)
+        return ToolBatchOutput([{"role": "tool", "tool_call_id": ids[0], "content": "file contents"}])
+
+    async def on_text(chunk):
+        text.append(chunk)
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                                    dispatch=dispatch, on_text=on_text)
+    assert len(turns) == 3
+    # The duplicate batch never executed a single tool.
+    assert executed == ["ok"]
+    assert text == ["partial answer", "retrying", "done"]
+    assert not any(isinstance(m.get("tool_calls"), list)
+                   and any(call.get("id") == "dup" for call in m["tool_calls"])
+                   for m in messages)
+    assert any(m.get("source") == "tool_call_recovery" for m in messages)
+    assert messages[-1]["content"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_repeated_unusable_tool_calls_stop_the_run():
+    """A provider that never produces a usable call must not loop forever."""
+    from local_shell_mcp.webui import agent_runtime
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    attempts = 0
+
+    async def stream(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        raise ModelToolCallError("Invalid JSON in model tool call")
+        yield "unreachable"
+
+    async def on_text(_):
+        pass
+
+    with pytest.raises(ModelToolCallError, match="Invalid JSON in model tool call"):
+        await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                             dispatch=forbidden, on_text=on_text)
+    assert attempts == agent_runtime._MAX_UNUSABLE_TOOL_CALL_TURNS + 1
+
+
+@pytest.mark.asyncio
+async def test_a_usable_batch_resets_the_unusable_turn_budget():
+    """Three unrelated rejected calls spread over a long run must not abort it."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    plan = ["reject", "ok", "reject", "ok", "reject", "ok", "final"]
+    index = 0
+    executed = []
+
+    async def stream(*args, **kwargs):
+        nonlocal index
+        step = plan[index]
+        index += 1
+        if step == "reject":
+            raise ModelToolCallError("Invalid JSON in model tool call")
+        if step == "ok":
+            yield ModelToolCall(f"call-{index}", "file_read", {"path": f"/tmp/{index}"})
+            return
+        yield "finished"
+
+    async def dispatch(calls, current):
+        executed.extend(call.call_id for call in calls)
+        return ToolBatchOutput([{"role": "tool", "tool_call_id": calls[0].call_id,
+                                 "content": "file contents"}])
+
+    async def on_text(_):
+        pass
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=stream,
+                                    dispatch=dispatch, on_text=on_text)
+    assert len(executed) == 3
+    assert messages[-1]["content"] == "finished"

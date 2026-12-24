@@ -119,8 +119,12 @@ def cooldown_for(error):
     import httpx
 
     from .agent_runtime import _retryable_model_error
-    from .provider_errors import ProviderStreamError
+    from .provider_errors import ModelToolCallError, ProviderStreamError
 
+    # Model output LSM cannot consume says nothing about member health: never
+    # cool a member down or fail the pool over because of one bad tool call.
+    if isinstance(error, ModelToolCallError):
+        return None
     if isinstance(error, httpx.HTTPStatusError):
         status = error.response.status_code
         if status == 429:

@@ -336,3 +336,70 @@ async def test_revoking_tool_permission_while_model_streams_prevents_filesystem_
                                 granted_scopes={"shell:read"})
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("arguments", ['{"path": NaN}', '{"path": Infinity}', '{"path": -Infinity}'])
+async def test_non_standard_json_constants_never_reach_a_tool_call(monkeypatch, arguments):
+    """NaN/Infinity would abort approval payloads and replay checks far later."""
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":'
+        '{"name":"file_list","arguments":' + json.dumps(arguments) + '}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    with pytest.raises(ModelToolCallError, match="Invalid JSON in model tool call"):
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]
+
+
+@pytest.mark.asyncio
+async def test_no_tool_call_is_released_from_a_batch_that_fails_validation(monkeypatch):
+    """A broken sibling must not let a valid call dispatch from the same turn."""
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":['
+        '{"index":0,"id":"good","function":{"name":"file_list","arguments":"{\\"path\\":\\".\\"}"}},'
+        '{"index":1,"id":"bad","function":{"name":"file_list","arguments":"{broken"}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    received = []
+    with pytest.raises(ModelToolCallError):
+        async for item in stream_model_with_tools(profile, [], tools=tools):
+            received.append(item)
+    assert not any(isinstance(item, ModelToolCall) for item in received)
+
+
+@pytest.mark.asyncio
+async def test_unusable_tool_call_still_reports_confirmed_usage(monkeypatch):
+    """Token accounting must not be lost when a turn cannot be used."""
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":'
+        '{"name":"file_list","arguments":"{broken"}}]}}]}',
+        'data: {"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":7}}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    received = []
+    with pytest.raises(ModelToolCallError):
+        async for item in stream_model_with_tools(profile, [], tools=tools):
+            received.append(item)
+    usage = [item for item in received if not isinstance(item, (str, ModelToolCall))]
+    assert usage and usage[0].input_tokens == 11 and usage[0].output_tokens == 7
+
+
+@pytest.mark.asyncio
+async def test_deeply_nested_arguments_are_rejected_not_crashing(monkeypatch):
+    """The decoder's recursion guard must become an unusable-call error."""
+    nested = '{"a":' * 100_000 + '1' + '}' * 100_000
+    _mock_sse(monkeypatch, [
+        'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call","function":'
+        '{"name":"file_list","arguments":' + json.dumps(nested) + '}}]}}]}',
+        'data: [DONE]',
+    ])
+    profile = ProviderConfig("openai", "mock", "https://api.example.test/chat/completions", "secret")
+    tools = [{"type": "function", "function": {"name": "file_list"}}]
+    with pytest.raises(ModelToolCallError):
+        [item async for item in stream_model_with_tools(profile, [], tools=tools)]

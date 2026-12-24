@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import UTC
 from typing import Any
 
-from .provider_errors import ProviderStreamError
+from .provider_errors import ModelToolCallError, ProviderStreamError
 from .providers import ModelThought, ModelToolCall, ModelUsage, ProviderConfig
 from .semantic_index import SemanticSnapshot
 
@@ -29,6 +29,59 @@ class RuntimeSafetyError(PermissionError):
 
 class AgentSuspended(Exception):
     """A durable human interrupt has been saved; leave the generation parked."""
+
+
+# A provider that keeps emitting unusable tool calls must not spin forever.
+# The model is told about every rejected call and given this many turns to
+# recover before the run stops instead of writing unbounded durable events.
+_MAX_UNUSABLE_TOOL_CALL_TURNS = 3
+
+
+def _unusable_tool_call_notice(error: ModelToolCallError) -> str:
+    """Describe a rejected tool call without echoing the model's own text."""
+    return (
+        "The previous tool call could not be used and was not executed "
+        f"({error}). Re-issue it as one complete call with valid JSON arguments "
+        "matching the advertised tool schema, or answer without calling a tool."
+    )
+
+
+def _unusable_tool_call_message(error: ModelToolCallError) -> dict[str, Any]:
+    """Record the rejection as a user-role note, never as assistant/tool text.
+
+    A rejected call has no tool_call_id, so it cannot become a `tool` message.
+    An assistant message claiming a call that never happened would leave the
+    next request with an unanswered tool call, which every provider rejects.
+    """
+    return {"role": "user", "source": "tool_call_recovery",
+            "content": _unusable_tool_call_notice(error)}
+
+
+def _drop_rejected_tool_calls(messages: list[dict], call_ids: set[str]) -> None:
+    """Remove unanswered tool-call requests in place, preserving message identity.
+
+    The graph reducer keys messages by their ``id``; replacing a dictionary
+    would make it append a duplicate instead of updating the original. A call
+    that already has a result is left alone: a resumed batch can carry settled
+    calls, and dropping their requests would orphan the results.
+    """
+    answered = {message.get("tool_call_id") for message in messages
+                if isinstance(message, dict) and message.get("role") == "tool"}
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        calls = message.get("tool_calls")
+        if not isinstance(calls, list):
+            continue
+        kept = [call for call in calls
+                if not (isinstance(call, dict) and call.get("id") in call_ids
+                        and call.get("id") not in answered)]
+        if len(kept) == len(calls):
+            continue
+        if kept:
+            message["tool_calls"] = kept
+        else:
+            message.pop("tool_calls", None)
 
 
 _MODEL_RETRY_DELAYS = (1, 2, 4, 8, 16, 30, 30, 30)
@@ -159,6 +212,10 @@ async def run_agent_loop(
 ) -> list[dict]:
     if state.completed:
         return state.messages
+    # Consecutive model turns whose tool calls could not be used at all. Reset
+    # whenever a usable batch dispatches, so a long run is not aborted by three
+    # unrelated rejected calls spread over its lifetime.
+    unusable_turns = 0
     while True:
         if state.pending_calls:
             context = state.context
@@ -169,7 +226,30 @@ async def run_agent_loop(
                 state.tool_step_started = True
                 if save_state is not None:
                     await save_state(state, state.pending_calls)
-            output = await dispatch(state.pending_calls, state)
+            try:
+                output = await dispatch(state.pending_calls, state)
+            except ModelToolCallError as error:
+                # The dispatcher validates a whole batch before any side effect,
+                # so nothing ran. Keep the streamed text, but drop the tool
+                # calls: an assistant message requesting calls that never
+                # receive results is rejected by every provider on the next turn.
+                unusable_turns += 1
+                if unusable_turns > _MAX_UNUSABLE_TOOL_CALL_TURNS:
+                    raise
+                _drop_rejected_tool_calls(
+                    state.messages, {call.call_id for call in state.pending_calls})
+                state.messages.append(_unusable_tool_call_message(error))
+                state.pending_calls = []
+                state.tool_step_started = False
+                state.completed = False
+                if on_boundary is not None:
+                    await on_boundary(state, "stream")
+                if save_state is not None:
+                    await save_state(state, [])
+                if inject_controls is not None:
+                    await inject_controls(state, "preempt")
+                continue
+            unusable_turns = 0
             signature = _tool_batch_signature(state.pending_calls, output.messages)
             if signature == state.last_tool_batch:
                 state.repeated_tool_batches += 1
@@ -234,6 +314,7 @@ async def run_agent_loop(
         projected = project_messages(state) if project_messages else state.messages
         state.provider_projection = projected
         preempted = False
+        unusable: ModelToolCallError | None = None
         # Retry only an *empty* model attempt. Text and complete tool proposals
         # are observable, so replaying them could duplicate output or actions.
         # A new model attempt keeps the graph turn and completed tool results.
@@ -279,6 +360,14 @@ async def run_agent_loop(
                         (on_stream_chunk is not None and await on_stream_chunk())):
                         preempted = True
                         break
+            except ModelToolCallError as error:
+                # Unusable model output is not a transport failure and must not
+                # be retried as one. Proposals already collected in this turn
+                # were never dispatched, so drop them: keeping an assistant
+                # message that requests calls without results would be rejected
+                # by every provider on the next turn.
+                unusable = error
+                calls.clear()
             except Exception as error:
                 if (attempt == len(_MODEL_RETRY_DELAYS) or received_event
                         or not _retryable_model_error(error)):
@@ -321,6 +410,28 @@ async def run_agent_loop(
         if not preempted and ((should_preempt is not None and should_preempt()) or
                               (on_stream_chunk is not None and await on_stream_chunk())):
             preempted = True
+        if unusable is not None:
+            # Keep the visible text the model already produced, then tell it
+            # why the call was rejected so it can re-issue a usable one.
+            unusable_turns += 1
+            if unusable_turns > _MAX_UNUSABLE_TOOL_CALL_TURNS:
+                raise unusable
+            partial: dict[str, Any] = {"role": "assistant", "content": "".join(text_parts) or None}
+            if reasoning:
+                partial["reasoning"] = reasoning
+            if partial["content"] is not None or reasoning:
+                state.messages.append(partial)
+            state.messages.append(_unusable_tool_call_message(unusable))
+            state.pending_calls = []
+            state.tool_step_started = False
+            state.completed = False
+            if on_boundary is not None:
+                await on_boundary(state, "stream")
+            if save_state is not None:
+                await save_state(state, [])
+            if inject_controls is not None:
+                await inject_controls(state, "preempt")
+            continue
         if preempted:
             interrupted = {"role": "assistant", "content": "".join(text_parts) or None}
             if reasoning:

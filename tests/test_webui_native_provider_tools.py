@@ -137,3 +137,58 @@ async def test_gemini_parallel_calls_and_empty_history(transport):
     assert len(await collect("google", events)) == 5
     assert native_messages([{"role": "user", "content": "a"}, {"role": "user", "content": "b"}], "google") == (
         [{"role": "user", "parts": [{"text": "a"}, {"text": "b"}]}], "")
+
+
+async def drain(provider):
+    """Collect a native stream so a partial batch can be inspected."""
+    return [event async for event in stream_model_with_tools(
+        ProviderConfig(provider, "test", "https://provider.test/stream", "secret"),
+        [{"role": "user", "content": "Read a file"}], tools=TOOLS)]
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "google"])
+async def test_native_batch_releases_no_call_when_a_sibling_is_unusable(transport, provider):
+    """A broken sibling must not let a valid native call dispatch."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    events, _ = transport
+    if provider == "anthropic":
+        events[:] = [
+            {"type": "content_block_start", "index": 0, "content_block": {
+                "type": "tool_use", "id": "good", "name": "file_read", "input": {}}},
+            {"type": "content_block_start", "index": 1, "content_block": {
+                "type": "tool_use", "id": "bad", "name": "file_read", "input": {}}},
+            {"type": "content_block_delta", "index": 1,
+             "delta": {"type": "input_json_delta", "partial_json": "{broken"}},
+        ]
+    else:
+        events[:] = [{"candidates": [{"content": {"parts": [
+            {"functionCall": {"name": "file_read", "args": {"path": "a.txt"}}},
+            {"functionCall": {"name": "file_read", "args": []}},
+        ]}}]}]
+    received = []
+    with pytest.raises(ModelToolCallError):
+        async for item in stream_model_with_tools(
+            ProviderConfig(provider, "test", "https://provider.test/stream", "secret"),
+            [{"role": "user", "content": "Read a file"}], tools=TOOLS):
+            received.append(item)
+    assert not any(isinstance(item, ModelToolCall) for item in received)
+
+
+@pytest.mark.parametrize("provider,initial", [
+    ("anthropic", {"path": float("nan")}),
+    ("google", {"path": float("inf")}),
+])
+async def test_native_decoded_arguments_must_be_strict_json(transport, provider, initial):
+    """Decoded native input bypasses the JSON decoder; NaN/Infinity must still fail."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    events, _ = transport
+    if provider == "anthropic":
+        block = {"type": "tool_use", "id": "tool-1", "name": "file_read", "input": initial}
+        events[:] = [{"type": "content_block_start", "index": 0, "content_block": block}]
+    else:
+        part = {"functionCall": {"name": "file_read", "args": initial}}
+        events[:] = [{"candidates": [{"content": {"parts": [part]}}]}]
+    with pytest.raises(ModelToolCallError):
+        await drain(provider)

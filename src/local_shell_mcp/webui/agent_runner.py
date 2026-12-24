@@ -48,6 +48,7 @@ from .memory import (
     tool_definitions,
 )
 from .memory_protection import configured_filters
+from .provider_errors import ModelToolCallError
 from .providers import (
     ModelFinish,
     ModelThought,
@@ -970,38 +971,51 @@ class AgentRunner:
 
         calls = self._preflight_model_calls(calls, state)
         if len({call.call_id for call in calls}) != len(calls) or any(not call.call_id for call in calls):
-            raise ValueError("Tool call IDs must be non-empty and unique")
+            # Malformed model output, not a durable integrity failure: nothing
+            # has run yet, so the loop can ask the model for a corrected batch
+            # instead of aborting the generation.
+            raise ModelToolCallError("Tool call IDs must be non-empty and unique")
         unresolved = [call for index, call in enumerate(calls) if replay_key(call, index) not in self.cache]
         enabled = {tool["function"]["name"] for tool in state.context.tools}
-        if self._publishes_tool_steps():
-            for call in unresolved:
-                if call.name in enabled:
-                    self._tool_step(call)
         endpoints = _repo().setting(self.owner, "endpoints", {}) or {}
         policy = (endpoints.get("agents") or {}).get("toolApproval")
         from .approval_settings import call_decision
 
         mode = self._approval_mode(state.context.agent)
+        # Classify the batch before publishing anything. Every structural check
+        # that can reject the whole batch must precede the first step event,
+        # approval pause or tool result, so a recoverable rejection never leaves
+        # half-written durable state behind.
         ask = []
         questions = []
+        denied = []
         for call in unresolved:
             if call.name not in enabled:
                 # Availability is authoritative: do not offer approval for a
                 # tool the model cannot invoke (the execution path returns a
                 # recoverable ToolNotEnabled result instead of pausing here).
                 continue
-            decision = call_decision(mode, policy, call.name, call.arguments)
             if self._blocked_call(call):
                 continue
-            if decision and decision["decision"] == "deny":
-                output = "Blocked: " + decision.get("reason", "Rejected by policy")
-                record = {"proposal": {"name": call.name, "args": copy.deepcopy(call.arguments)}, "output": output}
-                await self._completed(call, record)
-                self.cache[replay_key(call, calls.index(call))] = record
-            elif decision and decision["decision"] == "ask":
+            decision = call_decision(mode, policy, call.name, call.arguments)
+            if decision and decision["decision"] == "ask":
                 ask.append(call)
+            elif decision and decision["decision"] == "deny":
+                denied.append((call, decision))
             elif call.name == "ask_user_question":
                 questions.append(call)
+        if questions and not self.background_deny and len(calls) != 1:
+            # The resume contract can represent only a lone question.
+            raise ModelToolCallError("Ask User cannot run in parallel with another tool")
+        if self._publishes_tool_steps():
+            for call in unresolved:
+                if call.name in enabled:
+                    self._tool_step(call)
+        for call, decision in denied:
+            output = "Blocked: " + decision.get("reason", "Rejected by policy")
+            record = {"proposal": {"name": call.name, "args": copy.deepcopy(call.arguments)}, "output": output}
+            await self._completed(call, record)
+            self.cache[replay_key(call, calls.index(call))] = record
         if ask and self.background_deny:
             # LibreChat SubagentExecutor.executeDetached: a detached child cannot
             # park the parent generation for HITL; deny the protected tools.
@@ -1021,8 +1035,6 @@ class AgentRunner:
                 await self._completed(requested, record)
                 self.cache[replay_key(requested, calls.index(requested))] = record
         elif questions:
-            if len(calls) != 1:
-                raise ValueError("Ask User cannot run in parallel with another tool")
             question = questions[0]
             try:
                 payload = build_ask_user_payload(question.arguments, question.call_id)

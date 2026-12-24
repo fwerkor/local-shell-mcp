@@ -530,3 +530,48 @@ def test_sse_diagnostics_redact_actual_oauth_and_query_credentials():
     assert "backend failed" in detail and "new_vendor_code" in detail
     for value in ("refreshed-oauth", "query-credential", "configured-key", "some pass"):
         assert value not in detail
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("call", [
+    {**CALL, "arguments": '{"path": NaN}'},
+    {**CALL, "arguments": '{"path": Infinity}'},
+])
+async def test_responses_non_standard_json_constants_are_unusable_calls(transport, call):
+    """NaN/Infinity would abort approval payloads and replay checks far later."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    transport[0].append([complete([call])])
+    received = []
+    with pytest.raises(ModelToolCallError):
+        async for item in stream_model_with_tools(PROFILE, [USER], tools=TOOLS):
+            received.append(item)
+    assert not any(isinstance(item, ModelToolCall) for item in received)
+
+
+@pytest.mark.asyncio
+async def test_responses_releases_no_call_when_a_sibling_is_unusable(transport):
+    """A broken sibling must not let a valid call dispatch from the same turn."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    transport[0].append([complete([CALL, {**CALL, "id": "fc_2", "call_id": "call_2",
+                                           "arguments": "[]"}])])
+    received = []
+    with pytest.raises(ModelToolCallError):
+        async for item in stream_model_with_tools(PROFILE, [USER], tools=TOOLS):
+            received.append(item)
+    assert not any(isinstance(item, ModelToolCall) for item in received)
+
+
+@pytest.mark.asyncio
+async def test_responses_unusable_call_still_reports_confirmed_usage(transport):
+    """Token accounting must not be lost when a turn cannot be used."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    transport[0].append([complete([CALL, {**CALL, "id": "fc_2", "call_id": "call_2",
+                                           "arguments": "[]"}])])
+    received = []
+    with pytest.raises(ModelToolCallError):
+        async for item in stream_model_with_tools(PROFILE, [USER], tools=TOOLS):
+            received.append(item)
+    assert ModelUsage("openai-responses", 100, 20) in received
