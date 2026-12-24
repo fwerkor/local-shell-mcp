@@ -21,6 +21,7 @@ from typing import Any
 from .approval_runtime import ApprovalBatch, prepare_approval_batch
 from .artifact_prompts import artifact_mode
 from .generation_protocol import job_generation_protocol
+from .generation_stream_signal import publish
 from .providers import selected_provider
 from .sampling import validate_channel_sampling
 from .storage import WorkspaceRepository, _json, _now
@@ -156,6 +157,20 @@ class GenerationStore:
             row = db.execute("SELECT r.* FROM runs r JOIN conversations c ON c.id=r.conversation_id "
                              "WHERE c.owner=? AND r.id=?", (owner, run_id)).fetchone()
             return self._run(row) if row else None
+
+    def status(self, owner: str, run_id: str) -> str | None:
+        """Read only the run status, without deserializing the whole run state.
+
+        SSE consumers poll this to detect a terminal run. ``runs.state`` grows
+        with a turn's checkpointed tool arguments and can reach hundreds of
+        kilobytes, so decoding it on every poll blocks the event loop that
+        also carries the stream being delivered.
+        """
+        with self.database.connect() as db:
+            row = db.execute(
+                "SELECT r.status FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+                "WHERE c.owner=? AND r.id=?", (owner, run_id)).fetchone()
+        return row["status"] if row else None
 
     def begin(self, owner: str, payload: dict, agent: dict | None = None, *,
               protocol_version: int = 2,
@@ -480,7 +495,9 @@ class GenerationStore:
             # Surface it as an attention state so a chat left open in another
             # pane still reports that it needs an answer.
             _raise_attention(db, row["conversation_id"], _ask_marker(run_id, pending))
-            return True
+            paused = True
+        publish(run_id)
+        return paused
 
     def pause_for_oauth(self, owner: str, run_id: str, pending: dict,
                         history: list[dict], partial_text: str, auth_delta: dict, *, actor_lease=None) -> bool:
@@ -946,7 +963,11 @@ class GenerationStore:
                 raise KeyError("Generation not active or unauthorized")
             cursor = db.execute("INSERT INTO generation_events(run_id,data) VALUES(?,?)", (run_id, encoded))
             self._record_completed_arguments(db, run_id, event, full_arguments)
-            return int(cursor.lastrowid)
+            seq = int(cursor.lastrowid)
+        # Waking readers before this transaction commits would send them to an
+        # empty log; the event is only visible once connect() has committed.
+        publish(run_id)
+        return seq
 
     def append_tool_completion(self, owner: str, run_id: str, event: dict,
                                tool_call_id: str, file_ids: list[str],
@@ -1002,7 +1023,9 @@ class GenerationStore:
                 except (OSError, PermissionError, KeyError, ValueError):
                     # Remote file IDs are not Controller-published blobs.
                     continue
-            return int(cursor.lastrowid)
+            seq = int(cursor.lastrowid)
+        publish(run_id)
+        return seq
 
     def resume_snapshot(self, owner: str, run_id: str) -> tuple[dict, int]:
         """Source React SSE resumeState projection from one SQLite read view.
@@ -1327,7 +1350,9 @@ class GenerationStore:
                        (_json(state), _now(), run_id))
             event_row = db.execute('INSERT INTO generation_events(run_id,data) VALUES(?,?)',
                                    (run_id, encoded))
-            return int(event_row.lastrowid)
+            seq = int(event_row.lastrowid)
+        publish(run_id)
+        return seq
 
     def stage_summary(self, owner: str, run_id: str, summary_text: str, token_count: int,
                       *, boundary: int = 0, manual: bool = False, live: bool = False,
@@ -2132,7 +2157,13 @@ class GenerationStore:
                 **({"pendingSteers": pending_steers} if pending_steers else {}),
             }
             db.execute("INSERT INTO generation_events(run_id,data) VALUES(?,?)", (run_id, _json(final)))
-            return True
+            finished = True
+        # A reader waiting on this run must not hang until the fallback poll
+        # notices the terminal status. With a caller-owned transaction the
+        # commit happens after this returns; an early wakeup is still safe,
+        # because the reader re-reads and simply finds nothing new.
+        publish(run_id)
+        return finished
 
     def recover_orphans(self, active_run_ids: set[str] | None = None) -> int:
         """Never leave a crashed owner-generation shown as live indefinitely."""

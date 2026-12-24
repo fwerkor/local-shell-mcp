@@ -21,6 +21,7 @@ from starlette.routing import Route
 from .agents import AgentRepository
 from .artifact_prompts import agent_instructions, artifact_mode
 from .generation_protocol import request_protocol
+from .generation_stream_signal import subscribe
 from .generations import Generation, GenerationConflict, GenerationStore
 from .misc_routes import effective_features
 from .providers import (
@@ -41,6 +42,12 @@ _SHUTDOWN_TASKS: set[asyncio.Task] = set()
 # Detached admission tasks. They outlive the generation that scheduled them, so
 # they need a strong reference, and a controller shutdown must not start new runs.
 _ADMISSION_TASKS: set[asyncio.Task] = set()
+# How long an idle SSE reader waits before re-reading the event log anyway.
+# Writers normally wake it immediately; this only covers events this process
+# never published (another Controller, or an unpublished write path).
+_STREAM_FALLBACK_POLL_S = 1.0
+# Matches GenerationStore.events' page cap; a full page means more may follow.
+_EVENT_PAGE = 200
 
 
 def _safe_model_error(error: Exception) -> str:
@@ -922,7 +929,8 @@ async def _events(owner: str, generation: Generation, after: int = 0,
     store = _generation_store()
     last = max(0, after)
     if resume:
-        snapshot, watermark = store.resume_snapshot(owner, generation.run_id)
+        snapshot, watermark = await asyncio.to_thread(
+            store.resume_snapshot, owner, generation.run_id)
         if watermark > last:
             last = watermark
         yield ("data: " + json.dumps({
@@ -936,7 +944,7 @@ async def _events(owner: str, generation: Generation, after: int = 0,
         # live replay; leave the sequence cursor unchanged to avoid rollback.
         cursor = 0
         while cursor < watermark:
-            batch = store.events(owner, generation.run_id, cursor)
+            batch = await asyncio.to_thread(store.events, owner, generation.run_id, cursor)
             if not batch:
                 break
             for seq, item in batch:
@@ -951,26 +959,46 @@ async def _events(owner: str, generation: Generation, after: int = 0,
         # The sync snapshot does not signal terminal completion to React.
         # Re-send a final event already included in the cursor watermark.
         if watermark > after:
-            finished = store.events(owner, generation.run_id, watermark - 1, limit=1)
+            finished = await asyncio.to_thread(
+                store.events, owner, generation.run_id, watermark - 1, 1)
             if finished and finished[0][1].get("final"):
                 seq, value = finished[0]
                 yield (f"id: {seq}\ndata: " + json.dumps(value, ensure_ascii=False,
                       separators=(",", ":")) + "\n\n").encode()
     last_heartbeat = time.monotonic()
-    while True:
-        results = store.events(owner, generation.run_id, last)
-        for seq, value in results:
-            last = seq
-            yield f"id: {seq}\ndata: {json.dumps(value, ensure_ascii=False, separators=(',', ':'))}\n\n".encode()
-        latest = store.get(owner, generation.run_id)
-        if latest is None or latest.status in {"complete", "aborted", "error", "interrupted"}:
-            if not results:
-                return
-            continue
-        if time.monotonic() - last_heartbeat > 12:
-            yield b": heartbeat\n\n"
-            last_heartbeat = time.monotonic()
-        await asyncio.sleep(0.15)
+    terminal = {"complete", "aborted", "error", "interrupted"}
+    # An idle reader must cost nothing: it used to re-query SQLite 6-7 times a
+    # second, and every reader's queries blocked the one event loop that also
+    # carries the stream being delivered. Writers now wake this reader through
+    # `subscribe`, so it only queries when there is something to deliver.
+    #
+    # The fallback timeout is a safety net, not the delivery mechanism: events
+    # written by another Controller process, or by a path that does not
+    # publish, are only discovered by it.
+    with subscribe(generation.run_id) as woken:
+        while True:
+            # Clear before reading. An append that lands between the read and
+            # the wait would otherwise be missed until the fallback timeout.
+            woken.clear()
+            results = await asyncio.to_thread(store.events, owner, generation.run_id, last)
+            for seq, value in results:
+                last = seq
+                yield f"id: {seq}\ndata: {json.dumps(value, ensure_ascii=False, separators=(',', ':'))}\n\n".encode()
+            # `events` returns at most one page. More is already committed, so
+            # waiting for a wakeup that may already have been consumed would
+            # stall a replaying reader for a full fallback interval.
+            if len(results) >= _EVENT_PAGE:
+                continue
+            status = await asyncio.to_thread(store.status, owner, generation.run_id)
+            if status is None or status in terminal:
+                if not results:
+                    return
+                continue
+            if time.monotonic() - last_heartbeat > 12:
+                yield b": heartbeat\n\n"
+                last_heartbeat = time.monotonic()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(woken.wait(), _STREAM_FALLBACK_POLL_S)
 
 
 async def stream_generation(request: Request):
