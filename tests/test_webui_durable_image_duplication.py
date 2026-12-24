@@ -132,6 +132,59 @@ def test_oversized_checkpoint_degrades_instead_of_aborting(tmp_path):
     assert stored["artifact"]["content"] == []
 
 
+def test_trim_stops_after_raw_results_when_no_artifact_remains(tmp_path):
+    """The second trim stage only exists for artifact payloads."""
+    db = SQLiteDatabase(tmp_path)
+    with db.connect() as conn:
+        conn.execute("INSERT INTO conversations(id,owner,title) VALUES('thread','alice','t')")
+        conn.execute("INSERT INTO runs(id,conversation_id,status) VALUES('run','thread','running')")
+    saver = SQLiteCheckpointSaver(db, "alice", hard_limit_bytes=64 * 1024)
+    config = saver.config("thread", "run", event_actor=True)
+    payload = "C" * (120 * 1024)
+    message = {"role": "tool", "tool_call_id": "call-1", "content": "visible result",
+               "raw_result": payload}
+    config = saver.put(config, {"id": "00000000000000000003",
+                                "channel_values": {"messages": [message]}}, {})
+    stored = saver.get_tuple(config)["checkpoint"]["channel_values"]["messages"][0]
+    assert stored == {"role": "tool", "tool_call_id": "call-1", "content": "visible result"}
+
+
+def test_authoritative_history_over_the_limit_still_raises(tmp_path):
+    """`content` alone is authoritative; there is nothing left to shed."""
+    from local_shell_mcp.webui.checkpoints import CheckpointTooLargeError
+
+    db = SQLiteDatabase(tmp_path)
+    with db.connect() as conn:
+        conn.execute("INSERT INTO conversations(id,owner,title) VALUES('thread','alice','t')")
+        conn.execute("INSERT INTO runs(id,conversation_id,status) VALUES('run','thread','running')")
+    saver = SQLiteCheckpointSaver(db, "alice", hard_limit_bytes=32 * 1024)
+    config = saver.config("thread", "run", event_actor=True)
+    # No raw_result and no artifact: the only trim candidate is the state itself.
+    message = {"role": "tool", "tool_call_id": "call-1", "content": "D" * (64 * 1024)}
+    with pytest.raises(CheckpointTooLargeError):
+        saver.put(config, {"id": "00000000000000000004",
+                           "channel_values": {"messages": [message]}}, {})
+
+
+def test_every_trim_stage_failing_still_raises(tmp_path):
+    """Artifacts exist, but no stage shrinks the state under the limit."""
+    from local_shell_mcp.webui.checkpoints import CheckpointTooLargeError
+
+    db = SQLiteDatabase(tmp_path)
+    with db.connect() as conn:
+        conn.execute("INSERT INTO conversations(id,owner,title) VALUES('thread','alice','t')")
+        conn.execute("INSERT INTO runs(id,conversation_id,status) VALUES('run','thread','running')")
+    saver = SQLiteCheckpointSaver(db, "alice", hard_limit_bytes=32 * 1024)
+    config = saver.config("thread", "run", event_actor=True)
+    payload = "E" * (40 * 1024)
+    message = {"role": "tool", "tool_call_id": "call-1", "content": "F" * (64 * 1024),
+               "raw_result": payload,
+               "artifact": {"content": [{"type": "image_url", "image_url": {"url": payload}}]}}
+    with pytest.raises(CheckpointTooLargeError):
+        saver.put(config, {"id": "00000000000000000005",
+                           "channel_values": {"messages": [message]}}, {})
+
+
 def test_unshrinkable_checkpoint_still_reports_a_readable_reason():
     from local_shell_mcp.webui.checkpoints import CheckpointTooLargeError
 
