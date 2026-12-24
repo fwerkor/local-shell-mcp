@@ -28,6 +28,21 @@ def large_png():
     return encoded
 
 
+def _assert_durable_envelope(raw, stored):
+    """The durable envelope keeps every field except native image bytes."""
+    original = json.loads(raw)
+    assert stored != raw
+    slimmed = json.loads(stored)
+    assert slimmed.get("structuredContent") == original.get("structuredContent")
+    for block, kept in zip(original["content"], slimmed["content"], strict=True):
+        if block.get("type") == "image":
+            assert block["data"] not in stored
+            assert kept["mimeType"] == block["mimeType"]
+            assert kept["bytes"] == len(block["data"]) * 3 // 4
+        else:
+            assert kept == block
+
+
 @pytest.mark.parametrize("name", ["image_view", "gui_state"])
 @pytest.mark.parametrize("legacy", [False, True])
 def test_native_tool_image_wire_and_replay(large_png, name, legacy):
@@ -39,7 +54,7 @@ def test_native_tool_image_wire_and_replay(large_png, name, legacy):
         "isError": False,
     })
     tool = mcp_tool_history_message(call, raw, "openai")
-    assert tool["raw_result"] == raw
+    _assert_durable_envelope(raw, tool["raw_result"])
     assert large_png not in tool["content"]
     assert "worker" in tool["content"]
     if legacy:
@@ -76,7 +91,8 @@ def test_native_list_and_oversized_result(monkeypatch):
     assert "unavailable" in result["content"]
     assert "/tmp/a.png" in result["content"]
     assert "AAAA" not in result["content"]
-    assert result["raw_result"] == raw
+    assert "AAAA" not in result["raw_result"]
+    assert json.loads(result["raw_result"])["content"][0]["bytes"] == 3
 
 
 def test_native_image_resize_keeps_original_and_path(large_png, monkeypatch):
@@ -87,7 +103,8 @@ def test_native_image_resize_keeps_original_and_path(large_png, monkeypatch):
         {"type": "text", "text": "/tmp/source.png"},
     ]})
     message = mcp_tool_history_message(call, raw, "openai")
-    assert message["raw_result"] == raw
+    _assert_durable_envelope(raw, message["raw_result"])
+    assert large_png not in message["raw_result"]
     assert "/tmp/source.png" in message["content"]
     assert "resized/compressed" in message["content"]
     url = message["artifact"]["content"][0]["image_url"]["url"]
@@ -126,7 +143,7 @@ def test_native_image_decompression_bomb_is_unavailable(large_png, monkeypatch):
     result = mcp_tool_history_message(ModelToolCall("id", "image_view", {}), raw, "openai")
     assert "unavailable" in result["content"]
     assert "/tmp/oversized.png" in result["content"]
-    assert result["raw_result"] == raw
+    _assert_durable_envelope(raw, result["raw_result"])
     assert not result.get("artifact")
 
 

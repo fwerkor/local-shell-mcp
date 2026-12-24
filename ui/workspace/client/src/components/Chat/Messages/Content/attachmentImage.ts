@@ -40,3 +40,16 @@ export async function readAttachmentImage(response: Response): Promise<Blob> {
   }
   return blob.slice(0, blob.size, type);
 }
+
+/**
+ * Preview URLs reach a component as plain strings that may be absolute, a data
+ * URL, an existing object URL, or a root-relative controller download. Only the
+ * last kind needs the workspace bearer token, and only it must be fetched
+ * instead of assigned to `<img src>`.
+ */
+export function isProtectedPreviewUrl(url: string, endpoint: string, page: string): boolean {
+  if (!url || url.startsWith('data:') || url.startsWith('blob:')) {
+    return false;
+  }
+  return isControllerAttachmentImage(url, endpoint, page);
+}

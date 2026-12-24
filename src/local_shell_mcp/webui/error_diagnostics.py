@@ -12,6 +12,7 @@ import traceback
 from pathlib import Path
 
 from .agent_runtime import RuntimeSafetyError
+from .checkpoints import CheckpointTooLargeError
 from .compaction import CompactionFailed, SummaryResponseError
 from .provider_errors import (
     ModelToolCallError,
@@ -56,6 +57,11 @@ def _classify(exc: BaseException) -> tuple[str, str]:
             headline = "WebUI authorization expired or was revoked. Sign in again to continue."
         else:
             headline = f"LSM stopped this operation: {reason}."
+    elif isinstance(exc, CheckpointTooLargeError):
+        reason = (f"Durable checkpoint state reached {exc.bytes} bytes, over the "
+                  f"{exc.limit} byte limit, even after dropping replay-only tool payloads")
+        headline = ("This turn produced more durable state than the checkpoint limit allows. "
+                    "Start a new chat, or view fewer large images in one turn.")
     elif isinstance(exc, CompactionFailed):
         reason = "Context compaction did not complete; the original history is preserved"
         headline = "Context compaction failed. Model generation stopped; retry to continue."
