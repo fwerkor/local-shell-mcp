@@ -8,7 +8,7 @@ import type { TMessageProps } from '~/common';
 import { toHistoryStub } from '~/utils/tokens';
 import { registerVirtualThreadCapture } from '~/hooks/Messages/virtualThreadCapture';
 import Row from './Row';
-import useLocalize from '~/hooks/useLocalize';
+import DeferredPreview from './DeferredPreview';
 import { isHeavyHistory, needsExpansion } from './historyWindow';
 
 const RECENT_ROWS = 30;
@@ -57,7 +57,6 @@ const VirtualRow = memo(function VirtualRow({
   expand,
   ...edit
 }: RowProps) {
-  const localize = useLocalize();
   const ref = useRef<HTMLDivElement>(null);
   const height = useRef(0);
   const previousId = useRef(row.message.messageId);
@@ -90,14 +89,17 @@ const VirtualRow = memo(function VirtualRow({
       {renderBody ? (
         <Row row={row} {...edit} />
       ) : mounted && expand ? (
-        <div id={row.message.messageId} className="message-render mx-auto max-w-3xl p-4">
-          <div className="whitespace-pre-wrap break-words">
-            {row.message.historyStub ? row.message.text : ''}
-          </div>
-          <button type="button" onClick={expand} className="text-sm underline">
-            {localize('com_ui_show_more')}
-          </button>
-        </div>
+        /* A deferred (oversized) historical turn renders as the message it is —
+         * same row chrome, same prose — through `DeferredPreview`, rather than
+         * as raw Markdown source in an unstyled block. A row that only waits on
+         * a deferred parent shows the same chrome with no text of its own, so
+         * the reader sees where the turn sits and can still open the pair. */
+        <DeferredPreview
+          row={row}
+          text={row.message.historyStub ? (row.message.text ?? '') : ''}
+          expand={expand}
+          {...edit}
+        />
       ) : (
         <div
           id={row.message.messageId}
