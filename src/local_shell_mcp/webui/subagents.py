@@ -16,6 +16,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from .machine_permissions import RunAuthorizationRevoked
+
 SUBAGENT_TOOL_NAME = "subagent"
 MAX_SUBAGENT_DEPTH = 5
 MAX_SUBAGENT_RUN_CONFIGS = 100
@@ -299,13 +301,13 @@ async def invoke_subagent(call: Any, configs: list[SubagentConfig], *,
     if max_depth <= 0:
         return "Error: Maximum subagent nesting depth exceeded."
     if config.owner != owner:
-        raise PermissionError("Subagent is not owned by the current principal")
+        raise RunAuthorizationRevoked("Subagent is not owned by the current principal")
     from .agents import AgentRepository
 
     if not config.self_spawn and AgentRepository(database).get(owner, config.agent["id"]) is None:
-        raise PermissionError("Subagent is not owned by the current principal")
+        raise RunAuthorizationRevoked("Subagent is not owned by the current principal")
     if grant_expires is not None and grant_expires <= time.time():
-        raise PermissionError("Authentication grant expired")
+        raise RunAuthorizationRevoked("Authentication grant expired")
     background = args.get("run_in_background") is True
     thread = args.get("subagent_thread_id")
     if isinstance(thread, str) and thread.strip() and not background:

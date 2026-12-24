@@ -36,6 +36,15 @@ class MachineReadOnlyError(PermissionError):
     """The requested operation exceeds a read-only machine grant."""
 
 
+class RunAuthorizationRevoked(PermissionError):
+    """A run-, session- or identity-level grant ended; the generation must stop.
+
+    This is deliberately distinct from an ordinary policy ``PermissionError``:
+    the dispatch boundary reports tool-level denials as recoverable tool
+    results, while this class still aborts the whole generation.
+    """
+
+
 def validate_access_map(value: Any) -> dict[str, str]:
     if not isinstance(value, dict) or len(value) > 128:
         raise ValueError("Machine permissions must be an object with at most 128 entries")
@@ -225,7 +234,7 @@ def access_level(owner: str, conversation_id: str, machine: str, *, repo: Any = 
 
 def require_machine_scope(scopes: set[str], machine: str, level: str, *, expires: int | None = None) -> None:
     if expires is not None and expires <= int(time.time()):
-        raise PermissionError("Agent session authorization has expired")
+        raise RunAuthorizationRevoked("Agent session authorization has expired")
     required_scopes = ("shell:read", "shell:write") if level == "write" else ("shell:read",)
     for required in required_scopes:
         if required not in scopes:

@@ -8,7 +8,6 @@ from local_shell_mcp.webui.agent_runner import AgentRunner
 from local_shell_mcp.webui.agent_runtime import (
     AgentContext,
     AgentLoopState,
-    RuntimeSafetyError,
 )
 from local_shell_mcp.webui.compaction import build_summary_carrier_text
 from local_shell_mcp.webui.generations import GenerationStore
@@ -128,14 +127,19 @@ async def test_memory_tool_requires_enabled_runtime_capability(runtime):
     state = AgentLoopState(AgentContext(profile, [tool]), [{'role': 'user', 'content': 'Remember.'}])
     call = ModelToolCall('call-1', 'set_memory', {'key': 'style', 'value': 'I prefer concise responses.'})
     repo.save_setting('a', 'user.memories', False)
-    with pytest.raises(RuntimeSafetyError, match='disabled'):
-        await runner._invoke(call, state)
+    # A disabled memory capability denies this one call before any write. It is
+    # reported to the model as a tool result instead of aborting the generation.
+    denied = await runner._invoke(call, state)
+    assert denied.startswith('Blocked: ')
+    assert 'disabled' in denied
+    assert 'No operation was dispatched' in denied
     repo.save_setting('a', 'user.memories', True)
     repo.save_setting('a', 'endpoints', {'memory': {}, 'agents': {'capabilities': ['memory']}})
     assert 'Memory set' in await runner._invoke(call, state)
     repo.save_setting('a', 'user.memories', False)
-    with pytest.raises(RuntimeSafetyError, match='disabled'):
-        await runner._invoke(call, state)
+    revoked = await runner._invoke(call, state)
+    assert revoked.startswith('Blocked: ')
+    assert 'disabled' in revoked
 
 
 @pytest.mark.asyncio

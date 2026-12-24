@@ -16,6 +16,7 @@ import secrets
 import time
 from typing import Any
 
+from .machine_permissions import RunAuthorizationRevoked
 from .providers import ModelToolCall
 
 log = logging.getLogger(__name__)
@@ -112,7 +113,7 @@ async def start_tool_task(database: Any, owner: str, conversation_id: str,
                             (run_id, conversation_id, owner)).fetchone()
         row = db.execute('SELECT * FROM agent_background_tools WHERE id=?', (identity,)).fetchone()
         if row is None and parent is None:
-            raise PermissionError('Background tool requires an active owned parent run')
+            raise RunAuthorizationRevoked('Background tool requires an active owned parent run')
         if event_delivery_lease is not None:
             # A fire-event lease is authentic but cannot reserve a continue-only
             # expectedAction record. Validate the owner and active source here.
@@ -126,7 +127,7 @@ async def start_tool_task(database: Any, owner: str, conversation_id: str,
                 (delivery_id, owner, run_id, token, now, now),
             ).fetchone()
             if valid is None:
-                raise PermissionError('Event source lease was revoked')
+                raise RunAuthorizationRevoked('Event source lease was revoked')
             is_continue = valid['mode'] == 'continue'
         else:
             is_continue = False
@@ -148,7 +149,7 @@ async def start_tool_task(database: Any, owner: str, conversation_id: str,
             allowed = db.execute('SELECT 1 FROM conversations WHERE id=? AND owner=?',
                                  (authorization_conversation_id, owner)).fetchone()
             if not allowed:
-                raise PermissionError('Background tool authorization scope is invalid')
+                raise RunAuthorizationRevoked('Background tool authorization scope is invalid')
             if is_continue:
                 from .detached_event_actions import reserve
 

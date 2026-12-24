@@ -255,8 +255,12 @@ async def test_native_skill_tools_read_files_and_respect_local_access(runner_par
     assert not {'skill_list', 'skill_load', 'skill_read'} & {
         t['function']['name'] for t in obj._context(None, profile=obj.initial_profile).tools
     }
-    with pytest.raises(RuntimeSafetyError, match='not granted'):
-        await invoke('skill_list', {})
+    # A revoked machine grant denies this one call before dispatch. It must not
+    # abort the generation: the model receives an actionable tool result.
+    denied = await obj._invoke(ModelToolCall('skill-call', 'skill_list', {}), state)
+    assert denied.startswith('Blocked: ')
+    assert 'not granted' in denied
+    assert 'No operation was dispatched' in denied
 
 
 @pytest.mark.asyncio
