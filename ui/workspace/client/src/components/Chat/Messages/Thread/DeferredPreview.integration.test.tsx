@@ -122,4 +122,45 @@ describe('DeferredPreview (real row chrome)', () => {
     const { container } = renderPreview(PREVIEW);
     expect(container.querySelector('#message-1')).not.toBeNull();
   });
+
+  describe('bottom fade', () => {
+    /** The body element carries the fade, so read its inline mask. */
+    const bodyOf = (container: HTMLElement) =>
+      container.querySelector('[data-testid="deferred-preview-text"]') as HTMLElement;
+
+    it('fades a preview the server truncated at its character limit', () => {
+      const truncated = 'x'.repeat(512);
+      const { container } = renderPreview(truncated);
+      const style = bodyOf(container).style;
+      expect(style.maskImage || style.webkitMaskImage).toContain('linear-gradient');
+    });
+
+    it('leaves a preview that fits under the limit unfaded, since nothing is cut off', () => {
+      const { container } = renderPreview('# Short turn\n\nComplete text.');
+      const style = bodyOf(container).style;
+      /* jsdom reports an unset mask as undefined rather than ''. */
+      expect(style.maskImage || style.webkitMaskImage).toBeFalsy();
+    });
+
+    it('leaves a row that only waits on its parent unfaded, since it has no text', () => {
+      const { container } = renderPreview('');
+      const style = bodyOf(container).style;
+      expect(style.maskImage || style.webkitMaskImage).toBeFalsy();
+    });
+
+    it('fades to transparent at the bottom so the row dissolves into its own surface', () => {
+      const { container } = renderPreview('x'.repeat(512));
+      const fade = bodyOf(container).style.maskImage || bodyOf(container).style.webkitMaskImage;
+      /* Alpha only: correct on the assistant surface and inside a user bubble
+       * alike, unlike a painted gradient in either surface color. */
+      expect(fade).toContain('to bottom');
+      expect(fade).toContain('transparent');
+    });
+  });
+
+  it('offers the toggle as a bordered pill, not a bare link', () => {
+    renderPreview(PREVIEW);
+    const toggle = screen.getByRole('button', { name: 'Show more' });
+    expect(toggle).toHaveClass('rounded-full', 'border', 'font-medium');
+  });
 });
