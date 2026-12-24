@@ -26,6 +26,7 @@ from typing import Any
 from .agent_runtime import RuntimeSafetyError
 from .agents import AgentRepository
 from .generations import GenerationStore
+from .machine_permissions import RunAuthorizationRevoked
 from .subagents import SubagentInvocation, filter_subagent_result
 
 log = logging.getLogger(__name__)
@@ -202,15 +203,15 @@ class SQLiteSubagentTaskHost:
             return _json({"status": "rejected", "tool": "subagent",
                           "message": "Background subagent execution requires a parent tool call ID."})
         if invocation.owner != self.owner or invocation.conversation_id != self.conversation_id:
-            raise PermissionError("Background task scope is not authorized")
+            raise RunAuthorizationRevoked("Background task scope is not authorized")
         if invocation.grant_expires is not None and invocation.grant_expires <= time.time():
-            raise PermissionError("Authentication grant expired")
+            raise RunAuthorizationRevoked("Authentication grant expired")
         source_agent = invocation.agent.get("id")
         parent_agent = "default" if invocation.ordinary_chat else (invocation.parent_agent_id or source_agent)
         repository = AgentRepository(self.db)
         if not invocation.ordinary_chat and (repository.get(self.owner, source_agent) is None
                                              or repository.get(self.owner, parent_agent) is None):
-            raise PermissionError("Subagent or parent Agent is not owned by the current principal")
+            raise RunAuthorizationRevoked("Subagent or parent Agent is not owned by the current principal")
         key = _json([invocation.parent_run_id, parent_agent, invocation.parent_tool_call_id])
         task_text = invocation.messages[-1]["content"]
         fingerprint = hashlib.sha256(_json([task_text, invocation.subagent_type, thread_id or ""]).encode()).hexdigest()
@@ -227,14 +228,14 @@ class SQLiteSubagentTaskHost:
                  self.owner, self.conversation_id),
             ).fetchone()
             if parent is None:
-                raise PermissionError("Parent run is not owned by this conversation")
+                raise RunAuthorizationRevoked("Parent run is not owned by this conversation")
             chat_options = {}
             if invocation.ordinary_chat:
                 if (parent["agent_id"] is not None or parent["conversation_id"] != self.conversation_id
                         or invocation.parent_agent_id is not None or source_agent is not None
                         or invocation.subagent_type != "self" or invocation.remaining_depth != 0
                         or invocation.child_configs):
-                    raise PermissionError("Ordinary chat subagent requires an owned model-chat parent")
+                    raise RunAuthorizationRevoked("Ordinary chat subagent requires an owned model-chat parent")
                 parent_state = json.loads(parent["state"])
                 chat_options = {"ordinary_chat": True, "provider": parent_state["provider"],
                                 "model": chat_model or parent_state["model"],
@@ -787,7 +788,7 @@ class SQLiteSubagentTaskHost:
                                 (parent_run_id, self.owner, self.conversation_id,
                                  self.owner, self.conversation_id)).fetchone()
             if not parent:
-                raise PermissionError("Background control run is not in the trusted parent scope")
+                raise RunAuthorizationRevoked("Background control run is not in the trusted parent scope")
             now = _now()
             db.execute("INSERT INTO subagent_task_invocations "
                        "(owner,parent_conversation_id,parent_run_id,parent_agent_id,tool_call_id,"

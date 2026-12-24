@@ -558,6 +558,28 @@ class AgentRunner:
             "Do not retry it; continue with an available tool or explain the limitation."
         )
 
+    async def _recoverable_tool_path(self, awaitable):
+        """Await one pre-dispatch tool path, keeping a policy denial recoverable.
+
+        A denial decided about this single call (machine ACL, OAuth scope,
+        feature switch, ownership) never reached an executor, so the model gets
+        an actionable ``Blocked:`` result instead of losing the whole
+        generation — including a parent that delegated to this child. Run-,
+        session- and lease-level revocations still stop the run.
+        """
+        from .machine_permissions import RunAuthorizationRevoked
+
+        try:
+            return await awaitable
+        except AgentSuspended:
+            raise
+        except RuntimeSafetyError:
+            raise
+        except RunAuthorizationRevoked as error:
+            raise RuntimeSafetyError(str(error)) from error
+        except PermissionError as error:
+            return "Blocked: " + str(error)
+
     async def _invoke(self, call, state):
         from .lsm_tool_registry import ToolPermissionDenied, call_tool
         from .nested_mcp import approved_call, discover
@@ -587,7 +609,7 @@ class AgentRunner:
 
             if (not effective_features(self.owner, self.authorization_conversation_id, repo=settings)["memory"]
                     or not memory_enabled(settings, self.owner, tools=True)):
-                raise RuntimeSafetyError('Memory tools are disabled')
+                return 'Blocked: Memory tools are disabled for this conversation. No operation was dispatched.'
             config = {**(memory_config(settings, self.owner) or {}),
                       'filters': configured_filters(settings, self.owner),
                       'conversation_id': self.authorization_conversation_id}
@@ -603,7 +625,7 @@ class AgentRunner:
 
             if not effective_features(self.owner, self.authorization_conversation_id,
                                       repo=WorkspaceRepository(self.database))["web"]:
-                raise RuntimeSafetyError("Web search is disabled for this conversation")
+                return "Blocked: Web search is disabled for this conversation. No operation was dispatched."
 
             return await invoke_web_tool(self.owner, call.name, call.arguments)
         if call.name == "check_background_task":
@@ -622,9 +644,10 @@ class AgentRunner:
                                                   claimant_run_id=self.generation.run_id,
                                                   claimant_call_id=call.call_id),
                                   ensure_ascii=False)
-            child = await host.check(call.arguments, tool_call_id=call.call_id,
-                                     parent_run_id=self.generation.run_id,
-                                     parent_agent_id=(state.context.agent or {}).get("id", "default"))
+            child = await self._recoverable_tool_path(host.check(
+                call.arguments, tool_call_id=call.call_id,
+                parent_run_id=self.generation.run_id,
+                parent_agent_id=(state.context.agent or {}).get("id", "default")))
             if not task_id and action == "poll":
                 from .background_tools import check_tool_task
 
@@ -652,12 +675,14 @@ class AgentRunner:
                           if tool["function"]["name"] == call.name), None)
             params = (shown or {}).get("function", {}).get("parameters", {})
             if not eligible(call.name) or "run_in_background" not in params.get("properties", {}):
-                raise RuntimeSafetyError("run_in_background was not enabled for this tool")
+                return ("Blocked: run_in_background was not enabled for this tool. "
+                        "No operation was dispatched.")
             args = {key: value for key, value in call.arguments.items() if key != "run_in_background"}
             native_call = ModelToolCall(call.call_id, call.name, args, call.provider_data)
             if call.arguments["run_in_background"] is True:
                 if self.background_deny:
-                    raise RuntimeSafetyError("Background execution is disabled in this child context")
+                    return ("Blocked: Background execution is disabled in this child context. "
+                            "No operation was dispatched.")
 
                 origin_agent = copy.deepcopy(state.context.agent)
                 origin_agent_id = (origin_agent or {}).get("id")
@@ -675,14 +700,15 @@ class AgentRunner:
                     finally:
                         managed_skill_context.reset(token)
 
-                return await start_tool_task(self.database, self.owner,
-                                             self.generation.conversation_id,
-                                             self.authorization_conversation_id,
-                                             self.generation.run_id, native_call,
-                                             scopes=frozenset(self.scopes),
-                                             grant_expires=self.grant_expires,
-                                             dispatch=detached_dispatch,
-                                             event_delivery_lease=self.event_delivery_lease)
+                return await self._recoverable_tool_path(start_tool_task(
+                    self.database, self.owner,
+                    self.generation.conversation_id,
+                    self.authorization_conversation_id,
+                    self.generation.run_id, native_call,
+                    scopes=frozenset(self.scopes),
+                    grant_expires=self.grant_expires,
+                    dispatch=detached_dispatch,
+                    event_delivery_lease=self.event_delivery_lease))
             call = native_call
         if call.name == "subagent":
             from .subagent_task_host import SQLiteSubagentTaskHost
@@ -691,7 +717,7 @@ class AgentRunner:
                 self.database, self.owner, self.authorization_conversation_id,
                 stream_tools=self.stream_tools, stream_text=self.stream_text,
             )
-            return await invoke_subagent(
+            return await self._recoverable_tool_path(invoke_subagent(
                 call, self.configs[(state.context.agent or {}).get("id") or "default"],
                 execute_child=lambda invocation: self._child(
                     invocation, profile=state.context.profile, parameters=state.context.parameters,
@@ -707,7 +733,7 @@ class AgentRunner:
                 scopes=frozenset(self.scopes), grant_expires=self.grant_expires, database=self.database,
                 max_depth=self.subagent_depth,
                 propagate_error=lambda error: isinstance(error, (AgentSuspended, RuntimeSafetyError)),
-            )
+            ))
         if is_transfer_tool(call.name):
             current = state.context.agent or {}
             graph = self.repository.get(self.owner, self.graph_definition["id"])
@@ -759,11 +785,13 @@ class AgentRunner:
                 return await invoke_action(self.owner, current_id, call.name, call.arguments, self.database,
                                            oauth_token=oauth_token, expected_version=operation["action_version"])
             if call.name in {"mcp_tool_search", "mcp_tool_inspect"}:
-                return await discover(self.owner, self.authorization_conversation_id, set(self.scopes), call,
-                                      agent_id=(state.context.agent or {}).get("id"))
+                return await self._recoverable_tool_path(discover(
+                    self.owner, self.authorization_conversation_id, set(self.scopes), call,
+                    agent_id=(state.context.agent or {}).get("id")))
             if call.name == "mcp_tool_call":
-                return await approved_call(self.owner, self.authorization_conversation_id, set(self.scopes), call,
-                                           agent_id=(state.context.agent or {}).get("id"))
+                return await self._recoverable_tool_path(approved_call(
+                    self.owner, self.authorization_conversation_id, set(self.scopes), call,
+                    agent_id=(state.context.agent or {}).get("id")))
             result = await call_tool(self.owner, self.generation.conversation_id, call,
                                      granted_scopes=set(self.scopes), grant_expires=self.grant_expires,
                                      run_id=self.generation.run_id,

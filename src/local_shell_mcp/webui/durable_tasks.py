@@ -17,6 +17,7 @@ from typing import Any
 
 from ..audit import audit
 from .machine_permissions import (
+    RunAuthorizationRevoked,
     agent_access_policy,
     authorize_machine_action,
     resolve_agent_ceiling,
@@ -77,6 +78,7 @@ class Intent:
     id: str
     name: str
     key: str | None
+    created: bool = False
 
 
 def reserve(owner: str, conversation_id: str, run_id: str | None, call_id: str,
@@ -112,21 +114,21 @@ def reserve(owner: str, conversation_id: str, run_id: str | None, call_id: str,
                 raise PermissionError("A replayed tool call cannot change a durable task request")
             if row["state"] not in ("reserved", "active"):
                 raise PermissionError("Durable task request was cancelled or cannot be replayed")
-            return Intent(identity, name, row["idempotency_key"])
+            return Intent(identity, name, row["idempotency_key"], False)
         conversation = db.execute("SELECT owner FROM conversations WHERE id=?", (conversation_id,)).fetchone()
         if conversation is None or conversation["owner"] != owner:
-            raise PermissionError("Conversation ownership is no longer valid")
+            raise RunAuthorizationRevoked("Conversation ownership is no longer valid")
         if authorization_conversation_id is not None:
             authorization = db.execute("SELECT owner FROM conversations WHERE id=?",
                                        (authorization_conversation_id,)).fetchone()
             if authorization is None or authorization["owner"] != owner:
-                raise PermissionError("Inherited conversation authorization is no longer valid")
+                raise RunAuthorizationRevoked("Inherited conversation authorization is no longer valid")
         if run_id:
             run = db.execute("SELECT status FROM runs WHERE id=? AND conversation_id=?", (run_id, conversation_id)).fetchone()
             if run is None or run["status"] in {"aborted", "error", "interrupted"}:
-                raise PermissionError("Generation can no longer start tasks")
+                raise RunAuthorizationRevoked("Generation can no longer start tasks")
             if db.execute("SELECT 1 FROM agent_run_cancellations WHERE run_id=?", (run_id,)).fetchone():
-                raise PermissionError("Generation was cancelled")
+                raise RunAuthorizationRevoked("Generation was cancelled")
         # Native key ownership is exclusive for each operation and machine.
         try:
             db.execute(
@@ -143,7 +145,21 @@ def reserve(owner: str, conversation_id: str, run_id: str | None, call_id: str,
             raise PermissionError("Native idempotency key is already owned by another Agent call") from exc
     audit("agent_durable_intent", owner=owner, conversation_id=conversation_id,
           tool=name, machine=machine, ok=True)
-    return Intent(identity, name, key)
+    return Intent(identity, name, key, True)
+
+
+def release(intent: Intent) -> None:
+    """Retire a reservation whose dispatch was refused before any native RPC.
+
+    Only a lease this call created and that never reached a native executor is
+    removed. A replayed or already bound lease is left untouched so an existing
+    native task keeps the ownership record its cancellation depends on.
+    """
+    if not intent.created:
+        return
+    with _database().connect() as db:
+        db.execute("DELETE FROM agent_durable_tasks WHERE id=? AND state='reserved' AND native_id IS NULL",
+                   (intent.id,))
 
 
 def check_intent(intent: Intent) -> None:
@@ -152,9 +168,9 @@ def check_intent(intent: Intent) -> None:
         if row is not None and row["run_id"]:
             run = db.execute("SELECT status FROM runs WHERE id=?", (row["run_id"],)).fetchone()
             if run is None or run["status"] in {"aborted", "error", "interrupted"}:
-                raise PermissionError("The generation that created this task has ended")
+                raise RunAuthorizationRevoked("The generation that created this task has ended")
     if row is None or row["state"] not in {"reserved", "active"}:
-        raise PermissionError("Durable task authorization was revoked")
+        raise RunAuthorizationRevoked("Durable task authorization was revoked")
 
 
 class NativeTaskOwnershipError(PermissionError):

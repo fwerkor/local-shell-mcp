@@ -8,6 +8,7 @@ contains no duplicate job, shell, file, or Worker RPC implementations.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import json
 from functools import lru_cache
@@ -17,6 +18,7 @@ from ..audit import audit
 from .machine_permissions import (
     MachineReadOnlyError,
     MachineTargetUnavailable,
+    RunAuthorizationRevoked,
     agent_access_policy,
     authorize_machine_action,
     effective_machine_access,
@@ -96,7 +98,7 @@ def _registry():
 
 def _tool(name: str):
     if name in _SEPARATE_TOOLS:
-        raise PermissionError("The requested tool requires its separate Agent flow")
+        raise ToolPermissionDenied("The requested tool requires its separate Agent flow. No operation was dispatched.")
     tool = _registry()._tool_manager.get_tool(name)
     if tool is None:
         raise ValueError("Unknown LSM tool")
@@ -273,7 +275,7 @@ def _validate_arguments(arguments: Any) -> None:
     if not isinstance(arguments, dict):
         raise ValueError("LSM tool arguments must be an object")
     if "logical_session_id" in arguments:
-        raise PermissionError("Models cannot provide LSM internal session credentials")
+        raise ToolPermissionDenied("Models cannot provide LSM internal session credentials. No operation was dispatched.")
     limit = max(1, get_settings().max_http_request_bytes)
     size = 0
     try:
@@ -321,7 +323,7 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
         repo = _repo()
         agent = AgentRepository(repo.database).get(owner, agent_id) if agent_id else None
         if agent_id and agent is None:
-            raise PermissionError("Agent no longer exists")
+            raise RunAuthorizationRevoked("Agent no longer exists")
         access, _ = effective_machine_access(
             owner, permission_conversation_id, agent=agent,
             scopes=granted_scopes, expires=grant_expires, repo=repo, agent_only=agent_only,
@@ -332,7 +334,7 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
 
     def check_authorization():
         if run_id is not None and durable_tasks.is_run_cancelled(run_id):
-            raise PermissionError("Agent generation has been cancelled")
+            raise RunAuthorizationRevoked("Agent generation has been cancelled")
         if intent is not None:
             durable_tasks.check_intent(intent)
         if run_id is not None:
@@ -345,7 +347,7 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
 
             agent = AgentRepository(_repo().database).get(owner, agent_id)
             if agent is None:
-                raise PermissionError("Agent no longer exists")
+                raise RunAuthorizationRevoked("Agent no longer exists")
             policy = agent_access_policy(agent)
             if policy is not None:
                 agent_policy, default = resolve_agent_ceiling(owner, *policy)
@@ -375,7 +377,7 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
                 import time
 
                 if float(grant_expires) <= time.time():
-                    raise PermissionError("Authentication grant expired")
+                    raise RunAuthorizationRevoked("Authentication grant expired")
         elif tool.name == "remote_transfer":
             source = arguments.get("source_machine") or "local"
             destination = arguments.get("destination_machine") or "local"
@@ -401,21 +403,36 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
         if extra_scope and extra_scope not in granted_scopes:
             raise PermissionError(f"{extra_scope} permission is required")
 
-    try:
-        check_authorization()
-    except MachineTargetUnavailable as error:
-        # A missing/malformed target never reaches the native executor. Do
-        # not catch this after dispatch: a disappearing target is a live
-        # authorization change and must still stop the operation.
-        raise ToolPermissionDenied("Target machine is unavailable or invalid; access is not granted. No operation was dispatched.") from error
-    except MachineReadOnlyError as error:
-        # Only a denial before dispatch is recoverable. Live revocation still
-        # interrupts the native task and propagates as a runtime safety error.
-        raise ToolPermissionDenied("The target machine is read-only; this action requires write access.") from error
-    except durable_tasks.NativeTaskOwnershipError as error:
-        # A stale, foreign or mistyped task ID is a recoverable input error
-        # before dispatch. Live ownership revocation still fails closed.
-        raise ToolPermissionDenied(f"{error}. No operation was dispatched.") from error
+    def authorize_before_dispatch() -> None:
+        """Deny before any native RPC, keeping a policy denial recoverable.
+
+        A decision about this one call (machine ACL, OAuth scope, target
+        availability, native task ownership, unaudited tool) is returned to the
+        model as an actionable ``Blocked:`` tool result so the generation — and
+        any parent that delegated to it — keeps running. Only a grant that
+        invalidates the run itself still stops the generation here.
+        """
+        try:
+            check_authorization()
+        except (RunAuthorizationRevoked, ToolPermissionDenied):
+            raise
+        except MachineTargetUnavailable as error:
+            # A missing/malformed target never reaches the native executor. Do
+            # not catch this after dispatch: a disappearing target is a live
+            # authorization change and must still stop the operation.
+            raise ToolPermissionDenied("Target machine is unavailable or invalid; access is not granted. No operation was dispatched.") from error
+        except MachineReadOnlyError as error:
+            # Only a denial before dispatch is recoverable. Live revocation still
+            # interrupts the native task and propagates as a runtime safety error.
+            raise ToolPermissionDenied("The target machine is read-only; this action requires write access.") from error
+        except durable_tasks.NativeTaskOwnershipError as error:
+            # A stale, foreign or mistyped task ID is a recoverable input error
+            # before dispatch. Live ownership revocation still fails closed.
+            raise ToolPermissionDenied(f"{error}. No operation was dispatched.") from error
+        except PermissionError as error:
+            raise ToolPermissionDenied(f"{error}. No operation was dispatched.") from error
+
+    authorize_before_dispatch()
     # Older model contexts may still send the native MCP field. Reject that
     # input without dispatching or reserving a task, and let the model correct
     # the call. The reservation layer independently rejects foreign keys.
@@ -429,11 +446,25 @@ async def call_tool(owner: str, conversation_id: str, call: ModelToolCall, *,
     if run_id is not None and (tool.name in durable_tasks._STARTS or (
         tool.name in {"run_shell", "run_python"} and arguments.get("persist_on_timeout")
     )):
-        intent = durable_tasks.reserve(owner, conversation_id, run_id, call.call_id,
-                                      tool.name, arguments, granted_scopes, grant_expires,
-                                      authorization_conversation_id=authorization_conversation_id,
-                                      agent_id=agent_id)
-        check_authorization()
+        try:
+            intent = durable_tasks.reserve(owner, conversation_id, run_id, call.call_id,
+                                           tool.name, arguments, granted_scopes, grant_expires,
+                                           authorization_conversation_id=authorization_conversation_id,
+                                           agent_id=agent_id)
+        except (RunAuthorizationRevoked, ToolPermissionDenied):
+            raise
+        except PermissionError as error:
+            # Replay/identity conflicts are decided before any native RPC.
+            raise ToolPermissionDenied(f"{error}. No operation was dispatched.") from error
+        try:
+            authorize_before_dispatch()
+        except BaseException:
+            # The reservation exists but nothing was dispatched, so retire it
+            # instead of leaving the reconciler to search for a native task
+            # that can never exist. A cleanup failure must not mask the denial.
+            with contextlib.suppress(Exception):
+                durable_tasks.release(intent)
+            raise
     invocation = dict(arguments)
     if intent is not None and intent.key is not None:
         invocation["idempotency_key"] = intent.key
