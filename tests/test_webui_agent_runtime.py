@@ -553,3 +553,247 @@ async def test_backoff_honors_steer_before_next_request(monkeypatch):
     assert sleeps == [1]
     assert attempts == 2
     assert state.messages[-1]['content'] == 'continued'
+@pytest.mark.asyncio
+async def test_unusable_stream_tool_call_is_reported_to_the_model_not_fatal():
+    """A truncated provider tool call must not end the generation."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    turns = []
+    dispatched = []
+    text = []
+
+    async def stream(*args, **kwargs):
+        turns.append(kwargs)
+        if len(turns) == 1:
+            yield "Checking"
+            raise ModelToolCallError("Invalid JSON in model tool call",
+                                     diagnostics=("Argument characters: 667",))
+        if len(turns) == 2:
+            yield "Retrying"
+            yield ModelToolCall("call-1", "file_read", {"path": "/tmp/a"})
+            return
+        yield "done"
+
+    async def dispatch(calls, current):
+        dispatched.extend(call.call_id for call in calls)
+        return ToolBatchOutput([{"role": "tool", "tool_call_id": calls[0].call_id,
+                                 "content": "file contents"}])
+
+    async def on_text(chunk):
+        text.append(chunk)
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                                    dispatch=dispatch, on_text=on_text)
+    assert len(turns) == 3
+    assert dispatched == ["call-1"]
+    assert text == ["Checking", "Retrying", "done"]
+    notes = [m for m in messages if m.get("source") == "tool_call_recovery"]
+    assert len(notes) == 1 and notes[0]["role"] == "user"
+    assert "Invalid JSON in model tool call" in notes[0]["content"]
+    # The rejected turn must not leave an unanswered tool call in history.
+    requested = [call.get("id") for m in messages if isinstance(m.get("tool_calls"), list)
+                 for call in m["tool_calls"]]
+    answered = [m.get("tool_call_id") for m in messages if m.get("role") == "tool"]
+    assert requested == ["call-1"] and answered == ["call-1"]
+    assert messages[-1]["content"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_unusable_dispatch_batch_keeps_streamed_text_and_retries():
+    """A batch the dispatcher rejects before any side effect is recoverable."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    turns = []
+    executed = []
+    text = []
+
+    async def stream(*args, **kwargs):
+        turns.append(kwargs)
+        if len(turns) == 1:
+            yield "partial answer"
+            # Duplicate call IDs: rejected before any tool runs.
+            yield ModelToolCall("dup", "file_read", {"path": "/tmp/a"})
+            yield ModelToolCall("dup", "file_read", {"path": "/tmp/b"})
+        elif len(turns) == 2:
+            yield "retrying"
+            yield ModelToolCall("ok", "file_read", {"path": "/tmp/a"})
+        else:
+            yield "done"
+
+    async def dispatch(calls, current):
+        ids = [call.call_id for call in calls]
+        if len(set(ids)) != len(ids):
+            raise ModelToolCallError("Tool call IDs must be non-empty and unique")
+        executed.extend(ids)
+        return ToolBatchOutput([{"role": "tool", "tool_call_id": ids[0], "content": "file contents"}])
+
+    async def on_text(chunk):
+        text.append(chunk)
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                                    dispatch=dispatch, on_text=on_text)
+    assert len(turns) == 3
+    # The duplicate batch never executed a single tool.
+    assert executed == ["ok"]
+    assert text == ["partial answer", "retrying", "done"]
+    assert not any(isinstance(m.get("tool_calls"), list)
+                   and any(call.get("id") == "dup" for call in m["tool_calls"])
+                   for m in messages)
+    assert any(m.get("source") == "tool_call_recovery" for m in messages)
+    assert messages[-1]["content"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_repeated_unusable_tool_calls_stop_the_run():
+    """A provider that never produces a usable call must not loop forever."""
+    from local_shell_mcp.webui import agent_runtime
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    attempts = 0
+
+    async def stream(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        raise ModelToolCallError("Invalid JSON in model tool call")
+        yield "unreachable"
+
+    async def on_text(_):
+        pass
+
+    with pytest.raises(ModelToolCallError, match="Invalid JSON in model tool call"):
+        await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                             dispatch=forbidden, on_text=on_text)
+    assert attempts == agent_runtime._MAX_UNUSABLE_TOOL_CALL_TURNS + 1
+
+
+@pytest.mark.asyncio
+async def test_a_usable_batch_resets_the_unusable_turn_budget():
+    """Three unrelated rejected calls spread over a long run must not abort it."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    plan = ["reject", "ok", "reject", "ok", "reject", "ok", "final"]
+    index = 0
+    executed = []
+
+    async def stream(*args, **kwargs):
+        nonlocal index
+        step = plan[index]
+        index += 1
+        if step == "reject":
+            raise ModelToolCallError("Invalid JSON in model tool call")
+        if step == "ok":
+            yield ModelToolCall(f"call-{index}", "file_read", {"path": f"/tmp/{index}"})
+            return
+        yield "finished"
+
+    async def dispatch(calls, current):
+        executed.extend(call.call_id for call in calls)
+        return ToolBatchOutput([{"role": "tool", "tool_call_id": calls[0].call_id,
+                                 "content": "file contents"}])
+
+    async def on_text(_):
+        pass
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=stream,
+                                    dispatch=dispatch, on_text=on_text)
+    assert len(executed) == 3
+    assert messages[-1]["content"] == "finished"
+
+
+@pytest.mark.asyncio
+async def test_recovery_keeps_settled_calls_and_covers_the_durable_boundary():
+    """A resumed batch may carry settled calls; their requests must survive."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    # A resumed checkpoint already holds a result for one call of the batch.
+    state.messages.append({"role": "assistant", "content": None, "tool_calls": [
+        {"id": "settled", "type": "function", "function": {"name": "file_read", "arguments": "{}"}}]})
+    state.messages.append({"role": "tool", "tool_call_id": "settled", "content": "already done"})
+    state.pending_calls = [ModelToolCall("settled", "file_read", {}),
+                           ModelToolCall("fresh", "file_read", {"path": "/tmp/b"})]
+    state.tool_step_started = True
+    boundaries = []
+    saved = []
+
+    async def dispatch(calls, current):
+        raise ModelToolCallError("Tool call IDs must be non-empty and unique")
+
+    async def on_boundary(current, boundary):
+        boundaries.append(boundary)
+        return False
+
+    async def save(current, calls):
+        saved.append(list(calls))
+
+    async def stream(*args, **kwargs):
+        yield "final"
+
+    await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                         dispatch=dispatch, on_text=lambda _: asyncio.sleep(0),
+                         on_boundary=on_boundary, save_state=save)
+    # The settled call keeps both its request and its result; the fresh one is
+    # gone, so no request is left unanswered.
+    assert [call["id"] for m in state.messages if isinstance(m.get("tool_calls"), list)
+            for call in m["tool_calls"]] == ["settled"]
+    assert [m.get("tool_call_id") for m in state.messages if m.get("role") == "tool"] == ["settled"]
+    assert boundaries == ["stream", "terminal"]
+    assert saved and saved[-1] == []
+    assert state.messages[-1]["content"] == "final"
+
+
+@pytest.mark.asyncio
+async def test_unusable_stream_turn_with_no_text_records_only_the_note():
+    """A tool-only broken turn must not append an empty assistant message."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    turns = []
+
+    async def stream(*args, **kwargs):
+        turns.append(1)
+        if len(turns) == 1:
+            raise ModelToolCallError("Incomplete model tool call")
+        yield "recovered"
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                                    dispatch=forbidden, on_text=lambda _: asyncio.sleep(0))
+    assert len(turns) == 2
+    # No assistant message with content=None was fabricated for the broken turn.
+    assert [m for m in messages if m.get("role") == "assistant" and m.get("content") is None] == []
+    assert any(m.get("source") == "tool_call_recovery" for m in messages)
+    assert messages[-1]["content"] == "recovered"
+
+
+@pytest.mark.asyncio
+async def test_unusable_stream_turn_preserves_reasoning():
+    """Reasoning streamed before a rejected call stays in history."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+    from local_shell_mcp.webui.providers import ModelThought
+
+    tools = [{"type": "function", "function": {"name": "file_read"}}]
+    state = AgentLoopState(AgentContext(profile(), tools), [{"role": "user", "content": "read"}])
+    turns = []
+
+    async def stream(*args, **kwargs):
+        turns.append(1)
+        if len(turns) == 1:
+            yield ModelThought("thinking", text="planning")
+            raise ModelToolCallError("Invalid JSON in model tool call")
+        yield "recovered"
+
+    messages = await run_agent_loop(state, stream_tools=stream, stream_text=forbidden,
+                                    dispatch=forbidden, on_text=lambda _: asyncio.sleep(0))
+    thinking = [m for m in messages if m.get("role") == "assistant" and m.get("reasoning")]
+    assert len(thinking) == 1
+    assert thinking[0]["reasoning"][0]["thinking"] == "planning"

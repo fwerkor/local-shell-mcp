@@ -13,7 +13,11 @@ import secrets
 from collections.abc import AsyncIterator
 
 from .approval_runtime import truncate_approval_result
-from .provider_errors import ProviderStreamError
+from .provider_errors import (
+    IncompleteModelToolCallError,
+    ModelToolCallError,
+    ProviderStreamError,
+)
 from .provider_plugins.runtime import client_options
 from .providers import (
     ModelFinish,
@@ -21,6 +25,7 @@ from .providers import (
     ModelToolCall,
     ModelUsage,
     ProviderConfig,
+    ToolArgumentsNotObject,
     UnsupportedImageInput,
     _anthropic_omits_sampling_parameters,
     _data_frames,
@@ -29,6 +34,8 @@ from .providers import (
     check_image_response,
     image_input_rejected,
     model_request_headers,
+    object_tool_arguments,
+    parse_tool_arguments,
 )
 
 
@@ -220,6 +227,10 @@ async def stream_native_tools(config: ProviderConfig, messages: list[dict], *, t
     pending: dict[int, dict] = {}
     usage_snapshot = None
     finish_reason = None
+    # An unusable tool call is model output, not a transport failure: record it
+    # and keep draining for the provider's finish reason, without accumulating
+    # further argument bytes.
+    rejection: ModelToolCallError | None = None
     apply_model_cache_options(config, body)
     timeout = httpx.Timeout(connect=20, read=config.timeout_s, write=30, pool=10)
     async with httpx.AsyncClient(timeout=timeout, **client_options(config)) as client, client.stream(
@@ -248,8 +259,11 @@ async def stream_native_tools(config: ProviderConfig, messages: list[dict], *, t
                 if kind == "content_block_start":
                     block = event.get("content_block") or {}
                     if block.get("type") == "tool_use":
+                        if rejection is not None:
+                            continue
                         if type(index) is not int or index < 0 or index in pending:
-                            raise ValueError("Invalid model tool call index")
+                            rejection = ModelToolCallError("Invalid model tool call index")
+                            continue
                         pending[index] = {"id": block.get("id"), "name": block.get("name"),
                                           "arguments": "", "initial": block.get("input", {})}
                     elif block.get("type") == "redacted_thinking":
@@ -264,8 +278,11 @@ async def stream_native_tools(config: ProviderConfig, messages: list[dict], *, t
                     elif change == "signature_delta":
                         yield ModelThought("signature", signature=delta.get("signature", ""))
                     elif change == "input_json_delta":
+                        if rejection is not None:
+                            continue
                         if index not in pending:
-                            raise ValueError("Tool arguments arrived before tool declaration")
+                            rejection = ModelToolCallError("Tool arguments arrived before tool declaration")
+                            continue
                         pending[index]["arguments"] += delta.get("partial_json") or ""
             else:
                 for candidate in event.get("candidates", [])[:1]:
@@ -278,21 +295,38 @@ async def stream_native_tools(config: ProviderConfig, messages: list[dict], *, t
                             else:
                                 yield part["text"]
                         function = part.get("functionCall")
-                        if function is not None:
+                        if function is not None and rejection is None:
                             if not isinstance(function, dict):
-                                raise ValueError("Invalid model tool call")
+                                rejection = ModelToolCallError("Invalid model tool call")
+                                continue
                             pending[len(pending)] = {"id": "call_" + secrets.token_hex(12),
                                 "name": function.get("name"), "initial": function.get("args", {}),
                                 "arguments": "", "metadata": {"thoughtSignature": part.get("thoughtSignature")}}
+    # Validate the whole batch before releasing any call: a partially released
+    # batch would dispatch side effects from a turn LSM already knows is broken.
+    completed: list[ModelToolCall] = []
     for item in pending.values():
         try:
-            arguments = json.loads(item["arguments"]) if item["arguments"] else item["initial"]
-        except (ValueError, TypeError) as exc:
-            raise ValueError("Invalid JSON in model tool call") from exc
-        if (not isinstance(arguments, dict) or not isinstance(item["name"], str) or not item["name"] or
-            not isinstance(item["id"], str) or not item["id"]):
-            raise ValueError("Invalid model tool call")
-        yield ModelToolCall(item["id"], item["name"], arguments, item.get("metadata"))
+            arguments = (parse_tool_arguments(item["arguments"]) if item["arguments"]
+                         else object_tool_arguments(item["initial"]))
+        except ToolArgumentsNotObject:
+            rejection = ModelToolCallError("Model tool arguments must be an object")
+            break
+        except (ValueError, RecursionError):
+            rejection = ModelToolCallError("Invalid JSON in model tool call")
+            break
+        if (not isinstance(item["name"], str) or not item["name"] or
+                not isinstance(item["id"], str) or not item["id"]):
+            rejection = IncompleteModelToolCallError("Incomplete model tool call")
+            break
+        completed.append(ModelToolCall(item["id"], item["name"], arguments, item.get("metadata")))
+    if rejection is not None:
+        # Confirmed usage stays observable even for a turn that cannot be used.
+        if usage_snapshot is not None:
+            yield usage_snapshot
+        raise rejection
+    for call in completed:
+        yield call
     if usage_snapshot is not None:
         yield usage_snapshot
     if emit_finish_reason:

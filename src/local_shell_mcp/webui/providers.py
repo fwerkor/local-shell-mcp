@@ -16,7 +16,11 @@ from urllib.parse import quote, urlsplit
 
 from local_shell_mcp import __version__
 
-from .provider_errors import ModelToolCallError, ProviderStreamError
+from .provider_errors import (
+    IncompleteModelToolCallError,
+    ModelToolCallError,
+    ProviderStreamError,
+)
 from .provider_plugins.runtime import client_options
 
 MODEL_USER_AGENT = f"local-shell-mcp/{__version__}"
@@ -28,6 +32,48 @@ _TRUNCATED_FINISH_REASONS = frozenset({
     "length", "max_tokens", "max_tokens_reached", "max_output_tokens",
     "max_output_tokens_reached", "incomplete",
 })
+
+
+def _reject_json_constant(name: str):
+    # Python's decoder accepts NaN/Infinity by default. Those survive into
+    # arguments and then abort approval payloads and replay comparisons, which
+    # serialize with allow_nan=False. Model tool arguments must be strict JSON.
+    raise ValueError(f"Non-standard JSON constant {name}")
+
+
+class ToolArgumentsNotObject(ValueError):
+    """Decoded tool arguments were valid JSON but not a JSON object."""
+
+
+def parse_tool_arguments(text: str) -> dict:
+    """Decode a model's tool arguments as strict JSON, or raise ValueError.
+
+    Rejects non-standard constants and bounds nesting depth through the
+    decoder's own recursion guard. Both failures are model output LSM cannot
+    consume, so callers report them as an unusable tool call.
+    """
+    value = json.loads(text, parse_constant=_reject_json_constant)
+    if not isinstance(value, dict):
+        raise ToolArgumentsNotObject("Model tool arguments must be an object")
+    return value
+
+
+def object_tool_arguments(value: object) -> dict:
+    """Accept a gateway's already-decoded arguments only if they are strict JSON.
+
+    Some OpenAI-compatible gateways send a complete object instead of the
+    documented JSON string, and native protocols send decoded input. Such a
+    value never passes through the decoder, so NaN/Infinity and non-JSON types
+    must be rejected here or they abort approval payloads and replay checks
+    far away from the model turn that produced them.
+    """
+    if not isinstance(value, dict):
+        raise ToolArgumentsNotObject("Model tool arguments must be an object")
+    try:
+        json.dumps(value, allow_nan=False)
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise ValueError("Model tool arguments must contain valid JSON") from exc
+    return value
 
 
 @dataclass(frozen=True)
@@ -629,30 +675,44 @@ async def stream_model_with_tools(
     usage_snapshot = None
     finish_reason: str | None = None
     stream_closed = False
+    # An unusable tool call is model output, not a transport failure: record
+    # what went wrong and keep draining, so the diagnostics still see the
+    # provider's finish reason, while never accumulating further argument bytes.
+    rejection: dict | None = None
     advertised = {tool.get("function", {}).get("name") for tool in tools
                   if isinstance(tool, dict) and isinstance(tool.get("function"), dict)}
 
-    def fail(message: str, *, index=None, tool=None, cause=None, incomplete=False) -> ModelToolCallError:
-        """Describe an unusable tool call structurally, never by echoing arguments."""
-        name = (tool or {}).get("name") or ""
-        arguments = (tool or {}).get("arguments") or ""
+    def reject(message: str, *, index=None, tool=None, cause=None, incomplete=False,
+               error=ModelToolCallError) -> None:
+        """Record the first unusable tool call; the stream keeps draining."""
+        nonlocal rejection
+        if rejection is None:
+            rejection = {"message": message, "index": index,
+                         "name": (tool or {}).get("name") or "",
+                         "arguments": len((tool or {}).get("arguments") or ""),
+                         "cause": cause, "incomplete": incomplete, "error": error}
+
+    def fail(rejection: dict) -> ModelToolCallError:
+        """Describe the recorded call structurally, never by echoing arguments."""
+        message = rejection["message"]
         diagnostics = [
-            f"Tool call index: {index if index is not None else 'unknown'}",
-            f"Tool name: {name if name in advertised else '(not an advertised tool)'}",
+            f"Tool call index: {rejection['index'] if rejection['index'] is not None else 'unknown'}",
+            f"Tool name: {rejection['name'] if rejection['name'] in advertised else '(not an advertised tool)'}",
             f"Finish reason: {finish_reason or 'unknown'}",
             f"Provider stream closed: {'yes' if stream_closed else 'no'}",
-            f"Argument characters: {len(arguments)}",
+            f"Argument characters: {rejection['arguments']}",
         ]
+        cause = rejection["cause"]
         if isinstance(cause, json.JSONDecodeError):
             # JSONDecodeError messages and positions are structural; they never
             # repeat the decoded text.
             diagnostics.append(f"JSON error: {cause.msg} at position {cause.pos}")
         truncated = (finish_reason or "").lower() in _TRUNCATED_FINISH_REASONS
-        if incomplete and truncated:
+        if rejection["incomplete"] and truncated:
             message += " (truncated by the provider output limit)"
-        elif incomplete and not stream_closed:
+        elif rejection["incomplete"] and not stream_closed:
             message += " (the provider stream ended before the tool call was complete)"
-        return ModelToolCallError(message, diagnostics=tuple(diagnostics))
+        return rejection["error"](message, diagnostics=tuple(diagnostics))
 
     async with (
         httpx.AsyncClient(timeout=timeout, **client_options(config)) as client,
@@ -685,9 +745,13 @@ async def stream_model_with_tools(
                         if isinstance(part, dict) and isinstance(part.get("text"), str):
                             yield part["text"]
                 for fragment in delta.get("tool_calls") or []:
+                    if rejection is not None:
+                        # Already unusable: drain the stream for diagnostics only.
+                        continue
                     index = fragment.get("index")
                     if type(index) is not int or index < 0:
-                        raise fail("Invalid model tool call index", index=index)
+                        reject("Invalid model tool call index", index=index)
+                        continue
                     tool = pending.setdefault(index, {"id": "", "name": "", "arguments": ""})
                     if fragment.get("id"):
                         tool["id"] += str(fragment["id"])
@@ -702,22 +766,40 @@ async def stream_model_with_tools(
                         # produced unparseable Python syntax.
                         tool["arguments"] += json.dumps(arguments, ensure_ascii=False)
                     elif arguments not in (None, ""):
-                        raise fail("Model tool call arguments must be a JSON string or object",
-                                   index=index, tool=tool)
+                        reject("Model tool call arguments must be a JSON string or object",
+                               index=index, tool=tool)
+                        continue
                     if len(tool["arguments"]) > _MAX_TOOL_ARGUMENTS:
-                        raise fail("Model tool call arguments exceed the supported size",
-                                   index=index, tool=tool, incomplete=True)
+                        reject("Model tool call arguments exceed the supported size",
+                               index=index, tool=tool, incomplete=True)
+    # Validate the whole batch before releasing any call: a partially released
+    # batch would dispatch side effects from a turn LSM already knows is broken.
+    completed: list[ModelToolCall] = []
     for index in sorted(pending):
         tool = pending[index]
         if not tool["id"] or not tool["name"]:
-            raise fail("Incomplete model tool call", index=index, tool=tool, incomplete=True)
+            reject("Incomplete model tool call", index=index, tool=tool, incomplete=True,
+                   error=IncompleteModelToolCallError)
+            break
         try:
-            params = json.loads(tool["arguments"] or "{}")
-        except json.JSONDecodeError as exc:
-            raise fail("Invalid JSON in model tool call", index=index, tool=tool,
-                       cause=exc, incomplete=True) from exc
-        if not isinstance(params, dict):
-            raise fail("Model tool arguments must be an object", index=index, tool=tool)
-        yield ModelToolCall(tool["id"], tool["name"], params)
+            params = parse_tool_arguments(tool["arguments"] or "{}")
+        except ToolArgumentsNotObject as exc:
+            reject(str(exc), index=index, tool=tool)
+            break
+        except (ValueError, RecursionError) as exc:
+            # A decoder failure or a non-standard constant. Its message and
+            # position are structural and never repeat the decoded text.
+            reject("Invalid JSON in model tool call", index=index, tool=tool,
+                   cause=exc if isinstance(exc, json.JSONDecodeError) else None,
+                   incomplete=isinstance(exc, json.JSONDecodeError))
+            break
+        completed.append(ModelToolCall(tool["id"], tool["name"], params))
+    if rejection is not None:
+        # Confirmed usage stays observable even for a turn that cannot be used.
+        if usage_snapshot is not None:
+            yield usage_snapshot
+        raise fail(rejection)
+    for call in completed:
+        yield call
     if usage_snapshot is not None:
         yield usage_snapshot

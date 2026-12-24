@@ -115,11 +115,23 @@ class ModelToolCallError(ValueError):
 
     Carries structural diagnostics only: never the raw argument text, which can
     contain user data or credentials the model echoed back into a tool call.
+
+    This is model output LSM cannot consume, not a transport or authorization
+    failure. The Agent loop turns it into a model-visible note so the model can
+    re-issue a usable call instead of aborting the whole generation.
     """
 
     def __init__(self, message: str, *, diagnostics: tuple[str, ...] = ()):
         super().__init__(message)
         self.diagnostics = tuple(diagnostics)
+
+
+class IncompleteModelToolCallError(ModelToolCallError, RuntimeError):
+    """A tool call the provider cut off before it was complete.
+
+    Also a RuntimeError so protocol callers that already treat an unfinished
+    provider response as a transport-level failure keep their behaviour.
+    """
 
 
 class ResponsesStreamError(ProviderStreamError):

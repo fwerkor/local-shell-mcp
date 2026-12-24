@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 
 from .approval_runtime import truncate_approval_result
 from .mcp_projection import HARD_MAX_TOOL_RESULT_CHARS, project_artifact_messages
+from .provider_errors import IncompleteModelToolCallError, ModelToolCallError
 from .provider_errors import ResponsesStreamError as ResponsesStreamError
 from .provider_plugins.runtime import client_options
 from .providers import (
@@ -15,6 +16,7 @@ from .providers import (
     ModelToolCall,
     ModelUsage,
     ProviderConfig,
+    ToolArgumentsNotObject,
     UnsupportedImageInput,
     _data_frames,
     _usage_frame,
@@ -22,6 +24,7 @@ from .providers import (
     check_image_response,
     image_input_rejected,
     model_request_headers,
+    parse_tool_arguments,
 )
 
 PROTOCOL = "openai-responses"
@@ -263,6 +266,10 @@ async def stream_responses(config: ProviderConfig, messages: list[dict], *, tool
     calls = []
     replay = []
     identities = set()
+    # An unusable tool call is model output, not a transport failure: record it
+    # and keep validating the rest so confirmed usage is still reported, while
+    # never releasing a call from a turn LSM already knows is broken.
+    rejection: ModelToolCallError | None = None
     for index, item in items:
         if not isinstance(item, dict):
             raise ValueError("Invalid Responses output item")
@@ -275,19 +282,27 @@ async def stream_responses(config: ProviderConfig, messages: list[dict], *, tool
             if len(text) > len(streamed):
                 yield text[len(streamed):]
         elif kind == "function_call":
+            if rejection is not None:
+                continue
             if incomplete or item.get("status") not in {None, "completed"}:
-                raise RuntimeError("Responses generation ended with an incomplete tool call")
+                rejection = IncompleteModelToolCallError(
+                    "Responses generation ended with an incomplete tool call")
+                continue
             identity, name, args = item.get("call_id"), item.get("name"), item.get("arguments")
             if not tools or not isinstance(identity, str) or not identity or identity in identities or not isinstance(name, str) or not name:
-                raise ValueError("Invalid Responses function call")
+                rejection = ModelToolCallError("Invalid Responses function call")
+                continue
             if not isinstance(args, str) or len(args) > _MAX_ARGUMENTS:
-                raise ValueError("Invalid Responses function arguments")
+                rejection = ModelToolCallError("Invalid Responses function arguments")
+                continue
             try:
-                arguments = json.loads(args)
-            except json.JSONDecodeError as exc:
-                raise ValueError("Invalid JSON in Responses function arguments") from exc
-            if not isinstance(arguments, dict):
-                raise ValueError("Responses function arguments must be an object")
+                arguments = parse_tool_arguments(args)
+            except ToolArgumentsNotObject:
+                rejection = ModelToolCallError("Responses function arguments must be an object")
+                continue
+            except (ValueError, RecursionError):
+                rejection = ModelToolCallError("Invalid JSON in Responses function arguments")
+                continue
             identities.add(identity)
             calls.append(ModelToolCall(identity, name, arguments,
                                        {"responses_index": index, "responses_scope": scope}))
@@ -302,6 +317,8 @@ async def stream_responses(config: ProviderConfig, messages: list[dict], *, tool
     if usage is not None:
         yield ModelUsage(PROTOCOL, usage.input_tokens, usage.output_tokens,
                          usage.cache_read, usage.cache_write, reasoning_tokens=usage.reasoning_tokens)
+    if rejection is not None:
+        raise rejection
     if incomplete and not emit_finish_reason:
         raise RuntimeError("Responses generation was incomplete")
     for item in replay:

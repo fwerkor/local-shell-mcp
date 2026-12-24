@@ -781,3 +781,37 @@ async def test_exhausted_plugin_routes_retain_cause_without_blind_retries(pool, 
         assert _retryable_model_error(caught.value) == (code == "network")
         assert "plugin code: " + code in generation_failure(caught.value, "run")
     assert seen == ["flash-free", "flash"]
+
+
+def test_unusable_model_tool_call_never_cools_a_member_down():
+    """Model output LSM cannot consume says nothing about member health."""
+    from local_shell_mcp.webui.provider_errors import (
+        IncompleteModelToolCallError,
+        ModelToolCallError,
+    )
+
+    for error in (ModelToolCallError("Invalid JSON in model tool call"),
+                  IncompleteModelToolCallError("Incomplete model tool call")):
+        assert routing.cooldown_for(error) is None
+        assert not _retryable_model_error(error)
+
+
+@pytest.mark.asyncio
+async def test_virtual_pool_propagates_unusable_tool_calls_unchanged(pool, monkeypatch):
+    """A truncated tool call must reach the Agent loop, not transport backoff."""
+    from local_shell_mcp.webui import providers
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    config = provider_config("Pool", "alias")
+
+    async def stream(actual, messages, **kwargs):
+        raise ModelToolCallError("Invalid JSON in model tool call")
+        yield "unreachable"
+
+    monkeypatch.setattr(providers, "stream_model_with_tools", stream)
+    with pytest.raises(ModelToolCallError, match="Invalid JSON in model tool call"):
+        [event async for event in providers.stream_model_with_tools(config, [], tools=[
+            {"type": "function", "function": {"name": "file_read"}}])]
+    # No member was cooled down and no failure was remembered for the pool.
+    assert all(health.cooldown == 0 for health in routing._health.values())
+    assert not config.virtual_failures

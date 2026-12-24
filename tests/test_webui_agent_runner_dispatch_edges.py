@@ -150,3 +150,40 @@ async def test_source_handoff_command_must_be_inside_running_graph(runner_parts,
     obj.graph_node=True
     result=await obj._dispatch([call],state)
     assert result.graph_commands==[command]
+
+
+@pytest.mark.asyncio
+async def test_structurally_invalid_batches_are_recoverable_and_publish_nothing(runner_parts):
+    """Malformed model output must reject before any durable event is written."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    obj, state = ready(runner_parts)
+    for invalid in ([ModelToolCall('dup', 'plan_manage', {'action': 'list'}),
+                     ModelToolCall('dup', 'plan_manage', {'action': 'list'})],
+                    [ModelToolCall('', 'plan_manage', {'action': 'list'})]):
+        with pytest.raises(ModelToolCallError):
+            await obj._dispatch(invalid, state)
+        with obj.database.connect() as db:
+            assert not db.execute(
+                "SELECT 1 FROM generation_events WHERE run_id=? AND "
+                "json_extract(data,'$.event')='on_run_step'", (obj.generation.run_id,)).fetchone()
+
+
+@pytest.mark.asyncio
+async def test_parallel_ask_user_rejects_before_publishing_any_step(runner_parts, monkeypatch):
+    """A question alongside other calls is recoverable, with nothing half-written."""
+    from local_shell_mcp.webui.provider_errors import ModelToolCallError
+
+    obj, state = ready(runner_parts, ask=True)
+    monkeypatch.setattr(approval_settings, 'call_decision', lambda *args: None)
+    calls = [ModelToolCall('ask', 'ask_user_question', {'questions': [{
+        'id': 'choice', 'question': 'Choose?',
+        'options': [{'label': 'Yes', 'value': 'yes'}, {'label': 'No', 'value': 'no'}]}]}),
+        ModelToolCall('plan', 'plan_manage', {'action': 'list'})]
+    with pytest.raises(ModelToolCallError, match='cannot run in parallel'):
+        await obj._dispatch(calls, state)
+    assert obj.store.pending_action(obj.owner, obj.generation.run_id) is None
+    with obj.database.connect() as db:
+        assert not db.execute(
+            "SELECT 1 FROM generation_events WHERE run_id=? AND "
+            "json_extract(data,'$.event')='on_run_step'", (obj.generation.run_id,)).fetchone()
