@@ -7,7 +7,7 @@ from contextlib import suppress
 from .fs_ops import missing_path_context, resolve_path
 from .process_utils import managed_process_kwargs
 from .settings import get_settings
-from .shell_ops import _close_process_transport
+from .shell_ops import READER_DRAIN_TIMEOUT_S, _close_process_transport
 from .worker_compat import to_thread
 
 
@@ -39,7 +39,11 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
     async def read_stderr() -> None:
         if proc.stderr is None:
             return
-        stderr_parts.append(await proc.stderr.read(settings.max_output_bytes + 1))
+        # Keep reading past the limit: rg blocks once an undrained stderr pipe is full.
+        remaining = settings.max_output_bytes + 1
+        while chunk := await proc.stderr.read(65536):
+            stderr_parts.append(chunk[:remaining])
+            remaining -= len(stderr_parts[-1])
 
     stderr_task = asyncio.create_task(read_stderr())
     try:
@@ -76,6 +80,8 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
             proc.terminate()
             with suppress(Exception):
                 await proc.wait()
+        # The process can be reaped before the reader has consumed the last chunks.
+        await asyncio.wait({stderr_task}, timeout=READER_DRAIN_TIMEOUT_S)
     except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
         timed_out = True
         proc.terminate()
