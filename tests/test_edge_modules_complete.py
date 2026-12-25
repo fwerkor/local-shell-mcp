@@ -581,7 +581,8 @@ def test_search_real_tree_and_fake_grep_branches(tmp_path, monkeypatch):
             return self.lines.pop(0) if self.lines else b""
 
         async def read(self, size):
-            return self.data
+            chunk, self.data = self.data[:size], self.data[size:]
+            return chunk
 
     class Process:
         def __init__(self):

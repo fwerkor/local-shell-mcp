@@ -7,8 +7,12 @@ from contextlib import suppress
 from .fs_ops import missing_path_context, resolve_path
 from .process_utils import managed_process_kwargs
 from .settings import get_settings
-from .shell_ops import _close_process_transport
+from .shell_ops import READER_DRAIN_TIMEOUT_S, _close_process_transport
 from .worker_compat import to_thread
+
+# grep reports diagnostics, not command output: cap them separately so a noisy
+# search cannot dump a full max_output_bytes blob of stderr into the conversation.
+GREP_STDERR_LIMIT_BYTES = 8_192
 
 
 async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool = True, case_sensitive: bool = True, max_results: int | None = None) -> dict:
@@ -39,7 +43,11 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
     async def read_stderr() -> None:
         if proc.stderr is None:
             return
-        stderr_parts.append(await proc.stderr.read(settings.max_output_bytes + 1))
+        # Keep reading past the limit: rg blocks once an undrained stderr pipe is full.
+        remaining = GREP_STDERR_LIMIT_BYTES + 1
+        while chunk := await proc.stderr.read(65536):
+            stderr_parts.append(chunk[:remaining])
+            remaining -= len(stderr_parts[-1])
 
     stderr_task = asyncio.create_task(read_stderr())
     try:
@@ -76,6 +84,10 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
             proc.terminate()
             with suppress(Exception):
                 await proc.wait()
+        # stderr normally hits EOF with the process. Only wait after an abnormal
+        # exit; the finally clause cancels a stalled reader without waiting.
+        if proc.returncode not in {0, 1}:
+            await asyncio.wait({stderr_task}, timeout=READER_DRAIN_TIMEOUT_S)
     except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
         timed_out = True
         proc.terminate()
@@ -88,14 +100,15 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
         await _close_process_transport(proc)
 
     stderr_bytes = b"".join(stderr_parts)
-    stderr_truncated = len(stderr_bytes) > settings.max_output_bytes
+    stderr_truncated = len(stderr_bytes) > GREP_STDERR_LIMIT_BYTES
     if stderr_truncated:
-        stderr_bytes = stderr_bytes[: settings.max_output_bytes]
+        stderr_bytes = stderr_bytes[:GREP_STDERR_LIMIT_BYTES]
     return {
         "ok": (not timed_out) and (stopped_early or proc.returncode in {0, 1}),
         "matches": matches,
         "count": len(matches),
         "truncated": stopped_early or stderr_truncated or timed_out,
+        "stderr_truncated": stderr_truncated,
         "timed_out": timed_out,
         "stderr": stderr_bytes.decode(errors="replace"),
     }

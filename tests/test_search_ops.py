@@ -1,5 +1,6 @@
 import asyncio
 import shutil
+import sys
 
 import pytest
 from mcp.types import CallToolResult
@@ -157,6 +158,35 @@ async def test_grep_cleans_up_cancelled_stderr_reader(tmp_path, monkeypatch):
     assert result["ok"] is True
     assert result["timed_out"] is False
     assert events == ["transport-close"]
+
+
+@pytest.mark.asyncio
+async def test_grep_drains_stderr_beyond_the_output_limit(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    # Like rg on a tree with many unreadable files: errors first, then a match.
+    script = """
+import json, sys
+for _ in range(400):
+    sys.stderr.write("e" * 1000)
+    sys.stderr.flush()
+match = {"path": {"text": "hit.txt"}, "line_number": 1, "lines": {"text": "needle"}, "submatches": [{"start": 0}]}
+print(json.dumps({"type": "match", "data": match}))
+"""
+    real_create_subprocess_exec = asyncio.create_subprocess_exec
+
+    async def fake_create_subprocess_exec(*args, **kwargs):  # noqa: ANN002, ANN003, ARG001
+        return await real_create_subprocess_exec(sys.executable, "-c", script, **kwargs)
+
+    monkeypatch.setattr(search_ops_module.asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+
+    result = await asyncio.wait_for(grep("needle", cwd=".", regex=False), timeout=20)
+
+    assert result["ok"] is True
+    assert result["timed_out"] is False
+    assert [item["path"] for item in result["matches"]] == ["hit.txt"]
+    assert result["stderr"] == "e" * search_ops_module.GREP_STDERR_LIMIT_BYTES
+    assert result["truncated"] is True
 
 
 @pytest.mark.asyncio
