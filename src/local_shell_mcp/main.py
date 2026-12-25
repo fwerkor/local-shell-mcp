@@ -296,6 +296,16 @@ def _with_oauth_routes(inner_app):  # noqa: ANN001
                         ("shutdown_plugin_flows", shutdown_plugin_flows),
                     ):
                         await _await_shutdown_step(step_name, step_fn())
+                    # A lease a dying actor could not release would otherwise
+                    # stay valid for the whole renewal window and make its
+                    # conversation look stuck. Release only this process's
+                    # rows; a concurrent healthy Controller keeps its own.
+                    from .webui.generation_actor_lease import release_run_leases
+
+                    await _await_shutdown_step(
+                        "release_run_leases",
+                        asyncio.to_thread(release_run_leases, generation_store.database),
+                    )
                 from .jobs import active_job_session_ids
                 from .remote_transfer import shutdown_transfer_tickets
                 from .shell_ops import (
