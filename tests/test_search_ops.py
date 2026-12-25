@@ -163,7 +163,6 @@ async def test_grep_cleans_up_cancelled_stderr_reader(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_grep_drains_stderr_beyond_the_output_limit(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
-    monkeypatch.setenv("LOCAL_SHELL_MCP_MAX_OUTPUT_BYTES", "100000")
     get_settings.cache_clear()
     # Like rg on a tree with many unreadable files: errors first, then a match.
     script = """
@@ -186,7 +185,7 @@ print(json.dumps({"type": "match", "data": match}))
     assert result["ok"] is True
     assert result["timed_out"] is False
     assert [item["path"] for item in result["matches"]] == ["hit.txt"]
-    assert result["stderr"] == "e" * 100000
+    assert result["stderr"] == "e" * search_ops_module.GREP_STDERR_LIMIT_BYTES
     assert result["truncated"] is True
 
 
