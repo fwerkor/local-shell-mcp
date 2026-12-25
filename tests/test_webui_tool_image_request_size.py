@@ -8,7 +8,6 @@ import base64
 import io
 import json
 
-import pytest
 from PIL import Image
 
 from local_shell_mcp.webui.mcp_projection import (

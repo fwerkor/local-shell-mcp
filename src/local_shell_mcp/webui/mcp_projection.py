@@ -274,11 +274,7 @@ def project_artifact_messages(messages: list[dict], provider: str, max_chars=HAR
         if ref in kept:
             continue
         pidx, kind, bi, _ = ref
-        if kind == "aggregate":
-            block = projected[pidx]["content"][bi]
-            projected[pidx]["content"][bi] = {"type": "text", "text": "[image omitted from history]"}
-        elif kind == "anthropic":
-            block = projected[pidx]["content"][bi]
+        if kind in {"aggregate", "anthropic"}:
             projected[pidx]["content"][bi] = {"type": "text", "text": "[image omitted from history]"}
 
     return projected
