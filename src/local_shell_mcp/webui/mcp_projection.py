@@ -12,6 +12,7 @@ import base64
 import copy
 import json
 import math
+import os
 import re
 from io import BytesIO
 
@@ -157,17 +158,44 @@ class _Accumulator:
         self.remaining -= separator + appended
 
 
-def project_artifact_messages(messages: list[dict], provider: str, max_chars=HARD_MAX_TOOL_RESULT_CHARS) -> list[dict]:
+def _default_image_budget() -> int:
+    """Global base64 image budget per provider request (encoded bytes).
+
+    Qoder and several OpenAI-compatible gateways reject bodies above 5 MiB.
+    A 1.5 MiB image budget leaves >3 MiB of headroom for system prompts,
+    tool schemas and textual history even in the worst case.
+    """
+    try:
+        value = int(os.environ.get("WEBUI_TOOL_IMAGE_REQUEST_BUDGET_BYTES", str(1536 * 1024)))
+        return value if value >= 0 else 1536 * 1024
+    except ValueError:
+        return 1536 * 1024
+
+
+def project_artifact_messages(messages: list[dict], provider: str, max_chars=HARD_MAX_TOOL_RESULT_CHARS,
+                              image_budget: int | None = None) -> list[dict]:
     """Project all completed tool batches at their original history positions.
 
     The SDK projects immediately after each ToolMessage in a live graph. A
     reloaded conversation ends in the *next* HumanMessage, so testing only
     messages[-1] would silently lose all earlier images on SQLite replay.
     The stored DTO is never mutated.
+
+    A global *image_budget* (in encoded bytes) bounds how many base64 images
+    are included. The most recent images are kept; older ones are replaced
+    with a text placeholder so the provider request body stays bounded
+    regardless of how many images were viewed earlier in the conversation.
     """
+    if image_budget is None:
+        image_budget = _default_image_budget()
+    # --- Pass 1: full projection, collecting image locations and sizes. ---
     projected = []
     changed = False
     index = 0
+    # Each entry: (projected_index, kind, batch_item_index, block_index, url_length)
+    # kind is "aggregate" for the trailing user message, "anthropic" for
+    # inline tool_result content, or "tool" for the tool message itself.
+    image_refs = []
     while index < len(messages):
         message = messages[index]
         projected.append(message)
@@ -208,14 +236,48 @@ def project_artifact_messages(messages: list[dict], provider: str, max_chars=HAR
                     current.append(base)
                 current.append(artifact["content"])
                 clone["content"] = current.blocks
+                # Record image locations inside the tool_result content.
+                for bi, block in enumerate(current.blocks):
+                    if isinstance(block, dict) and block.get("type") in {"image", "image_url"}:
+                        url = block.get("image_url", {}).get("url") if block["type"] == "image_url" else block.get("source", {}).get("data", "")
+                        image_refs.append((len(projected), "anthropic", bi, len(url)))
             else:
                 aggregate.append(item.get("content", ""))
                 clone["content"] = _ARTIFACT_PLACEHOLDER
                 aggregate.append(artifact["content"])
             projected.append(clone)
         if provider != "anthropic" and aggregate.has_content:
-            projected.append({"role": "user", "content": aggregate.blocks})
-    return projected if changed else messages
+            agg_msg = {"role": "user", "content": aggregate.blocks}
+            projected.append(agg_msg)
+            for bi, block in enumerate(aggregate.blocks):
+                if isinstance(block, dict) and block.get("type") in {"image", "image_url"}:
+                    url = block.get("image_url", {}).get("url") if block["type"] == "image_url" else block.get("source", {}).get("data", "")
+                    image_refs.append((len(projected) - 1, "aggregate", bi, len(url)))
+
+    if not changed:
+        return messages
+    if not image_refs:
+        return projected
+
+    # --- Pass 2: enforce the global image budget, newest first. ---
+    # Sort by projected position descending (newest last in the list).
+    image_refs.sort(key=lambda ref: ref[0], reverse=True)
+    kept = set()
+    used = 0
+    for ref in image_refs:
+        if used + ref[3] <= image_budget:
+            kept.add(ref)
+            used += ref[3]
+
+    # Replace images that exceed the budget with a text placeholder.
+    for ref in image_refs:
+        if ref in kept:
+            continue
+        pidx, kind, bi, _ = ref
+        if kind in {"aggregate", "anthropic"}:
+            projected[pidx]["content"][bi] = {"type": "text", "text": "[image omitted from history]"}
+
+    return projected
 
 
 def _mcp_envelope(value, name):
