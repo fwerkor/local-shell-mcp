@@ -16,6 +16,22 @@ from typing import Any
 from .providers import ModelToolCall
 
 
+def interrupted_tool_output() -> str:
+    """Model-visible result for a call whose process died mid-execution.
+
+    A Controller restart can end between a tool's side effect and the commit of
+    its result. The result is then *unknown*, not absent: replaying the call
+    could repeat an irreversible action (for example a self-restart). The
+    existing ``Tool failed (`` prefix marks the tool step as failed in the SSE
+    projection and excludes it from background-tool completion evidence.
+    """
+    return (
+        "Tool failed (INTERRUPTED_UNKNOWN_RESULT): The Controller restarted while this "
+        "tool was executing. Its result is unknown, so it was NOT re-executed. Verify the "
+        "current state before deciding whether to retry."
+    )
+
+
 def replay_key(call: ModelToolCall, position: int) -> str:
     return json.dumps(["id", call.call_id] if call.call_id else ["position", position],
                       separators=(",", ":"))

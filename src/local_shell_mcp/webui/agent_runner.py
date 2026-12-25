@@ -11,7 +11,7 @@ import sqlite3
 import time
 
 from . import agent_runtime
-from .agent_execution import execute_tool_batch, replay_key
+from .agent_execution import execute_tool_batch, interrupted_tool_output, replay_key
 from .agent_runtime import (
     AgentContext,
     AgentLoopState,
@@ -910,6 +910,50 @@ class AgentRunner:
         if not saved:
             raise RuntimeError("Unable to save pending Agent action")
         raise AgentSuspended()
+
+    async def _mark_interrupted_calls(self, state, completed, restored):
+        """Settle checkpointed calls whose previous executor process is gone.
+
+        ``tool_step_started`` is committed before any tool dispatch, so a
+        Controller restart can strand a call between its side effect and the
+        commit of its result. Those calls are outcome-unknown, not pending:
+        dispatching them again could repeat an irreversible action, including
+        the restart of this Controller itself.
+
+        Only a human interrupt carries the authorization to execute an
+        unanswered call again. Every checkpoint on that path -- a pending
+        question, approval or OAuth sign-in, a user-approved batch replayed
+        after a crash, or an approved result re-committed here -- holds a
+        durable ``__interrupt__`` write or a matching review proof. Anything
+        else without a recorded result gets an explicit unknown-outcome tool
+        result instead of a re-execution.
+        """
+        if not state.tool_step_started:
+            return
+        review = self.store.approved_review(self.owner, self.generation.run_id)
+        # A pending human interrupt is the only thing that authorizes
+        # re-executing an unanswered call. ``resume_namespace`` alone is not
+        # proof: on the root namespace it is '' on both an ordinary crash
+        # recovery and a human resume, so it cannot distinguish them.
+        authorized = (
+            any(channel == "__interrupt__" for _, channel, _ in restored["pendingWrites"])
+            or (review is not None and review.get("namespace", "") == self.namespace)
+        )
+        for index, call in enumerate(state.pending_calls):
+            if replay_key(call, index) in self.cache:
+                continue
+            if any(isinstance(message, dict) and message.get("tool_call_id") == call.call_id
+                   and message.get("role") == "tool" for message in state.messages):
+                continue
+            if authorized:
+                continue
+            record = {"proposal": {"name": call.name, "args": copy.deepcopy(call.arguments)},
+                      "output": interrupted_tool_output()}
+            self.cache[replay_key(call, index)] = record
+            # ``executed=False`` keeps this out of executed-argument proofs,
+            # Action OAuth completion and the artifact bridge. The model can
+            # then verify state or ask the user instead of repeating the call.
+            await self._completed(call, record, executed=False)
 
     @staticmethod
     def _blocked_call(call: ModelToolCall) -> bool:
@@ -2018,6 +2062,7 @@ class AgentRunner:
                     self.cache[replay_key(call, index)] = {"proposal": {"name": call.name, "args": copy.deepcopy(call.arguments)},
                                                          "output": match["content"]}
                     self.saver.put_writes(self.active_config, [("messages", match)], task_id=call.call_id)
+            await self._mark_interrupted_calls(state, completed, restored)
         # Crash seam: the durable FIFO/event claim may have committed before
         # the model-loop checkpoint recorded its injected HumanMessage. Repair
         # against deterministic IDs, so retries and parallel graph reducers
