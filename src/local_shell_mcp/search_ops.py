@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from contextlib import suppress
 
 from .fs_ops import missing_path_context, resolve_path
@@ -153,10 +154,11 @@ def tree_sync(cwd: str = ".", depth: int = 3, max_entries: int = 500) -> dict:
         if current_depth >= depth or count >= limit:
             return
         try:
-            iterator = directory.iterdir()
+            names = os.listdir(directory)
         except OSError:
             return
-        for path in iterator:
+        for name in names:
+            path = directory / name
             if path.name == ".git":
                 continue
             if count >= limit:
@@ -164,7 +166,10 @@ def tree_sync(cwd: str = ".", depth: int = 3, max_entries: int = 500) -> dict:
                 return
             rel = path.relative_to(base)
             indent = "  " * (len(rel.parts) - 1)
-            is_directory = path.is_dir() and not path.is_symlink()
+            try:
+                is_directory = path.is_dir() and not path.is_symlink()
+            except OSError:
+                is_directory = False
             suffix = "/" if is_directory else ""
             rows.append(f"{indent}{path.name}{suffix}")
             count += 1

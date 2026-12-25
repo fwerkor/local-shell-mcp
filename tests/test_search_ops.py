@@ -1,4 +1,5 @@
 import asyncio
+import os
 import shutil
 import sys
 
@@ -294,3 +295,32 @@ async def test_tree_does_not_follow_directory_symlinks(tmp_path, monkeypatch):
 
     assert "escape" in result["entries"]
     assert not any("secret-name.txt" in entry for entry in result["entries"])
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid"), reason="POSIX permission bits are required")
+@pytest.mark.parametrize(
+    ("mode", "denied_children"),
+    [
+        pytest.param(0o000, [], id="not-listable"),
+        pytest.param(0o444, ["  sub"], id="children-not-statable"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_tree_skips_unreadable_directories(tmp_path, monkeypatch, mode, denied_children):
+    if os.geteuid() == 0:
+        pytest.skip("root bypasses directory permissions")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    project = tmp_path / "project"
+    (project / "ok").mkdir(parents=True)
+    (project / "ok" / "visible.txt").write_text("x", encoding="utf-8")
+    denied = project / "denied"
+    (denied / "sub").mkdir(parents=True)
+    denied.chmod(mode)
+    try:
+        result = await tree("project")
+    finally:
+        denied.chmod(0o755)
+
+    assert sorted(result["entries"]) == sorted(["ok/", "  visible.txt", "denied/", *denied_children])
+    assert result["truncated"] is False
