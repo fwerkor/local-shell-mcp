@@ -86,6 +86,16 @@ def test_durable_envelope_is_unchanged_without_images():
     assert mcp_tool_history_message(call, raw, "openai")["raw_result"] == raw
 
 
+def test_durable_envelope_preserves_noncanonical_json_whitespace():
+    # Compacting an unchanged envelope must not rewrite its JSON representation.
+    raw = '{ "content" : [ { "type" : "text", "text" : "plain" } ] }'
+    assert raw != json.dumps(json.loads(raw), separators=(",", ":"))
+    assert _durable_raw_result(raw) is raw
+
+    call = ModelToolCall("call-1", "image_view", {"path": "/tmp/plain.txt"})
+    assert mcp_tool_history_message(call, raw, "openai")["raw_result"] is raw
+
+
 def test_two_large_images_stay_under_the_durable_checkpoint_limit(tmp_path):
     db = SQLiteDatabase(tmp_path)
     with db.connect() as conn:
