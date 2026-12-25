@@ -729,14 +729,14 @@ def test_search_timeout_no_stream_and_tree_permission_branches(tmp_path, monkeyp
 
     directory = tmp_path / "blocked"
     directory.mkdir()
-    real_iterdir = Path.iterdir
+    real_listdir = os.listdir
 
-    def iterdir(path):
+    def listdir(path):
         if path == directory:
             raise OSError("denied")
-        return real_iterdir(path)
+        return real_listdir(path)
 
-    monkeypatch.setattr(Path, "iterdir", iterdir)
+    monkeypatch.setattr(os, "listdir", listdir)
     tree_result = search.tree_sync("blocked")
     assert tree_result["entries"] == []
 

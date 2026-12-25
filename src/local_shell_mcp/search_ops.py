@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from contextlib import suppress
 
 from .fs_ops import missing_path_context, resolve_path
@@ -140,11 +141,11 @@ def tree_sync(cwd: str = ".", depth: int = 3, max_entries: int = 500) -> dict:
         if current_depth >= depth or count >= limit:
             return
         try:
-            # Before Python 3.13, iterdir() is lazy and only raises once it is iterated.
-            children = list(directory.iterdir())
+            names = os.listdir(directory)
         except OSError:
             return
-        for path in children:
+        for name in names:
+            path = directory / name
             if path.name == ".git":
                 continue
             if count >= limit:
