@@ -1158,7 +1158,8 @@ async def test_manual_compaction_publishes_post_compaction_context_usage(ctx):
 
 
 @pytest.mark.asyncio
-async def test_manual_compaction_without_context_limit_publishes_no_snapshot(ctx):
+async def test_manual_compaction_without_context_limit_publishes_no_snapshot(
+        ctx, isolated_controller_settings):
     """An unknown window has no gauge to correct and no valid snapshot to build."""
     db, store, _, profile = ctx
     prev = _conversation(store, count=2, size=10)
