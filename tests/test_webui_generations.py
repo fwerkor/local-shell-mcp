@@ -421,3 +421,194 @@ def test_new_conversation_without_an_agent_stays_unassigned(database):
     with database.connect() as db:
         assert db.execute("SELECT agent_id FROM conversations WHERE id=?",
                           (run.conversation_id,)).fetchone()[0] is None
+
+
+def test_latest_source_reports_the_newest_run_identity(database):
+    """A named channel and its agent live on the run, not the conversation row."""
+    from local_shell_mcp.webui.agents import AgentRepository
+
+    agents = AgentRepository(database)
+    agent = agents.create("alice", {"name": "Scheduler", "provider": "openAI", "model": "test"})
+    store = GenerationStore(database)
+    first, _ = store.begin("alice", {"text": "Check the queue", "endpoint": "Channel-A",
+                                     "model": "model-a"}, agent)
+    assert store.finish("alice", first.run_id, status="complete", text="done")
+    # A bound Agent outranks the request, exactly as admission resolves it.
+    assert store.latest_source("alice", first.conversation_id) == {
+        "agent_id": agent["id"], "provider": "openAI", "model": "test",
+    }
+    # A newer plain turn on a different channel supersedes the older one.
+    second, _ = store.begin("alice", {"text": "Next", "conversationId": first.conversation_id,
+                                      "parentMessageId": first.response_message_id,
+                                      "endpoint": "Channel-B", "model": "model-b"})
+    assert store.latest_source("alice", second.conversation_id) == {
+        "agent_id": None, "provider": "Channel-B", "model": "model-b",
+    }
+    # Ownership stays scoped, and a conversation with no run has no source.
+    assert store.latest_source("bob", first.conversation_id) is None
+    assert store.latest_source("alice", "missing") is None
+
+
+@pytest.mark.asyncio
+async def test_manual_compaction_resolves_channel_from_the_run_not_built_in_openai(database, monkeypatch):
+    """A keyless channel recorded only on the run must still admit compaction.
+
+    An Agent conversation created before conversations.agent_id existed keeps it
+    NULL, so admission fell back to the built-in `openai` channel and rejected
+    the request with "An OpenAI-compatible model API key is required".
+    """
+    from local_shell_mcp.webui.agents import AgentRepository
+
+    agents = AgentRepository(database)
+    agent = agents.create("alice", {"name": "Bot", "provider": "Plugin-Channel", "model": "plugin-model"})
+    store = GenerationStore(database)
+    run, _ = store.begin("alice", {"text": "Poll", "endpoint": "agents", "model": "plugin-model"}, agent)
+    assert store.finish("alice", run.run_id, status="complete", text="ok")
+    # Reproduce the legacy shape: the conversation row lost its agent and endpoint.
+    with database.connect() as db:
+        db.execute("UPDATE conversations SET agent_id=NULL,endpoint='agents' WHERE id=?",
+                   (run.conversation_id,))
+
+    seen = {}
+
+    def fake_provider_config(kind, model):
+        seen["kind"], seen["model"] = kind, model
+        if kind == "openai":
+            raise ValueError("An OpenAI-compatible model API key is required")
+        return ProviderConfig("openai", model or "test", "https://test.invalid", "")
+
+    async def parked(*args, **kwargs):
+        pass
+
+    monkeypatch.setattr(generation_routes, "_database", lambda: database)
+    monkeypatch.setattr(generation_routes, "_owner", lambda request: "alice")
+    monkeypatch.setattr(generation_routes, "provider_config", fake_provider_config)
+    monkeypatch.setattr(generation_routes, "_start_task", parked)
+    app = Starlette(routes=generation_routes.generation_routes())
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/api/agents/chat/compact", json={
+            "conversationId": run.conversation_id,
+            "parentMessageId": run.response_message_id,
+        })
+    assert response.status_code == 202, response.text
+    assert seen == {"kind": "Plugin-Channel", "model": "plugin-model"}
+    compaction = GenerationStore(database).latest("alice", run.conversation_id)
+    assert compaction.agent_id == agent["id"]
+
+
+@pytest.mark.asyncio
+async def test_manual_compaction_keeps_an_explicitly_selected_channel(database, monkeypatch):
+    """Switching the chat's model must not be overridden by the older run."""
+    from local_shell_mcp.webui.storage import WorkspaceRepository
+
+    store = GenerationStore(database)
+    run, _ = store.begin("alice", {"text": "Poll", "endpoint": "agents", "model": "old-model"})
+    assert store.finish("alice", run.run_id, status="complete", text="ok")
+    WorkspaceRepository(database).update_conversation("alice", run.conversation_id, {
+        "endpoint": "New-Channel", "model": "new-model",
+    })
+
+    seen = {}
+
+    def fake_provider_config(kind, model):
+        seen["kind"], seen["model"] = kind, model
+        return ProviderConfig("openai", model or "test", "https://test.invalid", "")
+
+    async def parked(*args, **kwargs):
+        pass
+
+    monkeypatch.setattr(generation_routes, "_database", lambda: database)
+    monkeypatch.setattr(generation_routes, "_owner", lambda request: "alice")
+    monkeypatch.setattr(generation_routes, "provider_config", fake_provider_config)
+    monkeypatch.setattr(generation_routes, "_start_task", parked)
+    app = Starlette(routes=generation_routes.generation_routes())
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/api/agents/chat/compact", json={
+            "conversationId": run.conversation_id,
+            "parentMessageId": run.response_message_id,
+        })
+    assert response.status_code == 202, response.text
+    assert seen == {"kind": "New-Channel", "model": "new-model"}
+
+
+@pytest.mark.asyncio
+async def test_manual_compaction_ignores_a_deleted_agent(database, monkeypatch):
+    """A removed Agent must not turn compaction into a 404."""
+    from local_shell_mcp.webui.agents import AgentRepository
+
+    agents = AgentRepository(database)
+    agent = agents.create("alice", {"name": "Bot", "provider": "Plugin-Channel", "model": "plugin-model"})
+    store = GenerationStore(database)
+    run, _ = store.begin("alice", {"text": "Poll", "endpoint": "agents", "model": "plugin-model"}, agent)
+    assert store.finish("alice", run.run_id, status="complete", text="ok")
+    with database.connect() as db:
+        db.execute("UPDATE conversations SET agent_id=NULL,endpoint='agents' WHERE id=?",
+                   (run.conversation_id,))
+        db.execute("DELETE FROM agents WHERE id=? AND owner=?", (agent["id"], "alice"))
+
+    seen = {}
+
+    def fake_provider_config(kind, model):
+        seen["kind"], seen["model"] = kind, model
+        return ProviderConfig("openai", model or "test", "https://test.invalid", "")
+
+    async def parked(*args, **kwargs):
+        pass
+
+    monkeypatch.setattr(generation_routes, "_database", lambda: database)
+    monkeypatch.setattr(generation_routes, "_owner", lambda request: "alice")
+    monkeypatch.setattr(generation_routes, "provider_config", fake_provider_config)
+    monkeypatch.setattr(generation_routes, "_start_task", parked)
+    app = Starlette(routes=generation_routes.generation_routes())
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/api/agents/chat/compact", json={
+            "conversationId": run.conversation_id,
+            "parentMessageId": run.response_message_id,
+        })
+    assert response.status_code == 202, response.text
+    assert seen["kind"] == "Plugin-Channel"
+    assert GenerationStore(database).latest("alice", run.conversation_id).agent_id is None
+
+
+@pytest.mark.asyncio
+async def test_manual_compaction_recovers_a_channel_stored_only_on_the_run(database, monkeypatch):
+    """A named channel in `provider` never reaches the conversation's endpoint.
+
+    `begin()` records `endpoint` on the conversation row, so an `agents` chat
+    whose turn ran on a keyless plugin channel left no channel to resolve.
+    """
+    store = GenerationStore(database)
+    run, _ = store.begin("alice", {"text": "Poll", "endpoint": "agents",
+                                   "provider": "Plugin-Channel", "model": "plugin-model"})
+    assert store.finish("alice", run.run_id, status="complete", text="ok")
+    with database.connect() as db:
+        assert db.execute("SELECT endpoint FROM conversations WHERE id=?",
+                          (run.conversation_id,)).fetchone()[0] == "agents"
+
+    seen = {}
+
+    def fake_provider_config(kind, model):
+        seen["kind"], seen["model"] = kind, model
+        if kind == "openai":
+            raise ValueError("An OpenAI-compatible model API key is required")
+        return ProviderConfig("openai", model or "test", "https://test.invalid", "")
+
+    async def parked(*args, **kwargs):
+        pass
+
+    monkeypatch.setattr(generation_routes, "_database", lambda: database)
+    monkeypatch.setattr(generation_routes, "_owner", lambda request: "alice")
+    monkeypatch.setattr(generation_routes, "provider_config", fake_provider_config)
+    monkeypatch.setattr(generation_routes, "_start_task", parked)
+    app = Starlette(routes=generation_routes.generation_routes())
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/api/agents/chat/compact", json={
+            "conversationId": run.conversation_id,
+            "parentMessageId": run.response_message_id,
+        })
+    assert response.status_code == 202, response.text
+    assert seen == {"kind": "Plugin-Channel", "model": "plugin-model"}

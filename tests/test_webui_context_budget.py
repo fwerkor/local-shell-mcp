@@ -1111,3 +1111,98 @@ async def test_manual_compaction_with_large_persisted_image_attachment(ctx):
     assert len(image_message['content'][1]['image_url']['url']) > 100000
     assert history[1]['content'] == 'Remember screenshot'
     assert called_summary(store, run.run_id)
+
+
+@pytest.mark.asyncio
+async def test_manual_compaction_publishes_post_compaction_context_usage(ctx):
+    """A manual compaction must leave a context snapshot behind.
+
+    The original messages stay in SQLite by design, so without a snapshot the
+    indicator keeps reporting the pre-compaction reading until the next turn.
+    """
+    db, store, repo, profile = ctx
+    repo.save_setting('a', 'endpoints', {'agents': {'maxContextTokens': 200000}})
+    prev = _conversation(store, count=4, size=2000)
+    manual, created = store.begin('a', {
+        'conversationId': prev.conversation_id, 'parentMessageId': prev.response_message_id,
+        'compact': True,
+    })
+    assert created
+    history = store.history('a', prev.conversation_id, message_id=prev.response_message_id)
+    before = sum(map(message_token_count, history))
+
+    async def summarize(_profile, messages, **kwargs):
+        yield 'A short checkpoint of the four earlier questions.'
+
+    runner = AgentRunner('a', manual, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize,
+                         on_text=_emit_noop, profile=profile)
+    result = await runner.run(history)
+    assert result == history, 'compaction must not rewrite the persisted transcript'
+
+    usage = [value['data'] for _, value in store.events('a', manual.run_id)
+             if value.get('event') == 'on_context_usage']
+    assert usage, 'manual compaction must publish a context snapshot'
+    latest = usage[-1]
+    assert latest['compactionStatus'] == 'complete'
+    assert latest['breakdown']['summaryTokens'] > 0
+    assert latest['breakdown']['maxContextTokens'] == 200000
+    assert latest['breakdown']['messageTokens'] < before
+    assert latest['model'] == profile.model and latest['provider'] == profile.provider
+    # The committed run state must carry it too, so a reload sees the same value.
+    assert store.finish('a', manual.run_id, status='complete', text='')
+    with db.connect() as connection:
+        row = connection.execute('SELECT metadata FROM messages WHERE id=?',
+                                 (manual.response_message_id,)).fetchone()
+    assert json.loads(row[0])['metadata']['contextUsage']['breakdown']['summaryTokens'] > 0
+
+
+@pytest.mark.asyncio
+async def test_manual_compaction_without_context_limit_publishes_no_snapshot(
+        ctx, isolated_controller_settings):
+    """An unknown window has no gauge to correct and no valid snapshot to build."""
+    db, store, _, profile = ctx
+    prev = _conversation(store, count=2, size=10)
+    manual, _ = store.begin('a', {
+        'conversationId': prev.conversation_id, 'parentMessageId': prev.response_message_id,
+        'compact': True,
+    })
+    history = store.history('a', prev.conversation_id, message_id=prev.response_message_id)
+
+    async def summarize(_profile, messages, **kwargs):
+        yield 'Checkpoint.'
+
+    runner = AgentRunner('a', manual, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize,
+                         on_text=_emit_noop, profile=profile)
+    await runner.run(history)
+    assert called_summary(store, manual.run_id)
+    assert not [value for _, value in store.events('a', manual.run_id)
+                if value.get('event') == 'on_context_usage']
+
+
+@pytest.mark.asyncio
+async def test_manual_compaction_succeeds_when_context_snapshot_fails(ctx, monkeypatch):
+    """The checkpoint is already committed; a failed snapshot must not fail the run."""
+    db, store, repo, profile = ctx
+    repo.save_setting('a', 'endpoints', {'agents': {'maxContextTokens': 200000}})
+    prev = _conversation(store, count=2, size=10)
+    manual, _ = store.begin('a', {
+        'conversationId': prev.conversation_id, 'parentMessageId': prev.response_message_id,
+        'compact': True,
+    })
+    history = store.history('a', prev.conversation_id, message_id=prev.response_message_id)
+
+    async def summarize(_profile, messages, **kwargs):
+        yield 'Checkpoint.'
+
+    def broken(*args, **kwargs):
+        raise RuntimeError('usage sink unavailable')
+
+    runner = AgentRunner('a', manual, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize,
+                         on_text=_emit_noop, profile=profile)
+    monkeypatch.setattr(runner, '_publish_compaction_usage', broken)
+    await runner.run(history)
+    assert called_summary(store, manual.run_id)
+    assert store.finish('a', manual.run_id, status='complete', text='')
