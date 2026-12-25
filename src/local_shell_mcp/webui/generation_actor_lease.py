@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import secrets
 import time
 from dataclasses import dataclass
@@ -40,11 +41,11 @@ class ActorLease:
             ).fetchone()
             if match is None:
                 return None
-            db.execute("INSERT INTO generation_actor_leases(run_id,owner,token,expires_at) "
-                       "VALUES(?,?,?,?) ON CONFLICT(run_id) DO UPDATE SET "
-                       "owner=excluded.owner,token=excluded.token,expires_at=excluded.expires_at "
+            db.execute("INSERT INTO generation_actor_leases(run_id,owner,token,expires_at,pid) "
+                       "VALUES(?,?,?,?,?) ON CONFLICT(run_id) DO UPDATE SET "
+                       "owner=excluded.owner,token=excluded.token,expires_at=excluded.expires_at,pid=excluded.pid "
                        "WHERE generation_actor_leases.expires_at<=?",
-                       (run_id, owner, token, now + _LEASE_MS, now))
+                       (run_id, owner, token, now + _LEASE_MS, os.getpid(), now))
             row = db.execute("SELECT token FROM generation_actor_leases WHERE run_id=? AND owner=?",
                              (run_id, owner)).fetchone()
             return cls(database, owner, run_id, token) if row and row["token"] == token else None
@@ -88,6 +89,20 @@ class ActorLease:
             await asyncio.sleep(_RENEW_S)
             if not await asyncio.to_thread(self.renew):
                 return
+
+
+def release_run_leases(database) -> None:
+    """Release this process's leases so a successor can resume at once.
+
+    A lease left behind by a dead Controller stays valid for the full renewal
+    window. A reconnecting client then sees an owned run without an actor and
+    waits for expiry, which looks like a permanently stuck conversation. This
+    is called only while the process is shutting down; an abrupt kill still
+    relies on the expiry fence.
+    """
+    with database.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM generation_actor_leases WHERE pid=?", (os.getpid(),))
 
 
 def active_run_ids(database) -> set[str]:

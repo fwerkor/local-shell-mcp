@@ -17,6 +17,7 @@ from local_shell_mcp.webui.conversation_titles import PROMPT as TITLE_PROMPT
 from local_shell_mcp.webui.generation_actor_lease import (
     ActorLease,
     active_run_ids,
+    release_run_leases,
     resumable_run_ids,
 )
 from local_shell_mcp.webui.generations import GenerationStore
@@ -390,6 +391,48 @@ async def test_memory_cleanup_failure_cannot_strand_suspended_actor(context, mon
     assert job.run_id not in generation_routes._TASKS
     assert job.run_id not in active_run_ids(first)
     assert store.get('local', job.run_id).status == 'running'
+
+
+def test_lease_records_owning_pid_and_shutdown_releases_only_own_rows(context):
+    """A dead Controller's lease must not keep the next actor waiting 120s.
+
+    Regression: a run stranded by a restart kept a live-looking lease, so the
+    reconnecting SSE client found an owned run with no actor and never resumed.
+    """
+    import os
+
+    first, second, store, job = context
+    lease = ActorLease.claim(first, 'local', job.run_id)
+    assert lease is not None
+    with first.connect() as conn:
+        row = conn.execute('SELECT pid FROM generation_actor_leases WHERE run_id=?',
+                           (job.run_id,)).fetchone()
+    assert row['pid'] == os.getpid()
+
+    # A concurrent healthy Controller (different PID) must never lose its row.
+    other, _ = store.begin('local', {'text': 'another run'})
+    assert ActorLease.claim(second, 'local', other.run_id) is not None
+    with second.connect() as conn:
+        conn.execute('UPDATE generation_actor_leases SET pid=? WHERE run_id=?', (os.getpid() + 1, other.run_id))
+
+    release_run_leases(first)
+    assert job.run_id not in active_run_ids(first)
+    assert other.run_id in active_run_ids(first)
+    # The freed run can be re-claimed immediately, without waiting for expiry.
+    assert ActorLease.claim(second, 'local', job.run_id) is not None
+
+
+def test_existing_lease_rows_without_pid_still_expire_normally(context):
+    """The PID migration must not invalidate pre-upgrade lease fencing."""
+    first, second, store, job = context
+    lease = ActorLease.claim(first, 'local', job.run_id)
+    assert lease is not None
+    with first.connect() as conn:
+        conn.execute('UPDATE generation_actor_leases SET pid=NULL WHERE run_id=?', (job.run_id,))
+    release_run_leases(first)
+    # NULL PID never matches this process: the old expiry fence is preserved.
+    assert job.run_id in active_run_ids(first)
+    assert ActorLease.claim(second, 'local', job.run_id) is None
 
 
 def test_step_event_query_is_owner_scoped_and_excludes_text_deltas(context):

@@ -474,7 +474,8 @@ CREATE TABLE IF NOT EXISTS generation_actor_leases (
     run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
     owner TEXT NOT NULL,
     token TEXT NOT NULL,
-    expires_at INTEGER NOT NULL
+    expires_at INTEGER NOT NULL,
+    pid INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_generation_actor_leases_expiry
     ON generation_actor_leases(expires_at);
@@ -763,6 +764,15 @@ class SQLiteDatabase:
                 db.execute("ALTER TABLE webui_schedules ADD COLUMN consecutive_failure_count INTEGER NOT NULL DEFAULT 0")
             if "disabled_reason" not in schedule_columns:
                 db.execute("ALTER TABLE webui_schedules ADD COLUMN disabled_reason TEXT")
+            # A lease recorded by a dead process used to stay valid until its
+            # renewal window expired, which made the owning conversation look
+            # permanently stuck after a restart. The owning PID lets an orderly
+            # shutdown release its own leases without touching another
+            # Controller's rows. Existing rows keep a NULL PID and expire
+            # normally.
+            lease_columns = {row["name"] for row in db.execute("PRAGMA table_info(generation_actor_leases)")}
+            if "pid" not in lease_columns:
+                db.execute("ALTER TABLE generation_actor_leases ADD COLUMN pid INTEGER")
             run_columns = {row["name"] for row in db.execute("PRAGMA table_info(runs)")}
             if "terminal_at" not in run_columns:
                 db.execute("ALTER TABLE runs ADD COLUMN terminal_at INTEGER")
