@@ -138,6 +138,25 @@ def test_remote_registry_flush_preserves_last_seen_across_restart(tmp_path, monk
 
     assert machines["machines"][0]["last_seen"] == 180.0
     assert machines["machines"][0]["last_seen_age_s"] == 1.0
+    # A worker seen one second before the restart is still connected; forcing it
+    # offline here would flap every machine on every controller restart.
+    assert machines["machines"][0]["status"] == "online"
+    assert reloaded.workers["node"].queue.qsize() == 0
+
+
+def test_remote_registry_reload_marks_stale_worker_offline(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+    manager = remote.RemoteManager()
+    manager._registry_loaded = True
+    worker = remote.RemoteWorker(name="node", token="token", last_seen=100.0, status="online")
+    manager.workers[worker.name] = worker
+    manager.tokens[worker.token] = worker.name
+    manager.flush_registry()
+
+    monkeypatch.setattr(remote, "_utc", lambda: 100.0 + remote._remote_offline_after_s() + 1)
+    reloaded = remote.RemoteManager()
+    machines = reloaded.list_machines()
+
     assert machines["machines"][0]["status"] == "offline"
     with pytest.raises(RuntimeError, match="remote machine is offline"):
         asyncio.run(reloaded.call("node", "list_files", {}, timeout_s=1))

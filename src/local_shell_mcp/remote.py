@@ -270,6 +270,25 @@ def _remote_heartbeat_interval_s() -> int:
     return max(5, min(get_settings().remote_poll_timeout_s // 2, 30))
 
 
+def _remote_offline_after_s() -> float:
+    """Seconds without contact before a worker counts as offline.
+
+    The worker retries a failed poll with exponential backoff up to
+    ``_WORKER_RETRY_MAX_DELAY_S`` after a request that may itself consume
+    ``remote_poll_timeout_s + _WORKER_POLL_TIMEOUT_GRACE_S``.  One full failure
+    cycle therefore lasts ``remote_poll_timeout_s + grace + max_retry_delay``,
+    which exceeds ``2 * remote_poll_timeout_s`` for the default timeout of 25s
+    (65s > 60s).  Size the window to cover one complete cycle plus one retry so
+    a single transient gateway error cannot flap a healthy worker to offline.
+    """
+    settings = get_settings()
+    poll_timeout_s = float(settings.remote_poll_timeout_s)
+    failure_cycle_s = (
+        poll_timeout_s + _WORKER_POLL_TIMEOUT_GRACE_S + _WORKER_RETRY_MAX_DELAY_S
+    )
+    return max(2 * poll_timeout_s, failure_cycle_s + _WORKER_RETRY_INITIAL_DELAY_S, 60)
+
+
 def _read_worker_cpu_times() -> tuple[int, int] | None:
     if sys.platform.startswith("linux"):
         try:
@@ -922,11 +941,21 @@ class RemoteManager:
                 persisted_last_seen = 0.0
             worker = existing_workers.get(access)
             if worker is None:
+                # ``status`` is deliberately not persisted.  A worker whose last
+                # contact is still inside the offline window was connected when
+                # the controller stopped, so restore it as online instead of
+                # forcing a restart-time offline flap for every machine.
+                restored_status = (
+                    "online"
+                    if persisted_last_seen
+                    and now - persisted_last_seen <= _remote_offline_after_s()
+                    else "offline"
+                )
                 worker = RemoteWorker(
                     name=name,
                     token=access,
                     last_seen=persisted_last_seen,
-                    status="offline",
+                    status=restored_status,
                 )
             else:
                 worker.last_seen = max(worker.last_seen, persisted_last_seen)
@@ -1654,7 +1683,7 @@ class RemoteManager:
             if (
                 worker.status != "online"
                 or not worker.last_seen
-                or now - worker.last_seen > max(2 * settings.remote_poll_timeout_s, 60)
+                or now - worker.last_seen > _remote_offline_after_s()
             ):
                 worker.status = "offline"
                 raise RuntimeError(f"remote machine is offline: {machine}")
@@ -1800,7 +1829,7 @@ class RemoteManager:
         with self._state_lock:
             self._load_registry_unlocked()
             now = _utc()
-            offline_after_s = max(2 * get_settings().remote_poll_timeout_s, 60)
+            offline_after_s = _remote_offline_after_s()
             rows = []
             counts = {"online": 0, "offline": 0}
             for worker in self.workers.values():
