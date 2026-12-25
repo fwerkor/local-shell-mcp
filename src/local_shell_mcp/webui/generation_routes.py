@@ -1117,16 +1117,40 @@ async def request_live_compaction(request: Request):
         conversation = WorkspaceRepository(database).conversation(owner, conversation_id)
         if conversation is None:
             raise HTTPException(404, detail='Conversation not found')
-        current = GenerationStore(database).latest(owner, conversation_id)
+        store = GenerationStore(database)
+        current = store.latest(owner, conversation_id)
         if current is not None and current.status in {'running', 'requires_action'}:
             return _active_compaction_receipt(owner, current)
         anchor = body['parentMessageId']
         if not isinstance(anchor, str) or not anchor:
             raise HTTPException(400, detail='Compaction requires an existing message')
+        # A conversation created by a schedule or an implicit Agent turn keeps
+        # agent_id NULL, and a named or provider-plugin channel is recorded only
+        # on its runs. Resolving the channel from the conversation row alone
+        # falls back to the built-in `openai` channel and rejects a keyless
+        # plugin channel before any compaction runs. An explicitly selected
+        # channel still wins, so switching models and then compacting keeps the
+        # user's choice; only an `agents` conversation recovers the identity the
+        # newest run actually used.
+        endpoint = conversation.get('endpoint') or 'agents'
+        agent_id = conversation.get('agent_id')
+        model = conversation.get('model')
+        resolved = endpoint if endpoint not in {'agents', ''} else None
+        if resolved is None:
+            source = store.latest_source(owner, conversation_id) or {}
+            agent_id = agent_id or source.get('agent_id')
+            resolved = source.get('provider')
+            model = model or source.get('model')
+        if agent_id and AgentRepository(database).get(owner, agent_id) is None:
+            # A deleted Agent must not turn compaction into a 404; the channel
+            # recorded on the run still resolves without it.
+            agent_id = None
         payload = {
             'conversationId': conversation_id, 'parentMessageId': anchor,
-            'compact': True, 'text': '', 'endpoint': conversation.get('endpoint') or 'agents',
-            'model': conversation.get('model'), 'agent_id': conversation.get('agent_id'),
+            'compact': True, 'text': '', 'endpoint': endpoint,
+            **({'provider': resolved} if resolved else {}),
+            'model': model,
+            'agent_id': agent_id,
             'clientRequestId': body.get('clientRequestId'),
         }
         return await _admit_generation(request, payload, compaction_receipt=True)

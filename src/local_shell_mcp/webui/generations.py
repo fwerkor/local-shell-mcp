@@ -152,6 +152,32 @@ class GenerationStore:
             ).fetchone()
             return self._run(row) if row else None
 
+    def latest_source(self, owner: str, conversation_id: str) -> dict | None:
+        """Agent and channel identity of the newest run on this conversation.
+
+        An Agent conversation created by a schedule or an implicit turn keeps
+        ``conversations.agent_id`` NULL, and a named channel is recorded only on
+        the run. Callers that must resolve the model without a browser payload
+        read the run instead of guessing a built-in channel.
+        """
+        with self.database.connect() as db:
+            row = db.execute(
+                "SELECT r.agent_id,r.state FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+                "WHERE c.owner=? AND r.conversation_id=? AND coalesce(json_extract(r.state,'$.historyDeleted'),0)=0 "
+                "ORDER BY r.created_at DESC,r.id DESC LIMIT 1",
+                (owner, conversation_id),
+            ).fetchone()
+        if row is None:
+            return None
+        state = json.loads(row["state"])
+        provider = state.get("provider")
+        model = state.get("model")
+        return {
+            "agent_id": row["agent_id"] if isinstance(row["agent_id"], str) and row["agent_id"] else None,
+            "provider": provider if isinstance(provider, str) and provider else None,
+            "model": model if isinstance(model, str) and model else None,
+        }
+
     def get(self, owner: str, run_id: str) -> Generation | None:
         with self.database.connect() as db:
             row = db.execute("SELECT r.* FROM runs r JOIN conversations c ON c.id=r.conversation_id "

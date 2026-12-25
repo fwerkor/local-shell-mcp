@@ -1948,11 +1948,41 @@ class AgentRunner:
         context_limit = self._context_limit(state, settings)
         calibration = self.store.token_calibration(self.owner, self.generation.run_id,
                                                    profile.provider, profile.model)
-        await self._summarize_history(history, manual=True, head_count=len(non_system),
+        summary = await self._summarize_history(history, manual=True, head_count=len(non_system),
             prompt=config.get('prompt'), update_prompt=config.get('updatePrompt'),
             semantic_index=self.compaction_semantic_index, profile=profile,
             context_limit=context_limit, calibration_ratio=calibration.ratio)
+        self._publish_manual_compaction_usage(state, summary, context_limit, config, calibration)
         return history
+
+    def _publish_manual_compaction_usage(self, state, summary, max_context, config, calibration):
+        """Record the context that replaced the summarized branch.
+
+        A manual compaction dispatches no tools and never reaches ``_before_model``,
+        so it used to publish no context snapshot at all. The original messages
+        stay in SQLite by design, which left the indicator reporting the
+        pre-compaction reading until the next ordinary turn. Mirror the automatic
+        path: replace the branch with its summary carrier and publish that.
+        """
+        if max_context is None:
+            # Without a configured window there is no gauge to correct, and the
+            # snapshot builder rejects a non-positive maximum.
+            return
+        from .compaction import build_summary_carrier_text
+
+        plain_system = [message for message in state.messages if message.get('role') == 'system'
+                        and not (isinstance(message.get('content'), str)
+                                 and message['content'].startswith('<summary>\n'))]
+        state.messages = [*plain_system,
+                          {'role': 'system', 'content': build_summary_carrier_text(summary)}]
+        try:
+            self._compaction_status = 'complete'
+            self._publish_compaction_usage(state, int(max_context), config, calibration)
+        except Exception as exc:
+            # The checkpoint is already committed. A missing usage snapshot must
+            # never turn a successful compaction into a failed generation.
+            logging.getLogger(__name__).warning(
+                'Manual compaction context snapshot failed (%s)', type(exc).__name__)
 
     async def run(self, history, *, recursion_limit=None):
         if not self.namespace and self.store.manual_compaction(self.owner, self.generation.run_id):
