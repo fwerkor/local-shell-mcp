@@ -140,10 +140,11 @@ def tree_sync(cwd: str = ".", depth: int = 3, max_entries: int = 500) -> dict:
         if current_depth >= depth or count >= limit:
             return
         try:
-            iterator = directory.iterdir()
+            # Before Python 3.13, iterdir() is lazy and only raises once it is iterated.
+            children = list(directory.iterdir())
         except OSError:
             return
-        for path in iterator:
+        for path in children:
             if path.name == ".git":
                 continue
             if count >= limit:
@@ -151,7 +152,10 @@ def tree_sync(cwd: str = ".", depth: int = 3, max_entries: int = 500) -> dict:
                 return
             rel = path.relative_to(base)
             indent = "  " * (len(rel.parts) - 1)
-            is_directory = path.is_dir() and not path.is_symlink()
+            try:
+                is_directory = path.is_dir() and not path.is_symlink()
+            except OSError:
+                is_directory = False
             suffix = "/" if is_directory else ""
             rows.append(f"{indent}{path.name}{suffix}")
             count += 1
