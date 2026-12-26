@@ -11,7 +11,6 @@ import { messageFooterClasses } from '~/components/Chat/Messages/styles';
 import MessageRow from '~/components/Chat/Messages/ui/MessageRow';
 import MessageIcon from '~/components/Chat/Messages/MessageIcon';
 import { revealedQueuedTurnFamily } from '~/store/steer';
-import { useAuthContext } from '~/hooks/AuthContext';
 import MarkdownLite from './Content/MarkdownLite';
 import { useChatContext } from '~/Providers';
 import Container from './Content/Container';
@@ -40,13 +39,11 @@ export default function PendingTurn({
   maximizeChatSpace?: boolean;
 }) {
   const localize = useLocalize();
-  const { user } = useAuthContext();
   const { conversation, latestMessageId } = useChatContext();
   const conversationId = conversation?.conversationId ?? '';
   const reveal = useAtomValue(revealedQueuedTurnFamily(conversationId));
   const setPortalTarget = useQueuedTurnPortal()?.setTarget;
   const clientRequestId = reveal?.clientRequestId;
-  const usernameDisplay = useRecoilValue(store.UsernameDisplay);
   const enableUserMsgMarkdown = useRecoilValue(store.enableUserMsgMarkdown);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const message = useMemo(
@@ -95,9 +92,7 @@ export default function PendingTurn({
     return null;
   }
 
-  const label = usernameDisplay
-    ? (user?.name ?? '') || (user?.username ?? '')
-    : localize('com_user_message');
+  const label = localize('com_user_message');
   const iconData: TMessageIcon = {
     endpoint: conversation?.endpoint,
     model: conversation?.model,

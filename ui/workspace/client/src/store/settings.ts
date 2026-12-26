@@ -133,9 +133,6 @@ const preferenceAtoms = {
   automaticPlayback: atomWithServerPreference('automaticPlayback', false),
   playbackRate: atomWithServerPreference<number | null>('playbackRate', null),
   cacheTTS: atomWithServerPreference('cacheTTS', true),
-
-  // Account settings
-  UsernameDisplay: atomWithServerPreference('UsernameDisplay', true),
 };
 
 export default { ...staticAtoms, ...preferenceAtoms };
