@@ -41,10 +41,13 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
     stopped_early = False
     timed_out = False
 
-    def terminate_if_running() -> None:
-        if proc.returncode is None:
-            with suppress(ProcessLookupError):
-                proc.terminate()
+    def terminate_if_running() -> bool:
+        if proc.returncode is not None:
+            return False
+        with suppress(ProcessLookupError):
+            proc.terminate()
+            return True
+        return False
 
     async def read_stderr() -> None:
         if proc.stderr is None:

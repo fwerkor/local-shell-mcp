@@ -254,6 +254,7 @@ async def test_grep_ignores_process_exit_racing_early_termination(tmp_path, monk
             return 0
 
         def terminate(self):
+            self.returncode = 0
             raise ProcessLookupError
 
     async def fake_create_subprocess_exec(*args, **kwargs):  # noqa: ANN002, ANN003, ARG001
