@@ -292,11 +292,10 @@ export default function useTokenUsage({
       snapshot != null &&
       (isSubmitting || (snapshot.anchorMessageId != null && branchTotals.containsAnchor));
 
-    /** Precedence: live/active snapshot → persisted branch snapshot →
-     *  per-message estimate. The first two are authoritative (real runs with the
-     *  feature on); the estimate covers snapshot-less branches (pre-feature
-     *  history, imports, never-generated branches, and model changes) entirely client-side. */
-    const candidate = currentActive ? snapshot : branchSnapshot;
+    const candidate =
+      isSubmitting && currentActive
+        ? snapshot
+        : (branchSnapshot ?? (currentActive ? snapshot : null));
     const effective =
       candidate != null && contextSnapshotMatchesModel(candidate, limits, conversation?.agent_id)
         ? candidate

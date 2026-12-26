@@ -1,6 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { EModelEndpoint } from 'librechat-data-provider';
-import type { TConversation } from 'librechat-data-provider';
+import type { TContextUsageEvent, TConversation } from 'librechat-data-provider';
+import { contextSnapshotMatchesModel } from '~/utils/tokens';
 import useTokenLimits from './useTokenLimits';
 
 let mockAgent:
@@ -38,6 +39,37 @@ describe('effective context window', () => {
     mockServerLimit = undefined;
     rerender();
     expect(result.current.maxContextTokens).toBe(128000);
+  });
+
+  it('accepts a routed snapshot when a scheduled conversation has no saved agent', () => {
+    mockServerLimit = undefined;
+    const conversation = {
+      endpoint: EModelEndpoint.agents,
+      model: 'model',
+      conversationId: 'test',
+      title: 'Test',
+      createdAt: '',
+      updatedAt: '',
+    } satisfies TConversation;
+    const { result } = renderHook(() => useTokenLimits(conversation));
+    const snapshot = {
+      model: 'model',
+      channel: 'Channel',
+      agentId: 'scheduled-agent',
+      breakdown: { maxContextTokens: 128000 },
+    } as TContextUsageEvent;
+    expect(result.current.channel).toBeUndefined();
+    expect(contextSnapshotMatchesModel(snapshot, result.current)).toBe(true);
+    expect(contextSnapshotMatchesModel({ ...snapshot, model: 'other' }, result.current)).toBe(
+      false,
+    );
+
+    mockAgent = { provider: 'Channel', model: 'model' };
+    const configured = renderHook(() => useTokenLimits({ ...conversation, agent_id: 'agent' }));
+    expect(configured.result.current.channel).toBe('Channel');
+    expect(
+      contextSnapshotMatchesModel({ ...snapshot, channel: 'other' }, configured.result.current),
+    ).toBe(false);
   });
 
   it('prefers an explicit agent limit over the server override', () => {

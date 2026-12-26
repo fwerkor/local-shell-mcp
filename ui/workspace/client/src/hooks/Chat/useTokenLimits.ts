@@ -53,7 +53,7 @@ export default function useTokenLimits(conversation: TConversation | null): Toke
       lookupEndpoint = specPreset.endpoint ?? lookupEndpoint;
       lookupModel = lookupModel || (specPreset.model ?? '');
     }
-    const channel = agentId && !agent ? undefined : lookupEndpoint;
+    const channel = isAgentsEndpoint(lookupEndpoint) ? undefined : lookupEndpoint;
     lookupEndpoint = resolveModelCatalogKey(lookupEndpoint, tokenConfig);
 
     const rates = tokenConfig?.[lookupEndpoint]?.[lookupModel];
