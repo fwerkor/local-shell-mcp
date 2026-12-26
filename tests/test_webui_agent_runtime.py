@@ -264,7 +264,7 @@ async def test_disconnect_after_completed_tools_retries_model_without_repeating_
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('status,retries', [(429, True), (503, True), (401, False), (400, False)])
+@pytest.mark.parametrize('status,retries', [(400, True), (429, True), (503, True), (401, False)])
 async def test_retry_only_transient_http_statuses(monkeypatch, status, retries):
     from local_shell_mcp.webui import agent_runtime
 
@@ -511,6 +511,41 @@ def test_model_retry_after_is_bounded(value, expected):
                                   response=httpx.Response(429, request=request,
                                                           headers={'Retry-After': value}))
     assert _model_retry_delay(error, 0) == expected
+
+
+@pytest.mark.asyncio
+async def test_http_400_retries_before_streaming_output(monkeypatch):
+    from local_shell_mcp.webui import agent_runtime
+
+    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', (0,))
+    state = AgentLoopState(AgentContext(profile(), []), [])
+    attempts = 0
+    notices = []
+
+    async def stream(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            request = httpx.Request('POST', 'https://example.invalid/chat')
+            response = httpx.Response(400, request=request, json={
+                'error': {
+                    'type': 'qoder_error',
+                    'code': 400,
+                    'message': 'All models failed',
+                },
+            })
+            raise httpx.HTTPStatusError('all models failed', request=request, response=response)
+        yield 'recovered'
+
+    async def notice(*args):
+        notices.append(args)
+
+    await run_agent_loop(state, stream_tools=forbidden, stream_text=stream,
+                         dispatch=forbidden, on_text=lambda _: asyncio.sleep(0),
+                         on_model_retry=notice)
+    assert attempts == 2
+    assert notices == [(1, 1, 0, 400)]
+    assert state.messages[-1]['content'] == 'recovered'
 
 
 @pytest.mark.asyncio

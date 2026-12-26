@@ -92,7 +92,7 @@ def test_strategies_and_independent_model_cursors(pool):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", [402, 429, 503])
+@pytest.mark.parametrize("status", [400, 402, 429, 503])
 async def test_real_http_failover_preserves_model_and_usage(pool, monkeypatch, status):
     seen = []
     original = httpx.AsyncClient
@@ -280,7 +280,7 @@ def test_unavailable_members_are_filtered_from_catalog(pool):
         provider_config("Pool", "unknown")
 
 
-@pytest.mark.parametrize("status,expected", [(401, 300), (403, 300), (404, 60), (429, 7), (400, None)])
+@pytest.mark.parametrize("status,expected", [(401, 300), (403, 300), (404, 60), (429, 7), (400, 10)])
 def test_cooldown_classifies_http_failures(status, expected):
     request = httpx.Request("POST", "https://provider.invalid/v1")
     response = httpx.Response(status, request=request, headers={"Retry-After": "7"})
