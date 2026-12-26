@@ -1154,6 +1154,12 @@ def _install_mcp_tool_watchdogs(mcp: FastMCP, *, agent_dispatch: bool = False) -
                         call_id=call_id,
                     )
                     raise
+                except (ValueError, RuntimeError) as exc:
+                    # Session lookup and state preconditions fail before the
+                    # operation is invoked. Use the same safe structured error
+                    # contract as _tool_call instead of letting FastMCP erase
+                    # the useful detail behind ToolError.
+                    return _handled_error(exc)
             logical_activity_finished = False
             live_lifecycle_channel_id: str | None = None
             lease_heartbeat_task = (

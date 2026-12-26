@@ -85,6 +85,17 @@ def test_original_schema_respects_other_tools_and_empty_policy(bound_policy, tmp
     )} == {"session_manage", "plan_manage"}
     assert registry.registered_definitions(("totally_missing",)) == []
     assert registry._encode_result(([], {"ok": True})) == '{"ok":true}'
+    from mcp.types import CallToolResult, TextContent
+
+    error = {"ok": False, "message": "No plan exists", "data": {"error_type": "ValueError"}}
+    native_error = CallToolResult(
+        content=[TextContent(type="text", text="transport envelope")],
+        structuredContent=error,
+        isError=True,
+    )
+    assert json.loads(registry._encode_result(native_error)) == error
+    native_error.structuredContent = None
+    assert json.loads(registry._encode_result(native_error))["isError"] is True
     from mcp.types import (
         EmbeddedResource,
         ImageContent,
@@ -254,9 +265,9 @@ async def test_large_native_arguments_reuse_transport_and_operation_limits(bound
     result = json.loads(await registry.call_tool("local", cid, ModelToolCall("write-native-denied", "file_write", {
         "path": "native-denied.txt", "content": "x" * 100001,
     }), granted_scopes=scopes))
-    assert result["isError"] is True
-    assert result["structuredContent"]["data"]["error_type"] == "ValueError"
-    assert "100000" in result["structuredContent"]["message"]
+    assert result["ok"] is False
+    assert result["data"]["error_type"] == "ValueError"
+    assert "100000" in result["message"]
     assert not (tmp_path / "native-denied.txt").exists()
     assert audits[-1][0] == "webui_agent_lsm_tool" and audits[-1][1]["ok"] is False
 

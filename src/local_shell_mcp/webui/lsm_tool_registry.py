@@ -613,6 +613,19 @@ def _encode_result(value: Any) -> str:
     if isinstance(value, tuple) and len(value) == 2:
         content, structured = value
         value = structured if structured is not None else list(content)
+    else:
+        from mcp.types import CallToolResult
+
+        if (
+            isinstance(value, CallToolResult)
+            and value.isError
+            and isinstance(value.structuredContent, dict)
+            and value.structuredContent.get("ok") is False
+        ):
+            # Native tool errors already carry their safe, model-facing detail
+            # in structuredContent. Do not replace that payload with the MCP
+            # transport envelope, which only says content/isError.
+            value = value.structuredContent
     if hasattr(value, "model_dump"):
         value = value.model_dump(mode="json", by_alias=True)
     # Keep the native structured result intact for audit/checkpoint replay.
