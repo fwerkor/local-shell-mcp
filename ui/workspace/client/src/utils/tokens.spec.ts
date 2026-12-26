@@ -1,4 +1,4 @@
-import { Constants, Providers } from 'librechat-data-provider';
+import { Constants, ContentTypes, Providers } from 'librechat-data-provider';
 import type { TMessage, TResponseUsage } from 'librechat-data-provider';
 import {
   buildIndex,
@@ -94,6 +94,41 @@ describe('token index', () => {
     const altTotals = sumBranch(CONVO, 'a2-alt');
     expect(altTotals.output).toBe(1019);
   });
+
+  it.each([false, true])(
+    'recognizes persisted summary parts without usage metadata (stub=%s)',
+    (stub) => {
+      const old = responseMsg('old', Constants.NO_PARENT, 950000, USAGE_A);
+      const summary: TMessage = {
+        ...msg('summary', 'old', false),
+        content: [
+          {
+            type: ContentTypes.SUMMARY,
+            content: [{ type: ContentTypes.TEXT, text: 'Archived history' }],
+            tokenCount: 12,
+            boundary: { messageId: 'old', contentIndex: 0 },
+          },
+        ],
+      };
+      const tail = msg('tail', 'summary', true, 3);
+      const anchors = new Map([['old', {}]]);
+      buildIndex(CONVO, [old, stub ? toHistoryStub(summary) : summary, tail]);
+      expect(sumBranch(CONVO, 'tail', 'old')).toMatchObject({
+        input: 3,
+        output: 0,
+        summaryBaseline: 12,
+        containsAnchor: false,
+        usage: { input: USAGE_A.input },
+      });
+      expect(findBranchSnapshotAnchor(CONVO, 'tail', anchors)).toBeNull();
+      expect(findBranchSnapshotAnchor(CONVO, 'old', anchors)).toBe('old');
+
+      summary.content = summary.content?.map((part) => ({ ...part, failed: true }));
+      buildIndex(CONVO, [old, stub ? toHistoryStub(summary) : summary, tail]);
+      expect(sumBranch(CONVO, 'tail').output).toBe(950000);
+      expect(findBranchSnapshotAnchor(CONVO, 'tail', anchors)).toBe('old');
+    },
+  );
 
   it('estimates count-less messages by text length without inflating counted totals', () => {
     buildIndex(CONVO, [

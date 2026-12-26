@@ -1,4 +1,4 @@
-import { Tools, Constants, inputTokensIncludesCache } from 'librechat-data-provider';
+import { Tools, Constants, ContentTypes, inputTokensIncludesCache } from 'librechat-data-provider';
 import type {
   TMessage,
   TResponseUsage,
@@ -297,10 +297,40 @@ function messageChars(message: Partial<TMessage>): number {
   return 0;
 }
 
+function summaryBaselineTokens(message: Partial<TMessage>): number {
+  const persisted = normalizeTokenCount(message.metadata?.summaryUsedTokens);
+  if (persisted > 0 || !Array.isArray(message.content)) {
+    return persisted;
+  }
+  for (let index = message.content.length - 1; index >= 0; index--) {
+    const part = message.content[index];
+    if (
+      part?.type !== ContentTypes.SUMMARY ||
+      part.boundary == null ||
+      part.failed === true ||
+      part.summarizing === true
+    ) {
+      continue;
+    }
+    const chars = Array.isArray(part.content)
+      ? part.content.reduce(
+          (total, block) =>
+            total + (typeof block?.text === 'string' ? block.text.trim().length : 0),
+          0,
+        )
+      : 0;
+    if (chars) {
+      return normalizeTokenCount(part.tokenCount) || Math.max(1, Math.round(chars / 4));
+    }
+  }
+  return 0;
+}
+
 /** Release a settled historical message's heavy body while preserving its usage index. */
 export function toHistoryStub(message: TMessage): TMessage {
   if (message.historyStub) return message;
   const tools = messageToolChars(message);
+  const summaryUsedTokens = summaryBaselineTokens(message);
   const { content: _content, attachments, ...metadata } = message;
   // UI resources are addressable from later turns; retain their lookup data,
   // while releasing the old message body and unrelated attachment metadata.
@@ -312,6 +342,7 @@ export function toHistoryStub(message: TMessage): TMessage {
     ...metadata,
     text: message.text?.slice(0, 512) ?? '',
     historyStub: true,
+    ...(summaryUsedTokens > 0 && { metadata: { ...message.metadata, summaryUsedTokens } }),
     ...(resources?.length ? { attachments: resources } : {}),
     historyMetrics: {
       chars: messageChars(message),
@@ -336,7 +367,7 @@ function quoteChars(message: Partial<TMessage>): number {
 }
 
 function toEntry(message: Partial<TMessage>): TokenEntry {
-  const summaryUsedTokens = normalizeTokenCount(message.metadata?.summaryUsedTokens);
+  const summaryUsedTokens = summaryBaselineTokens(message);
   const tokenCount = normalizeTokenCount(message.tokenCount);
   const isCreatedByUser = message.isCreatedByUser === true;
   const quoted = isCreatedByUser && Array.isArray(message.quotes) && message.quotes.length > 0;

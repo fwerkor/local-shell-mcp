@@ -197,3 +197,64 @@ async def test_compaction_with_actual_openai_sse_and_browser_continue(tmp_path, 
         model.should_exit = web.should_exit = True
         await asyncio.wait_for(asyncio.gather(*tasks), timeout=15)
         get_settings.cache_clear()
+
+
+@pytest.mark.asyncio
+async def test_scheduled_agents_context_meter_after_compaction(tmp_path, monkeypatch):
+    playwright = pytest.importorskip('playwright.async_api')
+    port = _port()
+    monkeypatch.setenv('LOCAL_SHELL_MCP_WORKSPACE_ROOT', str(tmp_path))
+    monkeypatch.setenv('LOCAL_SHELL_MCP_STATE_DIR', str(tmp_path / '.local-shell-mcp'))
+    monkeypatch.setenv('LOCAL_SHELL_MCP_AUTH_MODE', 'none')
+    monkeypatch.setenv('LOCAL_SHELL_MCP_UI_ENABLED', 'true')
+    monkeypatch.setenv('LOCAL_SHELL_MCP_REMOTE_ENABLED', 'false')
+    get_settings.cache_clear()
+    web = uvicorn.Server(uvicorn.Config(_with_oauth_routes(Starlette()), host='127.0.0.1',
+                                        port=port, log_level='error', access_log=False))
+    task = asyncio.create_task(web.serve())
+    try:
+        for _ in range(200):
+            if web.started:
+                break
+            await asyncio.sleep(.05)
+        assert web.started
+        database = shared_database(get_settings().state_dir.resolve())
+        repo = WorkspaceRepository(database)
+        store = GenerationStore(database)
+        body = {'endpoint': 'agents', 'model': 'scheduled-model'}
+        cid = repo.create_conversation('local', body)['conversationId']
+        turn, _ = store.begin('local', {**body, 'conversationId': cid, 'text': 'Old turn'})
+        store.finish('local', turn.run_id, status='complete', text='Old reply')
+        summary, _ = store.begin('local', {**body, 'conversationId': cid,
+                                         'parentMessageId': turn.response_message_id, 'text': 'Compact'})
+        store.stage_summary('local', summary.run_id, 'Recent context only', 80, manual=True)
+        store.record_context_usage('local', summary.run_id, {
+            'runId': summary.run_id, 'agentId': 'scheduled-agent', 'channel': 'Router',
+            'model': body['model'], 'provider': 'virtual', 'compactionStatus': 'complete',
+            'contextBudget': 950000, 'remainingContextTokens': 944478,
+            'breakdown': {'maxContextTokens': 1000000, 'instructionTokens': 5442,
+                          'summaryTokens': 80, 'messageTokens': 0},
+        })
+        store.finish('local', summary.run_id, status='complete')
+
+        async with playwright.async_playwright() as manager:
+            try:
+                browser = await manager.chromium.launch(headless=True)
+            except playwright.Error as exc:
+                if "Executable doesn't exist" in str(exc):
+                    pytest.skip('Chromium is not installed')
+                raise
+            try:
+                page = await browser.new_page()
+                await page.goto(f'http://127.0.0.1:{port}/c/{cid}')
+                meter = page.get_by_test_id('token-usage').get_by_role('meter')
+                for _ in range(2):
+                    await playwright.expect(meter).to_have_attribute('aria-valuenow', '5522', timeout=15000)
+                    await playwright.expect(meter).to_have_attribute('aria-valuemax', '1000000')
+                    await page.reload()
+            finally:
+                await browser.close()
+    finally:
+        web.should_exit = True
+        await asyncio.wait_for(task, timeout=15)
+        get_settings.cache_clear()
