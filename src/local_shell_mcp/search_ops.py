@@ -32,6 +32,7 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
     proc = await asyncio.create_subprocess_exec(
         *args,
         cwd=str(base),
+        stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
         **managed_process_kwargs(),
