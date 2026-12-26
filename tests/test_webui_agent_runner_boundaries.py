@@ -146,6 +146,20 @@ async def test_enabled_registry_and_nested_mcp_error_guards(runner_parts, monkey
     assert await obj._invoke(ModelToolCall('native-2', 'plan_manage', {'action': 'list'}), state) == \
         'Tool failed (RuntimeError)'
 
+    # Restore only the previous stub; keep this test's environment isolated
+    # while allowing the real native plan_manage dispatch below.
+    monkeypatch.setattr(lsm_tool_registry, 'call_tool', forbidden)
+    monkeypatch.undo()
+    missing_session = 's_000000000000000000000000'
+    raw = await obj._invoke(ModelToolCall('native-3', 'plan_manage', {
+        'action': 'resume', 'session_id': missing_session,
+    }), state)
+    result = json.loads(raw)
+    assert result['ok'] is False
+    assert result['message'] == f'Unknown logical session: {missing_session}'
+    assert result['data']['error_type'] == 'ValueError'
+
+    monkeypatch.setattr(lsm_tool_registry, 'call_tool', broken)
     calls = []
 
     async def lookup(*args, agent_id=None):
@@ -244,10 +258,10 @@ async def test_native_skill_tools_read_files_and_respect_local_access(runner_par
         assert 'guide.md' in loaded['data']['related_files']
         read = await invoke('skill_read', {'name': name, 'path': 'guide.md'})
         assert read['data']['content'] == guide
-    assert (await invoke('skill_load', {'name': 'managed/db-other'}))['isError']
+    assert (await invoke('skill_load', {'name': 'managed/db-other'}))['ok'] is False
     repo = WorkspaceRepository(db)
     repo.save_setting('local', 'webui.skill.states', {'db-local': False})
-    assert (await invoke('skill_load', {'name': 'managed/db-local'}))['isError']
+    assert (await invoke('skill_load', {'name': 'managed/db-local'}))['ok'] is False
     assert (await invoke('skill_load', {'name': 'native-test'}))['ok']
 
     repo.save_setting('local', 'agent.machine_policy.conversation.' + generation.conversation_id,

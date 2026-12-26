@@ -165,14 +165,36 @@ async def test_registered_logical_session_management_executes_with_local_write(p
     assert isinstance(session, str) and session
     try:
         inspected = json.loads(await call_tool("local", cid, ModelToolCall("plan", "plan_manage", {
-            "action": "get", "session_id": session,
+            "action": "resume", "session_id": session,
         }), granted_scopes=scopes))
-        assert inspected["ok"] in {True, False}  # The plan may not yet exist.
+        assert inspected["ok"] is False
+        assert inspected["message"] == "No plan exists in this logical session"
+        assert inspected["data"]["error_type"] == "ValueError"
     finally:
         done = json.loads(await call_tool("local", cid, ModelToolCall("cancel", "session_manage", {
             "action": "cancel", "session_id": session,
         }), granted_scopes=scopes))
         assert done["ok"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool_name", ["session_manage", "plan_manage"])
+async def test_logical_session_precondition_errors_keep_their_actionable_detail(
+    policy, tool_name,
+):
+    _, cid = policy
+    result = json.loads(await call_tool(
+        "local", cid,
+        ModelToolCall("invalid", tool_name, {
+            "action": "resume", "session_id": "s_000000000000000000000000",
+        }),
+        granted_scopes=set(),
+    ))
+    assert result["ok"] is False
+    assert result["message"] == "Unknown logical session: s_000000000000000000000000"
+    assert result["data"] == {
+        "status": "error", "error_type": "ValueError", "message": result["message"],
+    }
 
 
 @pytest.mark.asyncio
