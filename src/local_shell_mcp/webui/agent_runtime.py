@@ -137,7 +137,7 @@ def _tool_batch_signature(calls: list[ModelToolCall], results: list[dict]) -> st
 
 
 def _retryable_model_error(error: Exception) -> bool:
-    """Retry transient transport failures and classified provider-side failures."""
+    """Retry transient transport failures and retryable HTTP/provider failures."""
     import httpx
 
     from .provider_plugins.runtime import PluginError
@@ -149,7 +149,7 @@ def _retryable_model_error(error: Exception) -> bool:
         return error.retryable
 
     if isinstance(error, httpx.HTTPStatusError):
-        return error.response.status_code in {408, 429, 500, 502, 503, 504, 529}
+        return error.response.status_code in {400, 408, 429, 500, 502, 503, 504, 529}
     return isinstance(error, (
         httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadError,
         httpx.ReadTimeout, httpx.RemoteProtocolError, httpx.PoolTimeout,
