@@ -23,3 +23,23 @@ export function orderPinnedFavorites(
     return favorite ? [favorite] : [];
   });
 }
+
+/** Drop stored-order keys whose favorite no longer exists.
+ *
+ *  A favorite can disappear without the stored order being told: removing it
+ *  only writes the favorites list, the cleanup that prunes deleted agents and
+ *  specs does the same, and a renamed channel leaves a model favorite whose
+ *  endpoint no longer resolves. The stored order is shared with pinned
+ *  conversations, so those keys are passed through untouched and only the
+ *  model/agent/spec keys are pruned. Keys that still have a favorite keep
+ *  their position, including ones this view cannot currently resolve. */
+export function pruneStaleFavoriteKeys(favorites: Favorite[], storedOrder: string[]): string[] {
+  const members = new Set(favorites.map(favoriteEntryKey));
+  return storedOrder.filter((key) => key.startsWith('convo:') || members.has(key));
+}
+
+/** Whether pruning would change anything, so callers can skip a no-op write. */
+export function hasStaleFavoriteKeys(favorites: Favorite[], storedOrder: string[]): boolean {
+  const members = new Set(favorites.map(favoriteEntryKey));
+  return storedOrder.some((key) => !key.startsWith('convo:') && !members.has(key));
+}
