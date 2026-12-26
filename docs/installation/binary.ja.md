@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9e35f1335e5ecd4e49837056db200cfc8e87937f733b15368bf059a6e95b88d5 -->
+<!-- i18n-source-sha256: 26ff1d416442de32d1de54a2096c864a5863cc6d008475db5b692ad9f75876de -->
 # Standalone binary runtime
 
 GitHub Releases の **Controller 単一実行ファイル**によるデプロイを推奨します。Python、Docker、ソース checkout は不要です。
@@ -13,7 +13,6 @@ GitHub Releases では一般的な platform 向けに self-contained executable 
 |---|---|
 | `local-shell-mcp-linux-x86_64` | `.tar.gz` |
 | `local-shell-mcp-linux-aarch64` | `.tar.gz` |
-| `local-shell-mcp-macos-aarch64` | `.tar.gz` |
 | `local-shell-mcp-windows-x86_64` | `.zip` |
 
 各 archive には executable、README、license、短い quickstart file が含まれます。

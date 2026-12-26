@@ -12,7 +12,6 @@ GitHub Releases build self-contained executables for common platforms:
 |---|---|
 | `local-shell-mcp-linux-x86_64` | `.tar.gz` |
 | `local-shell-mcp-linux-aarch64` | `.tar.gz` |
-| `local-shell-mcp-macos-aarch64` | `.tar.gz` |
 | `local-shell-mcp-windows-x86_64` | `.zip` |
 
 Each archive contains the executable, README, license, and a short quickstart file. Releases also offer the **raw single executable** directly (without extracting an archive). The Controller binary includes its Python runtime and the native WebUI, but not the optional chat/database stack, Worker distribution, task-specific development tools, or browser binaries.

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9e35f1335e5ecd4e49837056db200cfc8e87937f733b15368bf059a6e95b88d5 -->
+<!-- i18n-source-sha256: 26ff1d416442de32d1de54a2096c864a5863cc6d008475db5b692ad9f75876de -->
 # Runtime binaire autonome
 
 Le **fichier exécutable unique du Controller** de GitHub Releases est recommandé, sans Python, Docker ou dépôt de sources.
@@ -13,7 +13,6 @@ GitHub Releases construit des executables autonomes pour les plateformes courant
 |---|---|
 | `local-shell-mcp-linux-x86_64` | `.tar.gz` |
 | `local-shell-mcp-linux-aarch64` | `.tar.gz` |
-| `local-shell-mcp-macos-aarch64` | `.tar.gz` |
 | `local-shell-mcp-windows-x86_64` | `.zip` |
 
 Chaque archive contient l’executable, le README, la license et un court fichier quickstart.

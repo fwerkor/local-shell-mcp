@@ -8,23 +8,14 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 RELEASE = REPO / ".github" / "workflows" / "release.yml"
 DOCKERFILE = REPO / "Dockerfile"
-SNAPCRAFT = REPO / "snap" / "snapcraft.yaml"
 VSCODE_PACKAGE_SCRIPT = REPO / "vscode-extension" / "scripts" / "package-vsix.cjs"
 EXPECTED_BINARY_ARTIFACTS = {
     "linux-x86_64",
     "linux-aarch64",
-    "macos-aarch64",
     "windows-x86_64",
 }
 EXPECTED_PYTHON_ARTIFACTS = EXPECTED_BINARY_ARTIFACTS
-EXPECTED_SNAP_ARTIFACTS = {"linux-x86_64", "linux-aarch64"}
 EXPECTED_DOCKER_PLATFORMS = {"linux/amd64", "linux/arm64"}
-EXPECTED_SNAP_ACTION_PINS = {
-    "snapcore/action-build": "3bdaa03e1ba6bf59a65f84a751d943d549a54e79",  # v1
-    "snapcore/action-publish": "214b86e5ca036ead1668c79afb81e550e6c54d40",  # v1
-}
-
-
 def matrix_values(job: dict, key: str) -> set[str]:
     rows = job.get("strategy", {}).get("matrix", {}).get("include", [])
     return {str(row[key]) for row in rows if key in row}
@@ -35,11 +26,6 @@ def step_script(job: dict, name: str) -> str:
         if step.get("name") == name:
             return str(step.get("run") or "")
     return ""
-
-
-def pinned_action(step: dict, action: str) -> bool:
-    sha = EXPECTED_SNAP_ACTION_PINS.get(action)
-    return sha is not None and step.get("uses") == f"{action}@{sha}"
 
 
 def main() -> int:
@@ -173,39 +159,6 @@ def main() -> int:
         print("Release binary artifact upload must include extensionless raw executables.")
         return 1
 
-    snapcraft = yaml.safe_load(SNAPCRAFT.read_text(encoding="utf-8"))
-    if snapcraft.get("name") != "local-shell-mcp" or snapcraft.get("confinement") != "classic":
-        print("Snapcraft package must publish local-shell-mcp with classic confinement.")
-        return 1
-    snap_apps = snapcraft.get("apps", {})
-    if snap_apps.get("local-shell-mcp", {}).get("command") != "bin/local-shell-mcp":
-        print("Snapcraft package must expose the local-shell-mcp command.")
-        return 1
-    snap_part = snapcraft.get("parts", {}).get("local-shell-mcp", {})
-    if snap_part.get("organize", {}).get("local-shell-mcp") != "bin/local-shell-mcp":
-        print("Snapcraft package must stage the release binary at bin/local-shell-mcp.")
-        return 1
-    snap_job = jobs.get("build-snap", {})
-    snap_artifacts = matrix_values(snap_job, "artifact")
-    missing_snap = sorted(EXPECTED_SNAP_ARTIFACTS - snap_artifacts)
-    extra_snap = sorted(snap_artifacts - EXPECTED_SNAP_ARTIFACTS)
-    if missing_snap or extra_snap:
-        print("Release Snap matrix mismatch.")
-        print(f"missing: {missing_snap}")
-        print(f"extra: {extra_snap}")
-        return 1
-    snap_stage_script = step_script(snap_job, "Stage Snap payload")
-    if "needs.validate-release.outputs.version" not in release_text or "snap/version" not in snap_stage_script:
-        print("Snap builds must derive their version from validated release metadata.")
-        return 1
-    snap_build_step = next(
-        (step for step in snap_job.get("steps", []) if step.get("name") == "Build Snap package"),
-        {},
-    )
-    if not pinned_action(snap_build_step, "snapcore/action-build"):
-        print("Release workflow must build snaps with a SHA-pinned snapcore/action-build.")
-        return 1
-
     github_release_job = jobs.get("github-release", {})
     release_steps = github_release_job.get("steps", [])
     verify_step = next((i for i, step in enumerate(release_steps) if step.get("name") == "Verify pinned release tag"), -1)
@@ -269,25 +222,6 @@ def main() -> int:
         print("DSH npm prereleases must use a non-latest dist-tag while stable releases update latest.")
         return 1
 
-    snap_publish_job = jobs.get("publish-snap", {})
-    if snap_publish_job.get("environment") != "snapcraft":
-        print("Snap Store publication must run from the protected snapcraft environment.")
-        return 1
-    if "SNAP_PUBLISH_ENABLED" not in str(snap_publish_job.get("if") or ""):
-        print("Snap Store publication must be controlled by SNAP_PUBLISH_ENABLED.")
-        return 1
-    snap_publish_step = next(
-        (step for step in snap_publish_job.get("steps", []) if step.get("name") == "Publish Snap package"),
-        {},
-    )
-    if not pinned_action(snap_publish_step, "snapcore/action-publish"):
-        print("Release workflow must publish snaps with a SHA-pinned snapcore/action-publish.")
-        return 1
-    snap_release = str(snap_publish_step.get("with", {}).get("release", ""))
-    if "edge" not in snap_release or "stable" not in snap_release or "prerelease" not in snap_release:
-        print("Snap prereleases must publish to edge while stable releases publish to stable.")
-        return 1
-
     pypi_job = jobs.get("publish-pypi", {})
     if pypi_job.get("environment") != "pypi":
         print("Release workflow must publish Python artifacts from the protected pypi environment.")
@@ -303,12 +237,7 @@ def main() -> int:
     vscode_package_script = step_script(vscode_job, "Package VSIX")
     package_script_text = VSCODE_PACKAGE_SCRIPT.read_text(encoding="utf-8")
     if "--pre-release" not in vscode_package_script or 'args.push("--pre-release")' not in package_script_text:
-        print("VSIX prereleases must be packaged with the Marketplace/Open VSX prerelease marker.")
-        return 1
-
-    vscode_publish_job = jobs.get("publish-vscode-marketplace", {})
-    if "--pre-release" not in step_script(vscode_publish_job, "Publish extension"):
-        print("VS Code Marketplace prereleases must publish through the prerelease channel.")
+        print("VSIX prereleases must be packaged with the Open VSX prerelease marker.")
         return 1
 
     smoke_script = step_script(binary_job, "Smoke test standalone WebUI without OpenTUI")
