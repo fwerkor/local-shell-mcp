@@ -10,7 +10,12 @@ import { useFavorites, useLocalize } from '~/hooks';
 import { useGetPinnedOrderQuery, useUpdatePinnedOrderMutation } from '~/data-provider';
 import { mergeVisibleOrder } from '~/components/Conversations/dnd';
 import useFavoritesData from '~/components/Nav/Favorites/useFavoritesData';
-import { favoriteEntryKey, orderPinnedFavorites } from '~/utils/pinnedFavoritesOrder';
+import {
+  favoriteEntryKey,
+  hasStaleFavoriteKeys,
+  orderPinnedFavorites,
+  pruneStaleFavoriteKeys,
+} from '~/utils/pinnedFavoritesOrder';
 import { CustomMenuGroup, CustomMenuSeparator } from '../CustomMenu';
 import { useModelSelectorContext } from '../ModelSelectorContext';
 import { EndpointModelItem } from './EndpointModelItem';
@@ -136,6 +141,58 @@ export default function PinnedModels() {
   const updateOrder = useUpdatePinnedOrderMutation();
   const [announcement, setAnnouncement] = useState('');
   const enabled = order.isSuccess && !order.isFetching && isLoaded;
+
+  /* Prune pinned-order keys whose favorite is gone, whether the favorite was
+   * removed directly, cleaned up because its agent/spec was deleted, or left
+   * behind when its channel was renamed. Until now these keys were only pruned
+   * as a side effect of a pointer or keyboard reorder, so an order that the
+   * user never rearranged kept accumulating entries for favorites that no
+   * longer exist.
+   *
+   * The cleanup runs when the favorites membership itself changes, not on every
+   * order update: a reorder writes the order too, and pruning on that would
+   * race the arrangement the user is still arranging. Gating on the membership
+   * signature means a drag that only moves rows never triggers it.
+   *
+   * The freshness gate matches the reorder path: the favorites atom must have
+   * absorbed a query result at least as new as the stored order, otherwise a
+   * favorite the membership has not caught up with yet would be pruned as if
+   * it were gone. Conversation keys belong to the sidebar's own section and
+   * are left untouched. */
+  const prunedForRef = useRef<string | null>(null);
+  const membershipSignature = useMemo(
+    () => favorites.map(favoriteEntryKey).sort().join('\u0000'),
+    [favorites],
+  );
+  useEffect(() => {
+    if (!enabled || dataUpdatedAt < order.dataUpdatedAt) {
+      return;
+    }
+    /* A membership this effect already pruned for is not pruned again, which
+     * also keeps the write the prune itself performs from retriggering it. */
+    if (prunedForRef.current === membershipSignature) {
+      return;
+    }
+    const stored = order.data ?? [];
+    prunedForRef.current = membershipSignature;
+    if (!hasStaleFavoriteKeys(favorites, stored)) {
+      return;
+    }
+    updateOrder.mutate(pruneStaleFavoriteKeys(favorites, stored), {
+      onError: () => showToast({ message: localize('com_ui_reorder_error'), status: 'error' }),
+    });
+  }, [
+    enabled,
+    order.data,
+    order.dataUpdatedAt,
+    favorites,
+    membershipSignature,
+    dataUpdatedAt,
+    updateOrder,
+    showToast,
+    localize,
+  ]);
+
   const entries = useMemo<Entry[]>(() => {
     const byEndpoint = new Map(mappedEndpoints.map((endpoint) => [endpoint.value, endpoint]));
     const bySpec = new Map(modelSpecs.map((spec) => [spec.name, spec]));
@@ -193,12 +250,9 @@ export default function PinnedModels() {
     setAnnouncement(
       localize('com_ui_moved_to_position', { 0: String(to + 1), 1: String(keys.length) }),
     );
-    const members = new Set(favorites.map(favoriteEntryKey));
     // Only prune this group's stale keys after its membership reconciles.
     const retained =
-      dataUpdatedAt >= order.dataUpdatedAt
-        ? stored.filter((key) => key.startsWith('convo:') || members.has(key))
-        : stored;
+      dataUpdatedAt >= order.dataUpdatedAt ? pruneStaleFavoriteKeys(favorites, stored) : stored;
     updateOrder.mutate(mergeVisibleOrder(retained, keys), {
       onError: () => showToast({ message: localize('com_ui_reorder_error'), status: 'error' }),
     });
