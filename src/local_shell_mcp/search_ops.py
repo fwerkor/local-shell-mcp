@@ -41,6 +41,11 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
     stopped_early = False
     timed_out = False
 
+    def terminate_if_running() -> None:
+        if proc.returncode is None:
+            with suppress(ProcessLookupError):
+                proc.terminate()
+
     async def read_stderr() -> None:
         if proc.stderr is None:
             return
@@ -76,13 +81,13 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
                 )
                 if len(matches) >= max_results:
                     stopped_early = True
-                    proc.terminate()
+                    terminate_if_running()
                     break
         try:
             await asyncio.wait_for(proc.wait(), timeout=2 if stopped_early else 60)
         except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
             timed_out = True
-            proc.terminate()
+            terminate_if_running()
             with suppress(Exception):
                 await proc.wait()
         # stderr normally hits EOF with the process. Only wait after an abnormal
@@ -91,7 +96,7 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
             await asyncio.wait({stderr_task}, timeout=READER_DRAIN_TIMEOUT_S)
     except (asyncio.TimeoutError, TimeoutError):  # noqa: UP041
         timed_out = True
-        proc.terminate()
+        terminate_if_running()
         with suppress(Exception):
             await proc.wait()
     finally:
