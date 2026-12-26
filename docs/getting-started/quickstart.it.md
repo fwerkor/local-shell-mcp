@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 1995bc140c1aa92a88494f9ca947c1e767884c94f950874758a6206dbe9c0c04 -->
+<!-- i18n-source-sha256: 9bfd769fc175ba438704532d53417526f0643b4441040a63bd939e3e9202478d -->
 # Avvio rapido
 
 Questa guida avvia un controller LSM e apre la sua interfaccia browser. Lo [unified web workspace](web-workspace.md) è l'esperienza quotidiana consigliata. ChatGPT, Gemini e altri client MCP esterni possono connettersi allo stesso Controller. Vedi [runtime choices and deployment model](../guides/deployment.md).

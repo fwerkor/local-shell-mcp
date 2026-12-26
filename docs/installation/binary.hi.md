@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 9e35f1335e5ecd4e49837056db200cfc8e87937f733b15368bf059a6e95b88d5 -->
+<!-- i18n-source-sha256: 26ff1d416442de32d1de54a2096c864a5863cc6d008475db5b692ad9f75876de -->
 # Standalone binary runtime
 
 GitHub Releases से **Controller की एकल executable फ़ाइल** उपयोग करना अनुशंसित है। Python, Docker या source checkout की जरूरत नहीं।
@@ -13,7 +13,6 @@ GitHub Releases सामान्य platforms के लिए self-contained 
 |---|---|
 | `local-shell-mcp-linux-x86_64` | `.tar.gz` |
 | `local-shell-mcp-linux-aarch64` | `.tar.gz` |
-| `local-shell-mcp-macos-aarch64` | `.tar.gz` |
 | `local-shell-mcp-windows-x86_64` | `.zip` |
 
 हर archive में executable, README, license और छोटा quickstart file होता है।

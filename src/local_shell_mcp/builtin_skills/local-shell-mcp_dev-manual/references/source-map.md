@@ -18,7 +18,7 @@ All paths below are relative to the upstream repository root. Check the target r
 | Web search, browser, GUI | `search_ops.py`, `webui/web_research.py`, `browser_sessions.py`, `playwright_ops.py`, `gui/`, `desktop_stream.py`, `live_channel*.py` |
 | Hosted WebUI frontend | `ui/workspace/client/src/` (components, hooks, data-provider, locales); shared types and API client in `ui/workspace/packages/`; `webui/frontend.py` serves built assets |
 | Terminal / other interfaces | `ui/src/`, `tui_runtime.py`, `human_ui.py`, `ui_static/`, `vscode-extension/`, `dsh/` |
-| Deployment, packaging and CI | `pyproject.toml`, `hatch_build.py`, `Dockerfile`, `docker-compose.yml`, `npm/`, `snap/`, `scripts/`, `.github/workflows/` |
+| Deployment, packaging and CI | `pyproject.toml`, `hatch_build.py`, `Dockerfile`, `docker-compose.yml`, `npm/`, `scripts/`, `.github/workflows/` |
 | Tests and documentation | `tests/`, `docs/guides/`, `docs/reference/`, `engineering/`, `ui/workspace/API_CONTRACT.md`, `ui/workspace/PORTING_MAP.md` |
 
 Unqualified Python filenames in the table belong to the package or the webui subdirectory indicated in that row.

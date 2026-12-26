@@ -1,9 +1,9 @@
-<!-- i18n-source-sha256: 1995bc140c1aa92a88494f9ca947c1e767884c94f950874758a6206dbe9c0c04 -->
+<!-- i18n-source-sha256: 9bfd769fc175ba438704532d53417526f0643b4441040a63bd939e3e9202478d -->
 # 快速開始
 
 本指南啟動 LSM 控制器並開啟其瀏覽器介面。 [unified web workspace](web-workspace.md)為推薦日常體驗。 ChatGPT、Gemini 和其他外部 MCP 用戶端可以連接到相同控制器。請參閱 [runtime choices and deployment model](../guides/deployment.md)。
 
-推薦從 [GitHub Releases](https://github.com/fwerkor/local-shell-mcp/releases/latest) 下載 **Controller 單檔可執行程式**直接部署。Controller 不需預裝 Python、Docker 或複製原始碼。以下為 **Linux x86_64** 指令；Windows、macOS 或 ARM64 請參閱 [二進位安裝指南](../installation/binary.md)。
+推薦從 [GitHub Releases](https://github.com/fwerkor/local-shell-mcp/releases/latest) 下載 **Controller 單檔可執行程式**直接部署。Controller 不需預裝 Python、Docker 或複製原始碼。以下為 **Linux x86_64** 指令；Windows 或 Linux ARM64 請參閱 [二進位安裝指南](../installation/binary.md)。
 
 ## 要求
 
