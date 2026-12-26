@@ -225,6 +225,53 @@ async def test_grep_returns_first_matches_when_output_is_large(tmp_path, monkeyp
 
 
 @pytest.mark.asyncio
+async def test_grep_ignores_process_exit_racing_early_termination(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    events = []
+
+    class FakeStdout:
+        async def readline(self):
+            return b'{"type":"match","data":{"path":{"text":"hit.txt"},"line_number":1,"lines":{"text":"needle"},"submatches":[{"start":0}]}}\n'
+
+    class FakeStderr:
+        async def read(self, limit):  # noqa: ARG002
+            return b""
+
+    class FakeTransport:
+        def close(self):
+            events.append("transport-close")
+
+    class FakeProcess:
+        stdin = None
+        stdout = FakeStdout()
+        stderr = FakeStderr()
+        returncode = None
+        _transport = FakeTransport()
+
+        async def wait(self):
+            self.returncode = 0
+            return 0
+
+        def terminate(self):
+            self.returncode = 0
+            raise ProcessLookupError
+
+    async def fake_create_subprocess_exec(*args, **kwargs):  # noqa: ANN002, ANN003, ARG001
+        return FakeProcess()
+
+    monkeypatch.setattr(search_ops_module.asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+
+    result = await grep("needle", cwd=".", regex=False, max_results=1)
+
+    assert result["ok"] is True
+    assert result["truncated"] is True
+    assert result["timed_out"] is False
+    assert result["count"] == 1
+    assert events == ["transport-close"]
+
+
+@pytest.mark.asyncio
 async def test_grep_reports_timeout_and_partial_results(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
     get_settings.cache_clear()

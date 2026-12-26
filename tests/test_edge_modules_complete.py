@@ -616,7 +616,7 @@ def test_search_real_tree_and_fake_grep_branches(tmp_path, monkeypatch):
     assert result["count"] == 1
     assert result["matches"][0]["column"] == 3
     assert result["truncated"] is True
-    assert process.terminated is True
+    assert process.terminated is False
 
 
 def test_http_app_executes_every_route_wrapper(tmp_path, monkeypatch):
