@@ -7,7 +7,7 @@ import MessageQuotes from '~/components/Chat/Messages/Content/MessageQuotes';
 import { cn, hydrateFileDeliveryMetadata, usesImagePreview } from '~/utils';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
 import FileContainer from '~/components/Chat/Input/Files/FileContainer';
-import { useFileMapContext, useShareContext } from '~/Providers';
+import { useFileMapContext } from '~/Providers';
 import SteerReceipt from '~/components/Chat/Steering/Receipt';
 import Image from '~/components/Chat/Messages/Content/Image';
 import CollapsibleText from './CollapsibleText';
@@ -45,23 +45,10 @@ const SteerPart = memo(function SteerPart({
   isSubmitting?: boolean;
 }) {
   const localize = useLocalize();
-  /** Read the atom rather than the auth context: AuthContextProvider mirrors the
-   *  user into it, and the public share route mounts outside that provider. */
-  const user = useRecoilValue(store.user);
-  const { isSharedConvo } = useShareContext();
   const fileMap = useFileMapContext();
-  const usernameDisplay = useRecoilValue<boolean>(store.UsernameDisplay);
   const enableUserMsgMarkdown = useRecoilValue<boolean>(store.enableUserMsgMarkdown);
   const collapseLongUserMessages = useRecoilValue<boolean>(store.collapseLongUserMessages);
 
-  /** The share surface must never label the SHARER's steers with the
-   *  viewer's identity; always the generic user label there. */
-  const label = useMemo(() => {
-    if (isSharedConvo === true || !usernameDisplay) {
-      return localize('com_user_message');
-    }
-    return (user?.name ?? '') || user?.username || localize('com_user_message');
-  }, [isSharedConvo, usernameDisplay, user?.name, user?.username, localize]);
   const timestamp = useMemo(
     () => (createdAt != null ? new Date(createdAt).toISOString() : null),
     [createdAt],
@@ -122,7 +109,7 @@ const SteerPart = memo(function SteerPart({
       data-testid="steer-part"
     >
       <div className="user-turn relative flex w-fit max-w-[90%] flex-col items-end sm:max-w-[85%]">
-        <h2 className="sr-only">{label}</h2>
+        <h2 className="sr-only">{localize('com_user_message')}</h2>
         <div className="flex max-w-full flex-col items-start gap-2 rounded-theme-surface rounded-br-theme-control bg-surface-tertiary px-theme-normal py-2.5">
           <MessageQuotes quotes={quotes} />
           {(imageFiles.length > 0 || otherFiles.length > 0) && (

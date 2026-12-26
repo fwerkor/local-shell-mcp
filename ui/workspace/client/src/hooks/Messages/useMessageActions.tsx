@@ -1,5 +1,4 @@
 import { useCallback, useMemo } from 'react';
-import { useRecoilValue } from 'recoil';
 import {
   isAgentsEndpoint,
   SearchResultData,
@@ -10,10 +9,8 @@ import type { TMessageChatContext } from '~/common/types';
 import type { TMessageProps } from '~/common';
 import { useCopyMessageToClipboard, hasCopyableText } from './useCopyToClipboard';
 import { useAssistantsMapContext, useAgentsMapContext } from '~/Providers';
-import { useAuthContext } from '~/hooks/AuthContext';
 import { useGetAddedConvo } from '~/hooks/Chat';
 import { useLocalize } from '~/hooks';
-import store from '~/store';
 import { getMessageSenderLabel } from '~/utils/modelSender';
 
 export type TMessageActions = Pick<
@@ -32,8 +29,6 @@ export type TMessageActions = Pick<
 
 export default function useMessageActions(props: TMessageActions) {
   const localize = useLocalize();
-  const { user } = useAuthContext();
-  const UsernameDisplay = useRecoilValue<boolean>(store.UsernameDisplay);
   const { message, currentEditId, setCurrentEditId, searchResults, chatContext } = props;
 
   const {
@@ -119,7 +114,7 @@ export default function useMessageActions(props: TMessageActions) {
 
   const messageLabel = useMemo(() => {
     if (message?.isCreatedByUser === true) {
-      return UsernameDisplay ? (user?.name ?? '') || user?.username : localize('com_user_message');
+      return localize('com_user_message');
     } else if (agent) {
       return agent.name ?? 'Assistant';
     } else if (assistant) {
@@ -127,7 +122,7 @@ export default function useMessageActions(props: TMessageActions) {
     } else {
       return getMessageSenderLabel(message, conversation?.endpoint);
     }
-  }, [message, agent, assistant, UsernameDisplay, user, localize, conversation?.endpoint]);
+  }, [message, agent, assistant, localize, conversation?.endpoint]);
 
   return {
     ask,

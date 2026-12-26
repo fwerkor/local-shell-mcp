@@ -19,7 +19,6 @@ import {
   AutoSendTextSelector,
   DecibelSelector,
 } from '../SettingsTabs/Speech/STT';
-import DisplayUsernameMessages from '../SettingsTabs/Account/DisplayUsernameMessages';
 import ConversationModeSwitch from '../SettingsTabs/Speech/ConversationModeSwitch';
 import ClockFormatSelector from '../SettingsTabs/General/ClockFormatSelector';
 import ImportConversations from '../SettingsTabs/Data/ImportConversations';
@@ -322,14 +321,6 @@ export const registry: SettingEntry[] = [
       switchId: 'collapseLongUserMessages',
       hoverCardText: 'com_nav_info_collapse_user_messages',
     }),
-  },
-  {
-    id: 'usernameDisplay',
-    tab: CHAT,
-    section: 'messages',
-    labelKey: 'com_nav_user_name_display',
-    keywords: ['username', 'name'],
-    Component: DisplayUsernameMessages,
   },
   {
     id: 'intelligentUI',

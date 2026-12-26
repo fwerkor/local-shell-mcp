@@ -1,6 +1,5 @@
 import { getMessageSenderLabel } from '~/utils/modelSender';
 import { memo, useMemo } from 'react';
-import { useRecoilValue } from 'recoil';
 import type { TMessage } from 'librechat-data-provider';
 import type { TMessageProps, TMessageIcon } from '~/common';
 import AuthorHeader from '~/components/Chat/Messages/Content/Parts/AuthorHeader';
@@ -10,10 +9,9 @@ import { getHeaderPrefixForScreenReader, getMessageAriaLabel } from '~/utils';
 import SearchContent, { rendersMarkdownLite } from './Content/SearchContent';
 import MessageRow from '~/components/Chat/Messages/ui/MessageRow';
 import Icon from '~/components/Chat/Messages/MessageIcon';
-import { useAuthContext, useLocalize } from '~/hooks';
+import { useLocalize } from '~/hooks';
 import SearchButtons from './SearchButtons';
 import SubRow from './SubRow';
-import store from '~/store';
 
 function searchFilesEqual(prev?: TMessage['files'], next?: TMessage['files']) {
   if (prev === next) {
@@ -70,8 +68,6 @@ export function areSearchMessagePropsEqual(
 }
 
 function SearchMessage({ message }: Pick<TMessageProps, 'message'>) {
-  const UsernameDisplay = useRecoilValue<boolean>(store.UsernameDisplay);
-  const { user } = useAuthContext();
   const localize = useLocalize();
 
   const iconData: TMessageIcon = useMemo(
@@ -86,12 +82,10 @@ function SearchMessage({ message }: Pick<TMessageProps, 'message'>) {
 
   const messageLabel = useMemo(() => {
     if (message?.isCreatedByUser) {
-      return UsernameDisplay
-        ? (user?.name ?? '') || (user?.username ?? '')
-        : localize('com_user_message');
+      return localize('com_user_message');
     }
     return getMessageSenderLabel(message) ?? '';
-  }, [message, UsernameDisplay, user?.name, user?.username, localize]);
+  }, [message, localize]);
 
   const authorHeader = useMemo(
     () =>
