@@ -306,6 +306,8 @@ CREATE TABLE IF NOT EXISTS generation_events (
 );
 CREATE INDEX IF NOT EXISTS idx_generation_events_run ON generation_events(run_id,seq);
 CREATE INDEX IF NOT EXISTS idx_runs_conversation ON runs(conversation_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_response_message
+    ON runs(json_extract(state,'$.responseMessageId'));
 -- Detached subagent tasks are persisted at creation, before any child model/tool
 -- execution. One task lease has one child generation and belongs to one trusted
 -- owner + parent conversation; a thread can have multiple sequential leases.
@@ -793,6 +795,18 @@ class SQLiteDatabase:
                        "AND status IN ('complete','aborted','error','interrupted')")
             db.execute("CREATE INDEX IF NOT EXISTS idx_event_deliveries_run "
                        "ON agent_event_deliveries(run_id,status)")
+            # History attachment reads use this expression as their first
+            # lookup key. Repair a legacy same-named index as well: IF NOT
+            # EXISTS alone would silently retain an unusable query plan.
+            response_index = db.execute(
+                "SELECT ii.name FROM pragma_index_list('runs') il "
+                "JOIN pragma_index_info(il.name) ii ON ii.seqno=0 "
+                "WHERE il.name='idx_runs_response_message'",
+            ).fetchone()
+            if response_index is not None and response_index["name"] is not None:
+                db.execute("DROP INDEX idx_runs_response_message")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_runs_response_message "
+                       "ON runs(json_extract(state,'$.responseMessageId'))")
             # Source event-driven completion readiness: committing a parent
             # turn or durable child terminal row clears its waiting backoff in
             # the SAME transaction. No cross-process in-memory wake event.

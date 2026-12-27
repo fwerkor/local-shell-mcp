@@ -83,6 +83,62 @@ def test_link_emits_canonical_file_record_idempotently_and_replays_after_restart
         assert response_attachments(sql, "alice", [run.response_message_id])[run.response_message_id] == [item]
 
 
+def test_response_attachments_lookup_starts_at_requested_runs(workspace):
+    """Opening a chat must not read every run and event owned by the user."""
+    store = GenerationStore(workspace)
+    selected, _ = store.begin("alice", {"text": "Selected conversation"})
+    for i in range(20):
+        other, _ = store.begin("alice", {"text": f"Other conversation {i}"})
+        store.append("alice", other.run_id, {"event": "attachment", "data": {
+            "type": "memory", "memory": {"key": f"other-{i}"},
+            "messageId": other.response_message_id,
+            "conversationId": other.conversation_id,
+        }})
+    artifact = {"event": "attachment", "data": {
+        "type": "memory", "memory": {"key": "selected", "value": "value"},
+        "messageId": selected.response_message_id,
+        "conversationId": selected.conversation_id,
+    }}
+    store.append("alice", selected.run_id, artifact)
+    # A second response for the same run remains a valid history projection.
+    store.append("alice", selected.run_id, {"event": "on_run_step", "data": {
+        "responseMessageId": "sibling-response",
+    }})
+    with workspace.connect() as sql:
+        sql.execute(
+            "UPDATE runs SET state=json_set(state,'$.siblingResponseMessageId',?) WHERE id=?",
+            ("sibling-response", selected.run_id),
+        )
+        sql.execute(
+            "UPDATE conversations SET owner='bob' WHERE id=(SELECT conversation_id FROM runs WHERE id=?)",
+            (other.run_id,),
+        )
+        statement = (
+            "SELECT e.data,r.conversation_id,"
+            "json_extract(r.state,'$.responseMessageId') AS response_message_id "
+            "FROM runs r CROSS JOIN conversations c ON c.id=r.conversation_id "
+            "CROSS JOIN generation_events e ON e.run_id=r.id WHERE c.owner=? AND "
+            "json_extract(r.state,'$.responseMessageId') IN (?) "
+            "AND json_extract(e.data,'$.event')='attachment' "
+            "AND json_extract(e.data,'$.data.type')='memory' ORDER BY e.seq"
+        )
+        plan = [row["detail"] for row in sql.execute(
+            "EXPLAIN QUERY PLAN " + statement, ("alice", selected.response_message_id),
+        )]
+        assert any(
+            "SEARCH r USING INDEX idx_runs_response_message" in detail for detail in plan
+        ), plan
+        assert not any(
+            "idx_runs_conversation" in detail or detail == "SCAN r" for detail in plan
+        ), plan
+        assert response_attachments(
+            sql, "alice", [selected.response_message_id],
+        ) == {selected.response_message_id: [artifact["data"]]}
+        assert response_attachments(
+            sql, "bob", [selected.response_message_id],
+        ) == {selected.response_message_id: []}
+
+
 def test_link_rejects_cross_owner_run_file_and_unrecorded_call(workspace):
     file(workspace, "alice-file")
     file(workspace, "bob-file", owner="bob")

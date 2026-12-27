@@ -191,6 +191,8 @@ def test_webui_schema_upgrade_preserves_terminal_runs_and_schedule_defaults(tmp_
         for index in ('idx_conversations_unread', 'idx_runs_event_retention',
                       'idx_agent_event_delivery_batch'):
             db.execute(f'DROP INDEX {index}')
+        db.execute('DROP INDEX idx_runs_response_message')
+        db.execute('CREATE INDEX idx_runs_response_message ON runs(conversation_id)')
         for table, columns in [
             ('conversations', ['unread_marker']),
             ('runs', ['terminal_at', 'events_compacted']),
@@ -221,3 +223,9 @@ def test_webui_schema_upgrade_preserves_terminal_runs_and_schedule_defaults(tmp_
                     'batch_count', 'batch_bytes'} <= event_columns
             assert db.execute('SELECT unread_marker FROM conversations WHERE id=?',
                               (finished.conversation_id,)).fetchone()[0] is None
+            response_index = db.execute(
+                "SELECT ii.name FROM pragma_index_list('runs') il "
+                "JOIN pragma_index_info(il.name) ii ON ii.seqno=0 "
+                "WHERE il.name='idx_runs_response_message'",
+            ).fetchone()
+            assert response_index is not None and response_index['name'] is None

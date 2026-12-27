@@ -50,8 +50,11 @@ def response_attachments(db, owner: str, message_ids):
     # from that trusted event log instead of unverified message metadata.
     memory_rows = db.execute(
         "SELECT e.data,r.conversation_id,json_extract(r.state,'$.responseMessageId') AS response_message_id "
-        "FROM runs r JOIN conversations c ON c.id=r.conversation_id "
-        "JOIN generation_events e ON e.run_id=r.id WHERE c.owner=? AND "
+        # CROSS JOIN pins target responses -> their conversation -> their event
+        # log. Neither the owner's other runs nor unrelated event rows should
+        # be read to open one conversation's history.
+        "FROM runs r CROSS JOIN conversations c ON c.id=r.conversation_id "
+        "CROSS JOIN generation_events e ON e.run_id=r.id WHERE c.owner=? AND "
         "json_extract(r.state,'$.responseMessageId') IN (" + ",".join("?" for _ in ids) + ") "
         "AND json_extract(e.data,'$.event')='attachment' "
         "AND json_extract(e.data,'$.data.type')='memory' ORDER BY e.seq",
