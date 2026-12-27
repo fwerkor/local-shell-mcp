@@ -604,7 +604,10 @@ async def test_native_pipe_shell_ctrl_c_clears_idle_input(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_native_pipe_shell_buffers_line_editing(monkeypatch):
+@pytest.mark.parametrize(
+    ("character", "erase"), [("x", "\x08"), ("é", "\x7f"), ("界", "\x08"), ("🐍", "\x7f")]
+)
+async def test_native_pipe_shell_buffers_line_editing(monkeypatch, character, erase):
     from local_shell_mcp import shell_ops
 
     class Stdin:
@@ -632,12 +635,13 @@ async def test_native_pipe_shell_buffers_line_editing(monkeypatch):
     monkeypatch.setattr(shell_ops.sys, "platform", "linux")
     monkeypatch.setattr(shell_ops, "_native_descendant_pids", lambda pid: [])
 
-    await shell_ops._native_send_shell(session.session_id, "echo ax\x08b\r\n", enter=False)
+    await shell_ops._native_send_shell(session.session_id, f"echo a{character}", enter=False)
+    await shell_ops._native_send_shell(session.session_id, f"{erase}b\r\n", enter=False)
     await shell_ops._native_send_shell(session.session_id, "\x7fnext", enter=True)
 
     assert stdin.writes == [b"echo ab\n", b"next\n"]
     assert session.input_buffer == bytearray()
-    assert b"echo ax\b \bb\nnext\n" in session.output.data
+    assert f"echo a{character}\b \bb\nnext\n".encode() in session.output.data
 
 
 @pytest.mark.asyncio
