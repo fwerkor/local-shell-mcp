@@ -1,5 +1,8 @@
 import asyncio
 import json
+import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,6 +24,32 @@ from local_shell_mcp.shell_ops import (
 )
 from local_shell_mcp.tmux_helper import TmuxSelection
 from local_shell_mcp.tools import build_mcp
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="uses POSIX cat")
+@pytest.mark.parametrize("backend", ["shell", "exec"])
+def test_one_shot_leaves_stdio_request_unread(tmp_path, monkeypatch, backend):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOCAL_SHELL_MCP_STATE_DIR", str(tmp_path / "state"))
+    driver = """
+import asyncio, json, sys
+from local_shell_mcp.shell_ops import _run_exec, run_shell
+call = run_shell("cat", timeout_s=3) if sys.argv[1] == "shell" else _run_exec(["cat"], timeout_s=3)
+result = asyncio.run(call)
+print(json.dumps([result.timed_out, result.exit_code, result.stdout]))
+"""
+    request = b'{"jsonrpc":"2.0","method":"tools/list","id":2}\n'
+    reader, writer = os.pipe()
+    with os.fdopen(reader, "rb") as stdin:
+        with os.fdopen(writer, "wb") as client, subprocess.Popen(
+            [sys.executable, "-c", driver, backend], stdin=stdin, stdout=subprocess.PIPE
+        ) as child:
+            client.write(request)
+            client.flush()
+            stdout, _ = child.communicate(timeout=15)
+        assert child.returncode == 0
+        assert stdin.readline() == request
+        assert json.loads(stdout) == [False, 0, ""]
 
 
 @pytest.mark.asyncio

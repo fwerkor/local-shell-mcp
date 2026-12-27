@@ -1,6 +1,8 @@
 import asyncio
+import json
 import os
 import shutil
+import subprocess
 import sys
 
 import pytest
@@ -188,6 +190,29 @@ print(json.dumps({"type": "match", "data": match}))
     assert [item["path"] for item in result["matches"]] == ["hit.txt"]
     assert result["stderr"] == "e" * search_ops_module.GREP_STDERR_LIMIT_BYTES
     assert result["truncated"] is True
+
+
+def test_grep_searches_workspace_with_open_stdin_pipe(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    if not shutil.which(get_settings().rg_bin):
+        pytest.skip("missing rg")
+    (tmp_path / "example.txt").write_text("needle here\n", encoding="utf-8")
+    driver = """
+import asyncio, json
+from local_shell_mcp.search_ops import grep
+print(json.dumps(asyncio.run(grep("needle"))))
+"""
+    # Keep the write end open for the entire search, like a connected stdio client.
+    reader, writer = os.pipe()
+    with os.fdopen(reader, "rb") as stdin, os.fdopen(writer, "wb"):
+        child = subprocess.run(
+            [sys.executable, "-c", driver], stdin=stdin, capture_output=True, timeout=15, check=True
+        )
+
+    result = json.loads(child.stdout)
+    assert result["ok"] is True
+    assert result["matches"][0]["path"].endswith("example.txt")
 
 
 @pytest.mark.asyncio
