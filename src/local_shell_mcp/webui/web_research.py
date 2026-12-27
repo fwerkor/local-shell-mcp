@@ -25,6 +25,8 @@ from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 import httpcore
 import httpx
 
+from .http_network import NetworkBackend, NetworkTransport
+
 WEB_TOOLS = [
     {"type": "function", "function": {
         "name": "web_search", "description": (
@@ -93,11 +95,11 @@ def _public_ips(host: str, port: int) -> list[str]:
     raise httpcore.ConnectError('Non-public or unresolved web destination')
 
 
-class _PublicNetworkBackend(httpcore.AsyncNetworkBackend):
+class _PublicNetworkBackend(NetworkBackend):
     """Pin outbound sockets to validated IPs; HTTP Host and TLS SNI stay intact."""
 
     def __init__(self):
-        self._backend = httpcore.AnyIOBackend()
+        super().__init__('Unix sockets are not valid web destinations')
 
     async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
         ips = await asyncio.to_thread(_public_ips, host, port)
@@ -113,24 +115,13 @@ class _PublicNetworkBackend(httpcore.AsyncNetworkBackend):
             raise failure
         raise httpcore.ConnectError('No public web destination')
 
-    async def connect_unix_socket(self, path, timeout=None, socket_options=None):
-        raise httpcore.ConnectError('Unix sockets are not valid web destinations')
-
-    async def sleep(self, seconds):
-        await self._backend.sleep(seconds)
-
-
-class _PublicHTTPTransport(httpx.AsyncHTTPTransport):
+class _PublicHTTPTransport(NetworkTransport):
     """HTTPX's normal request/redirect/TLS behavior with a public-only dialer."""
 
     def __init__(self):
-        super().__init__(trust_env=False)
-        # httpx 0.27–0.28 use httpcore.AsyncConnectionPool under this transport.
         # The custom backend validates the actual socket address at dial time,
         # eliminating the DNS check/connect race (DNS rebinding SSRF).
-        self._pool = httpcore.AsyncConnectionPool(
-            ssl_context=ssl.create_default_context(), network_backend=_PublicNetworkBackend(),
-        )
+        super().__init__(_PublicNetworkBackend(), ssl_context=ssl.create_default_context())
 
 
 def _safe_url(url: str) -> str:

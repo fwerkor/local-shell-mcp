@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 import httpcore
 import httpx
 
+from .http_network import NetworkBackend, NetworkTransport
+
 
 def network_mode(value: dict) -> str:
     mode = value.get("network_mode", "inherit")
@@ -31,14 +33,14 @@ def validate_dns_override(value, mode: str, url: str) -> str:
     return str(address)
 
 
-class _PinnedModelBackend(httpcore.AsyncNetworkBackend):
+class _PinnedModelBackend(NetworkBackend):
     """Dial the configured address while preserving the original TLS origin."""
 
     def __init__(self, hostname: str, address: str, port: int):
         self.hostname = hostname
         self.address = address
         self.port = port
-        self._backend = httpcore.AnyIOBackend()
+        super().__init__('Unix sockets are not valid DNS override destinations')
 
     async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
         if host.lower() != self.hostname or port != self.port:
@@ -48,23 +50,11 @@ class _PinnedModelBackend(httpcore.AsyncNetworkBackend):
             socket_options=socket_options,
         )
 
-    async def connect_unix_socket(self, path, timeout=None, socket_options=None):
-        raise httpcore.ConnectError("Unix sockets are not valid DNS override destinations")
-
-    async def sleep(self, seconds):
-        await self._backend.sleep(seconds)
-
-
-class _PinnedModelTransport(httpx.AsyncHTTPTransport):
+class _PinnedModelTransport(NetworkTransport):
     def __init__(self, hostname: str, address: str, port: int, ssl_context):
-        super().__init__(verify=ssl_context, trust_env=False)
-        # As in the public web-research transport, preserve HTTPX's normal
-        # URL, Host header and TLS SNI. Only replace the socket dialer.
-        self._pool = httpcore.AsyncConnectionPool(
-            ssl_context=ssl_context, max_connections=100,
-            max_keepalive_connections=20, keepalive_expiry=5.0,
-            network_backend=_PinnedModelBackend(hostname, address, port),
-        )
+        # Preserve HTTPX's normal URL, Host header and TLS SNI. Only replace
+        # the socket dialer.
+        super().__init__(_PinnedModelBackend(hostname, address, port), ssl_context=ssl_context)
 
 
 def network_client_options(mode: str, url: str = "", dns_override: str = "") -> dict:

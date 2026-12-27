@@ -328,7 +328,7 @@ def revoke_share_link(token: str) -> dict[str, Any]:
     return {"revoked": removed is not None, "token": token}
 
 
-def _error_response(status_code: int, error: str, message: str) -> JSONResponse:
+def error_response(status_code: int, error: str, message: str) -> JSONResponse:
     return JSONResponse({"ok": False, "error": error, "message": message}, status_code=status_code)
 
 
@@ -354,20 +354,20 @@ def _claim_download(
 ) -> tuple[BinaryIO, Path, dict[str, Any]] | Response:
     settings = get_settings()
     if not settings.file_download_enabled:
-        return _error_response(404, "download_disabled", "File downloads are disabled")
+        return error_response(404, "download_disabled", "File downloads are disabled")
 
     with _STORE_LOCK:
         store = _read_store_locked()
         link = store.get("links", {}).get(token)
         if not link:
-            return _error_response(404, "download_not_found", "Link not found")
+            return error_response(404, "download_not_found", "Link not found")
 
         now = _now()
         if float(link.get("expires_at", 0)) <= now:
             _remove_snapshot(link)
             store.get("links", {}).pop(token, None)
             _write_store_locked(store)
-            return _error_response(410, "download_expired", "Link has expired")
+            return error_response(410, "download_expired", "Link has expired")
 
         max_downloads = int(link.get("max_downloads", 0))
         downloads = int(link.get("downloads", 0))
@@ -375,7 +375,7 @@ def _claim_download(
             _remove_snapshot(link)
             store.get("links", {}).pop(token, None)
             _write_store_locked(store)
-            return _error_response(410, "download_exhausted", "Link has reached its use limit")
+            return error_response(410, "download_exhausted", "Link has reached its use limit")
 
         try:
             path = _snapshot_path(link)
@@ -383,7 +383,7 @@ def _claim_download(
         except (FileNotFoundError, OSError, PermissionError, ValueError):
             store.get("links", {}).pop(token, None)
             _write_store_locked(store)
-            return _error_response(
+            return error_response(
                 404,
                 "download_missing",
                 "The shared file snapshot no longer exists",
@@ -396,7 +396,7 @@ def _claim_download(
             handle.close()
             store.get("links", {}).pop(token, None)
             _write_store_locked(store)
-            return _error_response(
+            return error_response(
                 410,
                 "download_changed",
                 "The target file changed after the link was created",
@@ -408,7 +408,7 @@ def _claim_download(
             and size > settings.file_download_max_file_bytes
         ):
             handle.close()
-            return _error_response(
+            return error_response(
                 403,
                 "download_too_large",
                 "The target file exceeds the configured size limit",
@@ -443,7 +443,7 @@ def _ascii_disposition_filename(filename: str) -> str:
     return fallback or "download"
 
 
-def _content_disposition(filename: str, *, inline: bool = False) -> str:
+def content_disposition(filename: str, *, inline: bool = False) -> str:
     fallback = _ascii_disposition_filename(filename)
     encoded = quote(filename, safe="")
     disposition = "inline" if inline else "attachment"
@@ -481,7 +481,7 @@ async def download_endpoint(request: Request) -> Response:
     inline = bool(link.get("inline", False))
     headers = {
         "Cache-Control": "private, no-store",
-        "Content-Disposition": _content_disposition(filename, inline=inline),
+        "Content-Disposition": content_disposition(filename, inline=inline),
         "Content-Length": str(os.fstat(handle.fileno()).st_size),
         "X-Content-Type-Options": "nosniff",
     }
