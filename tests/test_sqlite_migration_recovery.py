@@ -224,8 +224,8 @@ def test_webui_schema_upgrade_preserves_terminal_runs_and_schedule_defaults(tmp_
             assert db.execute('SELECT unread_marker FROM conversations WHERE id=?',
                               (finished.conversation_id,)).fetchone()[0] is None
             response_index = db.execute(
-                "SELECT ii.name FROM pragma_index_list('runs') il "
-                "JOIN pragma_index_info(il.name) ii ON ii.seqno=0 "
-                "WHERE il.name='idx_runs_response_message'",
+                "SELECT sql FROM sqlite_master WHERE type='index' "
+                "AND name='idx_runs_response_message'",
             ).fetchone()
-            assert response_index is not None and response_index['name'] is None
+            assert response_index is not None
+            assert response_index['sql'].endswith('WHERE json_valid(state)')

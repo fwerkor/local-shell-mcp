@@ -49,29 +49,58 @@ def response_attachments(db, owner: str, message_ids):
     # call. The SSE event is persisted in the owning generation, so replay it
     # from that trusted event log instead of unverified message metadata.
     memory_rows = db.execute(
-        "SELECT e.data,r.conversation_id,json_extract(r.state,'$.responseMessageId') AS response_message_id "
-        # CROSS JOIN pins target responses -> their conversation -> their event
-        # log. Neither the owner's other runs nor unrelated event rows should
-        # be read to open one conversation's history.
+        "SELECT e.seq,e.data,r.conversation_id,"
+        "json_extract(r.state,'$.responseMessageId') AS response_message_id "
         "FROM runs r CROSS JOIN conversations c ON c.id=r.conversation_id "
-        "CROSS JOIN generation_events e ON e.run_id=r.id WHERE c.owner=? AND "
-        "json_extract(r.state,'$.responseMessageId') IN (" + ",".join("?" for _ in ids) + ") "
+        "CROSS JOIN generation_events e ON e.run_id=r.id "
+        "WHERE c.owner=? AND json_valid(r.state) "
+        "AND json_extract(r.state,'$.responseMessageId') IN (" + ",".join("?" for _ in ids) + ") "
         "AND json_extract(e.data,'$.event')='attachment' "
         "AND json_extract(e.data,'$.data.type')='memory' ORDER BY e.seq",
         (owner, *ids),
     ).fetchall()
-    for row in memory_rows:
-        event = json.loads(row['data'])
-        value = event.get('data')
-        if (not isinstance(value, dict) or not isinstance(value.get('memory'), dict)
-                or value.get('messageId') != row['response_message_id']
-                or value.get('conversationId') != row['conversation_id']):
+    # Partial indexes exclude malformed legacy state. Only databases that
+    # actually contain such rows need the old owner-history fallback scan.
+    # json_valid filters before SQLite can evaluate the JSON path expression.
+    if db.execute("SELECT 1 FROM runs WHERE NOT json_valid(state) LIMIT 1").fetchone():
+        memory_rows.extend(db.execute(
+            "SELECT e.seq,e.data,r.conversation_id,r.state AS legacy_state,"
+            "NULL AS response_message_id "
+            "FROM runs r JOIN conversations c ON c.id=r.conversation_id "
+            "JOIN generation_events e ON e.run_id=r.id "
+            "WHERE c.owner=? AND NOT json_valid(r.state) "
+            "AND json_extract(e.data,'$.event')='attachment' "
+            "AND json_extract(e.data,'$.data.type')='memory' ORDER BY e.seq",
+            (owner,),
+        ).fetchall())
+    for row in sorted(memory_rows, key=lambda row: row["seq"]):
+        event = json.loads(row["data"])
+        value = event.get("data")
+        if not isinstance(value, dict) or not isinstance(value.get("memory"), dict):
+            continue
+        response_id = row["response_message_id"]
+        # sqlite3.Row membership tests values, unlike a dict's key membership.
+        if "legacy_state" in row.keys():  # noqa: SIM118
+            requested = set(ids)
+            # Recover only a complete response id immediately before the next
+            # valid JSON token. Skip truncated or escaped legacy state rather
+            # than interpreting arbitrary text as an identity.
+            state = row["legacy_state"]
+            prefix = '{"responseMessageId":"'
+            if not state.startswith(prefix):
+                continue
+            response_id, separator, _ = state[len(prefix):].partition('"')
+            if not separator or response_id not in requested or any(
+                ord(char) < 0x20 for char in response_id
+            ):
+                continue
+        if value.get("messageId") != response_id or value.get("conversationId") != row["conversation_id"]:
             continue
         # Old automatic-memory events mistakenly set toolCallId despite no
         # matching visible tool call. Keep them displayable after a reload.
         artifact = dict(value)
-        artifact.pop('toolCallId', None)
-        collected[row['response_message_id']].append(artifact)
+        artifact.pop("toolCallId", None)
+        collected[response_id].append(artifact)
     return collected
 
 

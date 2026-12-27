@@ -105,6 +105,21 @@ def test_response_attachments_lookup_starts_at_requested_runs(workspace):
         "responseMessageId": "sibling-response",
     }})
     with workspace.connect() as sql:
+        # Malformed legacy state remains writable and outside the JSON index.
+        sql.execute(
+            "INSERT INTO runs(id,conversation_id,status,state) VALUES('broken',?,'complete','{broken')",
+            (selected.conversation_id,),
+        )
+        sql.execute(
+            "INSERT INTO generation_events(run_id,data) VALUES('broken',?)",
+            (json.dumps({"event": "attachment", "data": {
+                "type": "memory", "memory": {"key": "legacy"},
+                "messageId": "legacy-response", "conversationId": selected.conversation_id,
+            }}),),
+        )
+        sql.execute(
+            "UPDATE runs SET state='{\"responseMessageId\":\"legacy-response\"' WHERE id='broken'",
+        )
         sql.execute(
             "UPDATE runs SET state=json_set(state,'$.siblingResponseMessageId',?) WHERE id=?",
             ("sibling-response", selected.run_id),
@@ -117,7 +132,7 @@ def test_response_attachments_lookup_starts_at_requested_runs(workspace):
             "SELECT e.data,r.conversation_id,"
             "json_extract(r.state,'$.responseMessageId') AS response_message_id "
             "FROM runs r CROSS JOIN conversations c ON c.id=r.conversation_id "
-            "CROSS JOIN generation_events e ON e.run_id=r.id WHERE c.owner=? AND "
+            "CROSS JOIN generation_events e ON e.run_id=r.id WHERE c.owner=? AND json_valid(r.state) AND "
             "json_extract(r.state,'$.responseMessageId') IN (?) "
             "AND json_extract(e.data,'$.event')='attachment' "
             "AND json_extract(e.data,'$.data.type')='memory' ORDER BY e.seq"
@@ -134,6 +149,11 @@ def test_response_attachments_lookup_starts_at_requested_runs(workspace):
         assert response_attachments(
             sql, "alice", [selected.response_message_id],
         ) == {selected.response_message_id: [artifact["data"]]}
+        assert response_attachments(sql, "alice", ["legacy-response"]) == {
+            "legacy-response": [{"type": "memory", "memory": {"key": "legacy"},
+                                 "messageId": "legacy-response",
+                                 "conversationId": selected.conversation_id}],
+        }
         assert response_attachments(
             sql, "bob", [selected.response_message_id],
         ) == {selected.response_message_id: []}

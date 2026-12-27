@@ -799,14 +799,22 @@ class SQLiteDatabase:
             # lookup key. Repair a legacy same-named index as well: IF NOT
             # EXISTS alone would silently retain an unusable query plan.
             response_index = db.execute(
-                "SELECT ii.name FROM pragma_index_list('runs') il "
-                "JOIN pragma_index_info(il.name) ii ON ii.seqno=0 "
-                "WHERE il.name='idx_runs_response_message'",
+                "SELECT sql FROM sqlite_master WHERE type='index' "
+                "AND name='idx_runs_response_message'",
             ).fetchone()
-            if response_index is not None and response_index["name"] is not None:
-                db.execute("DROP INDEX idx_runs_response_message")
+            expected_index = (
+                "CREATE INDEX idx_runs_response_message "
+                "ON runs(json_extract(state,'$.responseMessageId')) WHERE json_valid(state)"
+            )
+            if response_index is not None:
+                actual_index = " ".join(response_index["sql"].split()).replace("IF NOT EXISTS ", "")
+                if actual_index != expected_index:
+                    db.execute("DROP INDEX idx_runs_response_message")
+            # Do not make malformed legacy run state a new write constraint.
+            # SQLite checks json_valid before the indexed expression, so legacy
+            # rows outside the index retain their previous read/write behavior.
             db.execute("CREATE INDEX IF NOT EXISTS idx_runs_response_message "
-                       "ON runs(json_extract(state,'$.responseMessageId'))")
+                       "ON runs(json_extract(state,'$.responseMessageId')) WHERE json_valid(state)")
             # Source event-driven completion readiness: committing a parent
             # turn or durable child terminal row clears its waiting backoff in
             # the SAME transaction. No cross-process in-memory wake event.
