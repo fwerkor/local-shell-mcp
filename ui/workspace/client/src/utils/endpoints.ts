@@ -13,7 +13,6 @@ import {
 import type * as t from 'librechat-data-provider';
 import type { LocalizeFunction } from '~/common';
 import { getTimestampedValue } from './timestamps';
-import { getAgentAvatarUrl } from './agents';
 
 /**
  * Clears model for non-ephemeral agent conversations.
@@ -598,8 +597,7 @@ export function getSpecAgentAvatarURL(
     return undefined;
   }
 
-  /** Agents persist `avatar` as either a URL string or an object. */
-  return getAgentAvatarUrl(agentsMap?.[agentId]) ?? undefined;
+  return undefined;
 }
 
 /**

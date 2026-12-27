@@ -6,7 +6,7 @@ import type {
   TAssistantsMap,
   TEndpointsConfig,
 } from 'librechat-data-provider';
-import { getAgentAvatarUrl, getIconEndpoint } from '~/utils';
+import { getIconEndpoint } from '~/utils';
 import ConvoIconURL from '~/components/Endpoints/ConvoIconURL';
 import MinimalIcon from '~/components/Endpoints/MinimalIcon';
 import { resolveProviderIcon } from '~/hooks/Endpoint';
@@ -43,7 +43,7 @@ export default function EndpointIcon({
   const assistant = isAssistantsEndpoint(endpoint)
     ? assistantMap?.[endpoint]?.[conversation?.assistant_id ?? '']
     : null;
-  const agentAvatar = getAgentAvatarUrl(agent) ?? '';
+  const agentAvatar = '';
   const agentName = agent?.name ?? '';
   const assistantAvatar = (assistant && (assistant.metadata?.avatar as string)) || '';
   const assistantName = assistant && (assistant.name ?? '');

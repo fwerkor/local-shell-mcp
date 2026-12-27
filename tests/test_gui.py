@@ -1270,13 +1270,14 @@ def test_controller_gui_staging_rejects_symlink(tmp_path, monkeypatch):
 @pytest.mark.asyncio
 async def test_copy_remote_gui_temp_rejects_oversized_source_before_transfer(monkeypatch):
     import local_shell_mcp.tools as tools
+    from local_shell_mcp.image_ops import MAX_VIEW_IMAGE_BYTES
 
     async def remote_transfer(_machine, tool, _args, timeout_s=None):
         del timeout_s
         assert tool == "transfer_gui_temp_stat"
         return {
             "type": "file",
-            "size": tools.MAX_VIEW_IMAGE_BYTES + 1,
+            "size": MAX_VIEW_IMAGE_BYTES + 1,
             "path": "gui.png",
         }
 

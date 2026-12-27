@@ -55,11 +55,11 @@ from .gui.limits import (
     bounded_window,
 )
 from .image_ops import (
-    MAX_VIEW_IMAGE_BYTES,
     ImageFile,
     assert_view_image_size,
     detect_image_type,
     read_image,
+    read_image_bytes,
 )
 from .jobs import (
     JOB_LIST_DEFAULT_LIMIT,
@@ -3059,22 +3059,7 @@ def _gui_temp_path(path: str, *, must_exist: bool) -> Path:
 
 
 def _read_gui_temp_image(path: str) -> ImageFile:
-    resolved = _gui_temp_path(path, must_exist=True)
-    if not resolved.is_file():
-        raise IsADirectoryError(str(resolved))
-    expected_size = resolved.stat().st_size
-    assert_view_image_size(expected_size)
-    with resolved.open("rb") as handle:
-        data = handle.read(MAX_VIEW_IMAGE_BYTES + 1)
-    assert_view_image_size(len(data))
-    image_format, mime_type = detect_image_type(data[:16])
-    return ImageFile(
-        path=relative_display(resolved),
-        data=data,
-        format=image_format,
-        mime_type=mime_type,
-        size=len(data),
-    )
+    return read_image_bytes(_gui_temp_path(path, must_exist=True))
 
 
 def _delete_gui_temp_file(path: str) -> None:
