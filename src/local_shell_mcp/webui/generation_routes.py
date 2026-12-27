@@ -864,6 +864,10 @@ async def _admit_generation(request: Request, payload: dict, *, compaction_recei
     try:
         if isinstance(payload.get('text'), str):
             validate_message_submission(payload['text'], filters)
+        from .steering import normalize_quotes
+
+        for quote in normalize_quotes(payload.get('quotes')):
+            validate_message_submission(quote, filters)
         # History prefers structured content parts to the top-level text.
         # Enforce the same submission policy before the run is admitted.
         projected_text_parts = []
@@ -897,7 +901,9 @@ async def _admit_generation(request: Request, payload: dict, *, compaction_recei
     scopes, grant_expires = _request_grant(request)
     try:
         profile = provider_config(kind, model)
-        result, fresh = _generation_store().begin(owner, payload, agent, protocol_version=protocol)
+        result, fresh = _generation_store().begin(
+            owner, {**payload, "quotes": normalize_quotes(payload.get("quotes"))},
+            agent, protocol_version=protocol)
     except GenerationConflict as exc:
         if compaction_receipt:
             return _active_compaction_receipt(owner, exc.existing)

@@ -301,7 +301,12 @@ def test_terminal_content_preserves_completed_tool_before_later_steer_and_text(a
 
 
 @pytest.mark.asyncio
-async def test_structured_content_must_pass_submission_policy_before_admission(active_generation, monkeypatch):
+@pytest.mark.parametrize('payload', [
+    {'content': [{'type': 'text', 'text': 'Bearer secret-token'}]},
+    {'quotes': ['Bearer secret-token']},
+])
+async def test_structured_content_and_quotes_must_pass_submission_policy_before_admission(
+        active_generation, monkeypatch, payload):
     import httpx
     from starlette.applications import Starlette
     from starlette.routing import Route
@@ -318,8 +323,7 @@ async def test_structured_content_must_pass_submission_policy_before_admission(a
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                  base_url='http://test') as client:
         response = await client.post('/chat', json={
-            'text': 'safe title', 'model': 'example',
-            'content': [{'type': 'text', 'text': 'Bearer secret-token'}]})
+            'text': 'safe title', 'model': 'example', **payload})
     assert response.status_code == 400
     assert response.json()['error'] == 'content_filter_block'
     with db.connect() as conn:

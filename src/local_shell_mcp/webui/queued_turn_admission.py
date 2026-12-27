@@ -86,7 +86,7 @@ async def admit_next(owner: str, conversation_id: str, *, predecessor_created_at
 
     from .generation_routes import _database, _generation_store, _start_task
     from .generations import GenerationConflict
-    from .queued_turns import QueuedTurnStore, merged_text
+    from .queued_turns import QueuedTurnStore
 
     database = _database()
     store = QueuedTurnStore(database)
@@ -145,10 +145,8 @@ async def admit_next(owner: str, conversation_id: str, *, predecessor_created_at
         validate_agent_instructions(str((agent or {}).get("instructions") or ""), filters)
 
         payload: dict[str, Any] = {
-            # begin() persists only `text`, so a queued quote must be folded in
-            # here exactly as the steer path does. Passing `quotes` through
-            # would silently drop the user's quoted selection.
-            "text": merged_text(text, quotes),
+            "text": text,
+            "quotes": quotes,
             "conversationId": row["conversation_id"],
             "parentMessageId": row["parent_message_id"],
             "endpoint": convo["endpoint"] or "agents",

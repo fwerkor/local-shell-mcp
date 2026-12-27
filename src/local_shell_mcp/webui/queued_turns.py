@@ -33,8 +33,6 @@ from typing import Any
 QUEUE_LIMIT = 10
 MAX_TEXT_LENGTH = 16000
 MAX_FILES = 10
-MAX_QUOTES = 10
-MAX_QUOTE_LENGTH = 1500
 MAX_CLIENT_REQUEST_ID = 128
 MAX_IDS = 100
 MAX_SKILLS = 20
@@ -119,17 +117,11 @@ def _sanitized_files(value: Any) -> list[dict]:
 
 
 def _sanitized_quotes(value: Any) -> list[str]:
-    if value is None:
-        return []
-    if not isinstance(value, list):
+    if value is not None and not isinstance(value, list):
         raise QueuedTurnRejection(400, "INVALID_QUOTES")
-    result: list[str] = []
-    for item in value:
-        if isinstance(item, str) and item.strip():
-            result.append(item.strip()[:MAX_QUOTE_LENGTH])
-            if len(result) == MAX_QUOTES:
-                break
-    return result
+    from .steering import normalize_quotes
+
+    return normalize_quotes(value)
 
 
 def _sanitized_skills(value: Any) -> list[str]:
@@ -251,7 +243,9 @@ class QueuedTurnStore:
             ).fetchone()
             if existing is not None:
                 # A retried POST must return its original row, never a second one.
-                if existing["text"] != text or _loads(existing["files"], []) != files:
+                if (existing["text"] != text or _loads(existing["files"], []) != files
+                        or _loads(existing["quotes"], []) != quotes
+                        or _loads(existing["manual_skills"], []) != skills):
                     raise QueuedTurnRejection(409, "QUEUED_TURN_IDEMPOTENCY_CONFLICT")
                 return {"receipt": self.receipt(existing), "replayed": True,
                         "capability": self.capability(protocol_version=protocol_version)}

@@ -14,6 +14,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 from .storage import _json, _now
 
@@ -32,7 +33,7 @@ class SteerRejection(Exception):
         super().__init__(code)
 
 
-def _quotes(raw) -> list[str]:
+def normalize_quotes(raw: Any) -> list[str]:
     """Bound excerpts in the same structural shape as source quote normalization."""
     if not isinstance(raw, list):
         return []
@@ -134,7 +135,7 @@ class SteeringStore:
         if client_id is not None and (not isinstance(client_id, str) or not CLIENT_ID_PATTERN.fullmatch(client_id)):
             raise SteerRejection(400, "INVALID_CLIENT_STEER_ID")
         files = _sanitized_files(body.get("files"))
-        quotes = _quotes(body.get("quotes"))
+        quotes = normalize_quotes(body.get("quotes"))
         # Steering is another provider-bound user submission. Apply the same
         # content_part policy before any durable queue or idempotency claim.
         from .content_filters import ContentFilterBlocked, validate_message_submission
