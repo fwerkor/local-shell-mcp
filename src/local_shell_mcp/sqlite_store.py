@@ -306,6 +306,8 @@ CREATE TABLE IF NOT EXISTS generation_events (
 );
 CREATE INDEX IF NOT EXISTS idx_generation_events_run ON generation_events(run_id,seq);
 CREATE INDEX IF NOT EXISTS idx_runs_conversation ON runs(conversation_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_response_message
+    ON runs(json_extract(state,'$.responseMessageId'));
 -- Detached subagent tasks are persisted at creation, before any child model/tool
 -- execution. One task lease has one child generation and belongs to one trusted
 -- owner + parent conversation; a thread can have multiple sequential leases.
@@ -793,6 +795,26 @@ class SQLiteDatabase:
                        "AND status IN ('complete','aborted','error','interrupted')")
             db.execute("CREATE INDEX IF NOT EXISTS idx_event_deliveries_run "
                        "ON agent_event_deliveries(run_id,status)")
+            # History attachment reads use this expression as their first
+            # lookup key. Repair a legacy same-named index as well: IF NOT
+            # EXISTS alone would silently retain an unusable query plan.
+            response_index = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='index' "
+                "AND name='idx_runs_response_message'",
+            ).fetchone()
+            expected_index = (
+                "CREATE INDEX idx_runs_response_message "
+                "ON runs(json_extract(state,'$.responseMessageId')) WHERE json_valid(state)"
+            )
+            if response_index is not None:
+                actual_index = " ".join(response_index["sql"].split()).replace("IF NOT EXISTS ", "")
+                if actual_index != expected_index:
+                    db.execute("DROP INDEX idx_runs_response_message")
+            # Do not make malformed legacy run state a new write constraint.
+            # SQLite checks json_valid before the indexed expression, so legacy
+            # rows outside the index retain their previous read/write behavior.
+            db.execute("CREATE INDEX IF NOT EXISTS idx_runs_response_message "
+                       "ON runs(json_extract(state,'$.responseMessageId')) WHERE json_valid(state)")
             # Source event-driven completion readiness: committing a parent
             # turn or durable child terminal row clears its waiting backoff in
             # the SAME transaction. No cross-process in-memory wake event.
