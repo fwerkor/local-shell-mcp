@@ -142,6 +142,18 @@ def test_quotes_prefix_structured_user_content_without_mutating_display_parts(da
     }
     assert content == [{"type": "text", "text": "Structured prompt"}]
 
+    # Mixed text/media stays a content-part list, with the excerpts in one
+    # additional text part rather than a second copy in the typed text part.
+    rich = [{"type": "text", "text": "Inspect this"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,c3R1Yg=="}}]
+    rich_run, _ = store.begin("alice", {
+        "text": "Inspect this", "content": rich, "quotes": ["Image context"],
+    })
+    assert store.history("alice", rich_run.conversation_id,
+                         message_id=rich_run.user_message_id)[-1]["content"] == [
+        {"type": "text", "text": "> Image context\n\n"}, *rich,
+    ]
+
 
 def test_followup_updates_conversation_model_without_recreating_chat(database):
     from local_shell_mcp.webui.storage import WorkspaceRepository
