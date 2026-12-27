@@ -3160,5 +3160,16 @@
   "com_lsm_channel_oauth_flow_expired": "Platnosť autorizácie vypršala. Začnite znova.",
   "com_lsm_channel_oauth_poll_failed": "Stav autorizácie sa nepodarilo overiť. Opakujeme pokus…",
   "com_lsm_channel_plugin_reserved_name": "Tento názov kanála je vyhradený. Vyberte iný, napríklad OpenAI-Codex.",
-  "com_lsm_channel_plugin_duplicate_name": "Tento názov kanála už existuje. Vyberte iný."
+  "com_lsm_channel_plugin_duplicate_name": "Tento názov kanála už existuje. Vyberte iný.",
+  "com_ui_plan_title": "Plan",
+  "com_ui_plan_steps": "Plan steps",
+  "com_ui_plan_objective": "Objective",
+  "com_ui_plan_progress": "{{completed}} of {{total}} steps complete",
+  "com_ui_plan_progress_short": "{{completed}} / {{total}} steps",
+  "com_ui_plan_status_active": "In progress",
+  "com_ui_plan_status_blocked": "Paused",
+  "com_ui_plan_status_completed": "Completed",
+  "com_ui_plan_status_cancelled": "Cancelled",
+  "com_ui_plan_step_active": "Current",
+  "com_ui_escape_key": "Escape"
 }

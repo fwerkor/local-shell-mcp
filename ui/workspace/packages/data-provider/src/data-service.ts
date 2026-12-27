@@ -1071,6 +1071,10 @@ export function getBackgroundTasks(conversationId: string): Promise<t.Background
   return request.get(endpoints.backgroundTasks(conversationId));
 }
 
+export function getChatPlan(conversationId: string): Promise<t.ChatPlanView> {
+  return request.get(endpoints.chatPlan(conversationId));
+}
+
 export function cancelBackgroundTasks(
   conversationId: string,
   body: t.BackgroundTaskCancelRequest,

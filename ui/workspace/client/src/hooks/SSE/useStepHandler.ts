@@ -46,6 +46,7 @@ import {
 import { isAskUserQuestionPart, isAnsweredAskUserQuestionPart } from '~/utils/approval';
 import { MESSAGE_UPDATE_INTERVAL } from '~/common';
 import { isMemoryToolMutation } from '~/utils/memory';
+import { isPlanToolCall } from '~/components/Chat/Plans/planUpdates';
 
 type TUseStepHandler = {
   announcePolite: (options: AnnounceOptions) => void;
@@ -62,6 +63,7 @@ type TUseStepHandler = {
   onSkillAuthoringComplete?: () => void;
   onMemoryChange?: () => void;
   onSubagentIndexChange?: (conversationId: string) => void;
+  onPlanChange?: (conversationId: string) => void;
 };
 
 const toolTimingKey = (stepId: string, callId: string) => `${stepId}\u0000${callId}`;
@@ -233,6 +235,7 @@ export default function useStepHandler({
   onSkillAuthoringComplete,
   onMemoryChange,
   onSubagentIndexChange,
+  onPlanChange,
 }: TUseStepHandler) {
   const subagentStore = useStore();
   const toolCallIdMap = useRef(new Map<string, string | undefined>());
@@ -984,10 +987,14 @@ export default function useStepHandler({
 
       if (stepEvent.event === 'on_goal_continuation') {
         const { id, index, runId } = stepEvent.data;
-        const response = messageMap.current.get(runId) ??
-          messages.find((message) => message.messageId === runId);
+        const response =
+          messageMap.current.get(runId) ?? messages.find((message) => message.messageId === runId);
         if (!response || !Number.isInteger(index) || index < 0) return;
-        const content = insertGoalContinuation(response.content ?? [], id, index + editPrefixOffset);
+        const content = insertGoalContinuation(
+          response.content ?? [],
+          id,
+          index + editPrefixOffset,
+        );
         if (content === response.content) return;
         const updated = { ...response, content };
         messageMap.current.set(runId, updated);
@@ -1551,6 +1558,14 @@ export default function useStepHandler({
         if (isMemoryToolMutation(result.tool_call)) {
           onMemoryChange?.();
         }
+        if (isPlanToolCall(result.tool_call)) {
+          const conversationId = [
+            submission?.userMessage?.conversationId,
+            submission?.initialResponse?.conversationId,
+            submission?.conversation?.conversationId,
+          ].find((id) => id && id !== Constants.NEW_CONVO && id !== Constants.PENDING_CONVO);
+          if (conversationId) onPlanChange?.(conversationId);
+        }
 
         const { id: stepId } = result;
         const completedCallId = result.tool_call?.id;
@@ -1833,6 +1848,7 @@ export default function useStepHandler({
       getCurrentMessages,
       applySubagentUpdate,
       onSubagentIndexChange,
+      onPlanChange,
       setSandboxStarting,
       clearSandboxStarting,
       applyPtcToolCall,

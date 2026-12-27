@@ -3160,5 +3160,16 @@
   "com_lsm_context_copy_image": "复制图片地址",
   "com_lsm_context_open_image": "在新标签页打开图片",
   "com_lsm_context_copy_page": "复制页面链接",
-  "com_lsm_context_copy_selection": "复制选中文本"
+  "com_lsm_context_copy_selection": "复制选中文本",
+  "com_ui_plan_title": "计划",
+  "com_ui_plan_steps": "计划步骤",
+  "com_ui_plan_objective": "目标",
+  "com_ui_plan_progress": "已完成 {{completed}} / {{total}} 个步骤",
+  "com_ui_plan_progress_short": "{{completed}} / {{total}} 个步骤",
+  "com_ui_plan_status_active": "进行中",
+  "com_ui_plan_status_blocked": "已暂停",
+  "com_ui_plan_status_completed": "已完成",
+  "com_ui_plan_status_cancelled": "已取消",
+  "com_ui_plan_step_active": "当前",
+  "com_ui_escape_key": "Escape"
 }

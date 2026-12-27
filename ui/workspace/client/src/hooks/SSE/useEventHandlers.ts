@@ -614,6 +614,12 @@ export default function useEventHandlers({
     },
     [queryClient],
   );
+  const onPlanChange = useCallback(
+    (conversationId: string) => {
+      void queryClient.invalidateQueries([QueryKeys.chatPlan, conversationId]);
+    },
+    [queryClient],
+  );
   const {
     stepHandler,
     clearStepMaps,
@@ -632,6 +638,7 @@ export default function useEventHandlers({
     onSkillAuthoringComplete,
     onMemoryChange,
     onSubagentIndexChange,
+    onPlanChange,
   });
   const attachmentHandler = useAttachmentHandler(queryClient);
 

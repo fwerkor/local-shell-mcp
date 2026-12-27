@@ -3160,5 +3160,16 @@
   "com_lsm_channel_oauth_flow_expired": "Auktoriseringen har löpt ut. Börja om.",
   "com_lsm_channel_oauth_poll_failed": "Det gick inte att kontrollera auktoriseringsstatusen. Försöker igen…",
   "com_lsm_channel_plugin_reserved_name": "Kanalnamnet är reserverat. Välj ett annat, till exempel OpenAI-Codex.",
-  "com_lsm_channel_plugin_duplicate_name": "Kanalnamnet finns redan. Välj ett annat."
+  "com_lsm_channel_plugin_duplicate_name": "Kanalnamnet finns redan. Välj ett annat.",
+  "com_ui_plan_title": "Plan",
+  "com_ui_plan_steps": "Plan steps",
+  "com_ui_plan_objective": "Objective",
+  "com_ui_plan_progress": "{{completed}} of {{total}} steps complete",
+  "com_ui_plan_progress_short": "{{completed}} / {{total}} steps",
+  "com_ui_plan_status_active": "In progress",
+  "com_ui_plan_status_blocked": "Paused",
+  "com_ui_plan_status_completed": "Completed",
+  "com_ui_plan_status_cancelled": "Cancelled",
+  "com_ui_plan_step_active": "Current",
+  "com_ui_escape_key": "Escape"
 }

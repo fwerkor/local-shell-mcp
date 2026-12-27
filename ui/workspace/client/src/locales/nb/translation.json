@@ -3160,5 +3160,16 @@
   "com_lsm_channel_oauth_flow_expired": "Autoriseringen er utløpt. Start på nytt.",
   "com_lsm_channel_oauth_poll_failed": "Kunne ikke sjekke autoriseringsstatusen. Prøver igjen…",
   "com_lsm_channel_plugin_reserved_name": "Dette kanalnavnet er reservert. Velg et annet, for eksempel OpenAI-Codex.",
-  "com_lsm_channel_plugin_duplicate_name": "Dette kanalnavnet finnes allerede. Velg et annet."
+  "com_lsm_channel_plugin_duplicate_name": "Dette kanalnavnet finnes allerede. Velg et annet.",
+  "com_ui_plan_title": "Plan",
+  "com_ui_plan_steps": "Plan steps",
+  "com_ui_plan_objective": "Objective",
+  "com_ui_plan_progress": "{{completed}} of {{total}} steps complete",
+  "com_ui_plan_progress_short": "{{completed}} / {{total}} steps",
+  "com_ui_plan_status_active": "In progress",
+  "com_ui_plan_status_blocked": "Paused",
+  "com_ui_plan_status_completed": "Completed",
+  "com_ui_plan_status_cancelled": "Cancelled",
+  "com_ui_plan_step_active": "Current",
+  "com_ui_escape_key": "Escape"
 }

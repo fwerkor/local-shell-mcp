@@ -93,6 +93,7 @@ export enum QueryKeys {
   parentSubagents = 'parentSubagents',
   subagentThread = 'subagentThread',
   backgroundTasks = 'backgroundTasks',
+  chatPlan = 'chatPlan',
   codeEnvironments = 'codeEnvironments',
   agentQueuedTurns = 'agentQueuedTurns',
   /* Combined Pinned-section display order (favorites + pinned chats) */

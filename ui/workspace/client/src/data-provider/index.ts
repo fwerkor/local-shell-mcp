@@ -12,6 +12,7 @@ export * from './Projects';
 export * from './Schedules';
 export * from './Subagents';
 export * from './BackgroundTasks';
+export * from './Plans';
 export * from './Tools';
 export * from './connection';
 export * from './Favorites';

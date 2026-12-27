@@ -3160,5 +3160,16 @@
   "com_lsm_channel_oauth_flow_expired": "Autorizācijas termiņš ir beidzies. Sāciet no jauna.",
   "com_lsm_channel_oauth_poll_failed": "Neizdevās pārbaudīt autorizācijas statusu. Mēģinām vēlreiz…",
   "com_lsm_channel_plugin_reserved_name": "Šis kanāla nosaukums ir rezervēts. Izvēlieties citu, piemēram, OpenAI-Codex.",
-  "com_lsm_channel_plugin_duplicate_name": "Šis kanāla nosaukums jau pastāv. Izvēlieties citu."
+  "com_lsm_channel_plugin_duplicate_name": "Šis kanāla nosaukums jau pastāv. Izvēlieties citu.",
+  "com_ui_plan_title": "Plan",
+  "com_ui_plan_steps": "Plan steps",
+  "com_ui_plan_objective": "Objective",
+  "com_ui_plan_progress": "{{completed}} of {{total}} steps complete",
+  "com_ui_plan_progress_short": "{{completed}} / {{total}} steps",
+  "com_ui_plan_status_active": "In progress",
+  "com_ui_plan_status_blocked": "Paused",
+  "com_ui_plan_status_completed": "Completed",
+  "com_ui_plan_status_cancelled": "Cancelled",
+  "com_ui_plan_step_active": "Current",
+  "com_ui_escape_key": "Escape"
 }
