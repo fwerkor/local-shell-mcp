@@ -3,13 +3,14 @@
 import httpx
 import pytest
 
-from local_shell_mcp.webui import agent_runtime, generation_routes
+from local_shell_mcp.webui import agent_runtime
 from local_shell_mcp.webui.agent_runtime import (
     AgentContext,
     AgentLoopState,
     ToolBatchOutput,
     run_agent_loop,
 )
+from local_shell_mcp.webui.error_diagnostics import generation_failure
 from local_shell_mcp.webui.providers import ModelToolCall, ProviderConfig
 
 
@@ -150,23 +151,19 @@ async def test_http_status_error_does_not_trigger_transport_retry(model_profile)
     assert attempts == 1
 
 
-def test_failure_details_are_actionable_and_do_not_echo_credentials(model_profile):
-    from types import SimpleNamespace
-
-    job = SimpleNamespace(run_id="run-123")
-    detail = generation_routes._generation_error_report(
-        httpx.RemoteProtocolError("Server disconnected without sending a response."),
-        job, model_profile)
+def test_failure_details_are_actionable_and_do_not_echo_credentials():
+    detail = generation_failure(
+        httpx.RemoteProtocolError("Server disconnected without sending a response."), "run-123")
     assert "RemoteProtocolError" in detail
-    assert "Server disconnected without sending a response" in detail
-    assert "model-x" in detail and "run-123" in detail
+    assert "upstream connection failed" in detail
+    assert "run-123" in detail
     assert "private-secret" not in detail
     unsafe = httpx.RemoteProtocolError("Authorization: Bearer private-secret")
-    hidden = generation_routes._generation_error_report(unsafe, job, model_profile)
+    hidden = generation_failure(unsafe, "run-123")
     assert "private-secret" not in hidden and "Authorization" not in hidden
     response = httpx.Response(429, request=httpx.Request("POST", "https://upstream.example/secret?key=private-secret"))
-    status = generation_routes._generation_error_report(
+    status = generation_failure(
         httpx.HTTPStatusError("Authorization: Bearer private-secret", request=response.request, response=response),
-        job, model_profile)
-    assert "HTTP 429" in status
+        "run-123")
+    assert "HTTP status: 429" in status
     assert "private-secret" not in status

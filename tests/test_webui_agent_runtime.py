@@ -339,17 +339,19 @@ async def test_repeated_empty_disconnects_fail_after_bounded_attempts(monkeypatc
 
 
 def test_provider_error_message_explains_failure_without_leaking_request_details():
-    from local_shell_mcp.webui.generation_routes import _safe_model_error
+    from local_shell_mcp.webui.error_diagnostics import generation_failure
 
     request = httpx.Request('POST', 'https://secret.invalid/chat?token=private',
                             headers={'authorization': 'Bearer private'})
     response = httpx.Response(503, request=request)
-    result = _safe_model_error(httpx.HTTPStatusError('secret upstream text',
-                                                     request=request, response=response))
-    assert 'HTTP 503' in result and 'HTTPStatusError' in result
+    result = generation_failure(httpx.HTTPStatusError('secret upstream text',
+                                                      request=request, response=response), 'run-test')
+    assert 'HTTP status: 503' in result and 'HTTPStatusError' in result
     assert 'secret' not in result and 'private' not in result
-    assert 'stream disconnected' in _safe_model_error(
-        httpx.RemoteProtocolError('internal proxy address and tokens'))
+    disconnected = generation_failure(
+        httpx.RemoteProtocolError('internal proxy address and tokens'), 'run-test')
+    assert 'upstream connection failed' in disconnected
+    assert 'internal proxy address' not in disconnected
 
 
 @pytest.mark.asyncio

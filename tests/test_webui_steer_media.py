@@ -14,6 +14,7 @@ from local_shell_mcp.sqlite_store import SQLiteDatabase
 from local_shell_mcp.webui import generation_routes
 from local_shell_mcp.webui.conversation_titles import PROMPT as TITLE_PROMPT
 from local_shell_mcp.webui.generations import GenerationStore
+from local_shell_mcp.webui.mcp_projection import openai_wire_messages
 from local_shell_mcp.webui.provider_multimodal import native_content_parts
 from local_shell_mcp.webui.provider_tool_protocols import native_messages
 from local_shell_mcp.webui.providers import ProviderConfig, _messages_for_google, stream_model
@@ -179,9 +180,7 @@ async def test_prior_steer_media_reencoded_without_persisting_binary(context, mo
 
 
 def test_openai_payload_strips_steering_metadata():
-    from local_shell_mcp.webui.providers import _openai_messages
-
-    payload = _openai_messages([{'role': 'user', 'source': 'steer',
+    payload = openai_wire_messages([{'role': 'user', 'source': 'steer',
         'files': [{'file_id': 'f1'}], 'content': 'Please correct the answer.'}])
     assert payload == [{'role': 'user', 'content': 'Please correct the answer.'}]
 

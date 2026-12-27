@@ -904,15 +904,6 @@ def _encode_archive_line_with_budget(
     return encoded, remaining_payload_bytes
 
 
-def _encode_archive_line(raw_line: bytes, record: dict[str, Any] | None) -> bytes:
-    encoded, _remaining_payload_bytes = _encode_archive_line_with_budget(
-        raw_line,
-        record,
-        _AUDIT_ARCHIVE_MAX_PAYLOAD_MATERIALIZATION_BYTES,
-    )
-    return encoded
-
-
 def _archive_metadata(
     *, key: str, start_ts: float, end_ts: float, records: int, raw_bytes: int, compressed_bytes: int
 ) -> dict[str, Any]:

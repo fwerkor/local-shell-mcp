@@ -310,10 +310,6 @@ def _handled_error(exc: Exception) -> CallToolResult:
     return _error_call_result(data, message)
 
 
-def _sync(coro):  # noqa: ANN001
-    return asyncio.get_event_loop().run_until_complete(coro)
-
-
 async def _tool_call(operation, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003
     try:
         result = operation(*args, **kwargs)
@@ -615,13 +611,6 @@ def _safe_audit_result(tool_name: str, value: Any) -> Any:
     sanitized = dict(serialized)
     sanitized.pop("meta", None)
     return sanitized
-
-
-def _audit_tool_arguments(args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "positional_count": len(args),
-        "keyword_args": _serialize_audit_value(kwargs),
-    }
 
 
 def _safe_audit_call_arguments(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -2743,9 +2732,6 @@ async def _execute_transfer_path(
         progress,
     )
     return {"type": source_type, **result}
-
-
-_transfer_path = _execute_transfer_path
 
 
 def _transfer_endpoint(machine: str | None, path: str) -> str:
