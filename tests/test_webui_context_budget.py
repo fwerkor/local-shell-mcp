@@ -677,6 +677,84 @@ async def test_auto_compaction_can_recover_after_more_than_three_failures(ctx, m
 
 
 @pytest.mark.asyncio
+async def test_summary_retries_cloudflare_timeout_during_fragment_recovery(ctx, monkeypatch):
+    from dataclasses import replace
+
+    from local_shell_mcp.webui.agent_runtime import AgentContext, AgentLoopState
+    from local_shell_mcp.webui.providers import ModelFinish, ModelUsage
+
+    # The large full-context attempt does not retry; its fragment still uses
+    # the ordinary transient-error retry budget.
+    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', (0, 0))
+    db, store, _, base_profile = ctx
+    profile = replace(base_profile, max_output_tokens=8192)
+    run, _ = store.begin('a', {'text': 'Keep the original history'})
+    original = [{'role': 'user', 'content': 'Keep this context'},
+                *_tool_exchange('large', 900000), {'role': 'assistant', 'content': 'Done'},
+                {'role': 'user', 'content': 'Start the next turn'}]
+    attempts = []
+
+    async def summarize(_profile, messages, **kwargs):
+        attempts.append((messages, kwargs['max_tokens']))
+        if len(attempts) == 1:
+            # Reasoning and visible output share the provider's completion cap.
+            # Never checkpoint the unterminated text from this attempt.
+            yield 'Uncommitted partial summary'
+            yield ModelUsage('openai', 817253, 8192, reasoning_tokens=5959)
+            yield ModelFinish('openai', 'length')
+            return
+        if len(attempts) == 2:
+            raise httpx.HTTPStatusError(
+                'Cloudflare gateway timeout', request=httpx.Request('POST', profile.url),
+                response=httpx.Response(524))
+        if len(attempts) == 3:
+            assert attempts[2][0] == attempts[1][0]
+        yield 'Complete checkpoint.'
+        yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop,
+                         profile=profile)
+    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 1000000}), list(original))
+    await runner._before_model(state)
+    assert len(attempts) >= 3
+    assert 'Complete checkpoint.' in state.messages[0]['content']
+    assert all(limit == 8192 for _, limit in attempts)
+    assert 'consecutive fragment' in attempts[1][0][0]['content']
+    assert called_summary(store, run.run_id)
+    with store.database.connect() as connection:
+        checkpoint = json.loads(connection.execute(
+            'SELECT state FROM runs WHERE id=?', (run.run_id,)).fetchone()[0])['summaryCheckpoint']
+    assert 'Uncommitted partial summary' not in str(checkpoint)
+
+
+@pytest.mark.asyncio
+async def test_summary_still_refuses_repeated_truncation(ctx, monkeypatch):
+    from local_shell_mcp.webui.compaction import SummaryResponseError
+    from local_shell_mcp.webui.providers import ModelFinish
+
+    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', (0, 0))
+    db, store, _, profile = ctx
+    run, _ = store.begin('a', {'text': 'Keep the original history'})
+    attempts = []
+
+    async def summarize(*args, **kwargs):
+        attempts.append(True)
+        yield 'Incomplete summary'
+        yield ModelFinish('openai', 'length')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop,
+                         profile=profile)
+    with pytest.raises(SummaryResponseError, match='truncated'):
+        await runner._summarize_history(
+            [{'role': 'user', 'content': 'Important context ' * 600}],
+            retained_tail=[], context_limit=1000000)
+    assert len(attempts) > 1
+    assert not called_summary(store, run.run_id)
+
+
+@pytest.mark.asyncio
 async def test_fragment_retry_keeps_completed_prefix(ctx, monkeypatch):
     monkeypatch.setattr(agent_runtime, "_MODEL_RETRY_DELAYS", (0,) * 8)
     db, store, _, profile = ctx
