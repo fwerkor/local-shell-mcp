@@ -317,6 +317,18 @@ async def generate_title(request: Request):
     return JSONResponse({"title": result.get("title") or "New chat", "conversationId": cid})
 
 
+async def conversation_plan(request: Request):
+    from .chat_goal import conversation_plan as read_plan
+
+    owner = _owner(request)
+    conversation_id = request.path_params["conversation_id"]
+    try:
+        plan = read_plan(_repo().database, owner, conversation_id)
+    except KeyError:
+        _not_found()
+    return JSONResponse({"conversationId": conversation_id, "plan": plan})
+
+
 def conversation_routes() -> list[Route]:
     return [
         Route("/api/convos/unread", conversation_unread, methods=["GET", "POST"]),
@@ -328,4 +340,5 @@ def conversation_routes() -> list[Route]:
         Route("/api/convos/duplicate", duplicate_conversation, methods=["POST"]),
         Route("/api/convos/fork", fork_conversation, methods=["POST"]),
         Route("/api/convos/gen_title/{conversation_id}", generate_title, methods=["GET"]),
+        Route("/api/convos/{conversation_id}/plan", conversation_plan, methods=["GET"]),
     ]

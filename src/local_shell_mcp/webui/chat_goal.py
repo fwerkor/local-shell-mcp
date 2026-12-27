@@ -71,6 +71,43 @@ def active_plan(database, owner: str, run_id: str) -> tuple[str, dict] | None:
     return session_id, plan
 
 
+def conversation_plan(database, owner: str, conversation_id: str) -> dict | None:
+    """Read only the plan explicitly adopted by a conversation's generation.
+
+    Keep the terminal snapshot readable after Chat pauses or finishes its goal.
+    Never guess from a session label or expose another conversation's plan.
+    """
+    with database.connect() as db:
+        if not db.execute(
+            "SELECT 1 FROM conversations WHERE id=? AND owner=?", (conversation_id, owner)
+        ).fetchone():
+            raise KeyError(conversation_id)
+        rows = db.execute(
+            "SELECT json_extract(state, '$.chatGoalSessionId') AS session_id, "
+            "json_extract(state, '$.chatGoalPlanId') AS plan_id "
+            "FROM runs WHERE conversation_id=? ORDER BY created_at DESC, rowid DESC",
+            (conversation_id,),
+        ).fetchall()
+    manager = get_session_runtime_manager()
+    for row in rows:
+        if not isinstance(row["session_id"], str) or not isinstance(row["plan_id"], str):
+            continue
+        try:
+            plan = manager.plan_state(row["session_id"], subject=owner)
+        except (KeyError, ValueError, PermissionError):
+            continue
+        if plan and plan["plan_id"] == row["plan_id"]:
+            return {
+                "planId": plan["plan_id"],
+                "objective": plan["objective"],
+                "status": plan["status"],
+                "steps": plan["steps"],
+                "note": plan.get("note"),
+                "updatedAt": plan["updated_at"],
+            }
+    return None
+
+
 def pause(database, owner: str, run_id: str, note: str) -> None:
     binding = _binding(database, owner, run_id, running_only=False)
     if not binding:

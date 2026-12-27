@@ -11,6 +11,7 @@ import { OpenSidebar, PresetsMenu, NewChat, HeaderMenu } from './Menus';
 import { TemporaryChat, TemporaryChatIndicator } from './TemporaryChat';
 import ModelSelector from './Menus/Endpoints/ModelSelector';
 import { BackgroundTasksButton } from './BackgroundTasks';
+import { PlanStatusButton } from './Plans';
 import { useGetStartupConfig } from '~/data-provider';
 import ExportAndShareMenu from './ExportAndShareMenu';
 import SubagentThreadLink from './SubagentThreadLink';
@@ -110,6 +111,13 @@ function Header({
         {!isNewChat && parentConversationId == null && (
           <BackgroundTasksButton
             key={routeConversationId}
+            conversationId={routeConversationId}
+            isSubmitting={isSubmitting}
+          />
+        )}
+        {!isNewChat && parentConversationId == null && (
+          <PlanStatusButton
+            key={`plan-${routeConversationId}`}
             conversationId={routeConversationId}
             isSubmitting={isSubmitting}
           />

@@ -147,6 +147,9 @@ export const backgroundTasks = (conversationId: string) =>
 export const backgroundTasksCancel = (conversationId: string) =>
   `${backgroundTasks(conversationId)}/cancel`;
 
+export const chatPlan = (conversationId: string) =>
+  `${conversationsRoot}/${encodeURIComponent(conversationId)}/plan`;
+
 export const genTitle = (conversationId: string) =>
   `${conversationsRoot}/gen_title/${encodeURIComponent(conversationId)}`;
 

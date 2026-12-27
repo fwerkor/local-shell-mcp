@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
+import httpx
 import pytest
+from starlette.applications import Starlette
 
 from local_shell_mcp.session_runtime import get_session_runtime_manager
 from local_shell_mcp.settings import get_settings
 from local_shell_mcp.sqlite_store import shared_database
-from local_shell_mcp.webui import chat_goal, generation_routes
+from local_shell_mcp.webui import chat_goal, conversation_routes, generation_routes, routes
 from local_shell_mcp.webui.generations import GenerationStore
 from local_shell_mcp.webui.providers import ModelToolCall, ProviderConfig
 
@@ -192,3 +195,45 @@ def test_goal_pause_handles_missing_session_or_storage_failure(goal_context, mon
     monkeypatch.setattr(manager, "chat_plan_state", unavailable)
     if isinstance(error, KeyError):
         assert chat_goal.active_plan(database, "local", generation.run_id) is None
+
+
+@pytest.mark.asyncio
+async def test_chat_plan_route_returns_only_its_conversations_plan(goal_context, monkeypatch):
+    database, store, generation, _ = goal_context
+    monkeypatch.setattr(
+        routes, "get_settings",
+        lambda: SimpleNamespace(auth_mode="none", state_dir=get_settings().state_dir),
+    )
+    manager = get_session_runtime_manager()
+    sid = manager.manage("local", action="start", label="Goal")["session_id"]
+    started = manager.manage_plan(
+        sid, subject="local", action="start", objective="Ship the plan panel",
+        steps=[{"id": "first", "text": "Build it", "status": "completed"},
+               {"id": "second", "text": "Review it"}],
+    )
+    plan_id = started["plan"]["plan_id"]
+    assert chat_goal.bind(database, "local", generation.run_id, sid, plan_id)
+    other = store.begin("local", {"text": "Unrelated conversation", "model": "fake"})[0]
+
+    app = Starlette(routes=conversation_routes.conversation_routes())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.get(f"/api/convos/{other.conversation_id}/plan")).json() == {
+            "conversationId": other.conversation_id, "plan": None,
+        }
+        assert (await client.get("/api/convos/missing/plan")).status_code == 404
+        response = await client.get(f"/api/convos/{generation.conversation_id}/plan")
+        assert response.status_code == 200
+        plan = response.json()["plan"]
+        assert plan["planId"] == plan_id
+        assert plan["objective"] == "Ship the plan panel"
+        assert plan["steps"][0]["status"] == "completed"
+        assert plan["steps"][1]["status"] == "active"
+        assert "session_id" not in plan
+        assert "continuation_claim_id" not in plan
+
+    manager.manage_plan(sid, subject="local", action="block", note="Waiting for review")
+    paused = chat_goal.conversation_plan(database, "local", generation.conversation_id)
+    assert paused["status"] == "blocked"
+    assert paused["note"] == "Waiting for review"
+    with pytest.raises(KeyError):
+        chat_goal.conversation_plan(database, "other", generation.conversation_id)

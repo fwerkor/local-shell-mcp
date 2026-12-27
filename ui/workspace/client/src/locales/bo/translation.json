@@ -3160,5 +3160,16 @@
   "com_lsm_channel_oauth_flow_expired": "ཆོག་མཆན་གྱི་དུས་ཚོད་ཡོལ། བསྐྱར་དུ་འགོ་ཚུགས།",
   "com_lsm_channel_oauth_poll_failed": "ཆོག་མཆན་གྱི་གནས་སྟངས་ཞིབ་བཤེར་མ་ཐུབ། བསྐྱར་ཚོད་ལྟ་བྱེད་བཞིན་པ།",
   "com_lsm_channel_plugin_reserved_name": "རྒྱུ་ལམ་གྱི་མིང་འདི་ཉར་ཚགས་བྱས་ཡོད། OpenAI-Codex ལྟ་བུའི་མིང་གཞན་འདེམས།",
-  "com_lsm_channel_plugin_duplicate_name": "རྒྱུ་ལམ་གྱི་མིང་འདི་ཡོད་ཟིན། མིང་གཞན་འདེམས།"
+  "com_lsm_channel_plugin_duplicate_name": "རྒྱུ་ལམ་གྱི་མིང་འདི་ཡོད་ཟིན། མིང་གཞན་འདེམས།",
+  "com_ui_plan_title": "Plan",
+  "com_ui_plan_steps": "Plan steps",
+  "com_ui_plan_objective": "Objective",
+  "com_ui_plan_progress": "{{completed}} of {{total}} steps complete",
+  "com_ui_plan_progress_short": "{{completed}} / {{total}} steps",
+  "com_ui_plan_status_active": "In progress",
+  "com_ui_plan_status_blocked": "Paused",
+  "com_ui_plan_status_completed": "Completed",
+  "com_ui_plan_status_cancelled": "Cancelled",
+  "com_ui_plan_step_active": "Current",
+  "com_ui_escape_key": "Escape"
 }
