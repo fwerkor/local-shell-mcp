@@ -981,7 +981,11 @@ async def _native_send_shell(session_id: str, input_text: str, enter: bool = Tru
                 await interrupt()
             elif character in {"\x08", "\x7f"}:
                 if session.input_buffer:
-                    session.input_buffer.pop()
+                    # Back up over UTF-8 continuation bytes to erase one code point.
+                    start = len(session.input_buffer) - 1
+                    while start > 0 and session.input_buffer[start] & 0xC0 == 0x80:
+                        start -= 1
+                    del session.input_buffer[start:]
                     session.output.append(b"\b \b")
             elif character == "\n":
                 pending = bytes(session.input_buffer)
