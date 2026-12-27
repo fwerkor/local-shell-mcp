@@ -24,12 +24,20 @@ class NetworkBackend(httpcore.AsyncNetworkBackend):
 class NetworkTransport(httpx.AsyncHTTPTransport):
     """Retain HTTPX request and TLS behavior with a policy-controlled dialer."""
 
-    def __init__(self, backend: NetworkBackend, *, ssl_context=None, max_connections: int = 100):
+    def __init__(
+        self,
+        backend: NetworkBackend,
+        *,
+        ssl_context=None,
+        max_connections: int,
+        max_keepalive_connections: int | None,
+        keepalive_expiry: float | None,
+    ):
         super().__init__(verify=ssl_context, trust_env=False)
         self._pool = httpcore.AsyncConnectionPool(
             ssl_context=ssl_context,
             max_connections=max_connections,
-            max_keepalive_connections=20,
-            keepalive_expiry=5.0,
+            max_keepalive_connections=max_keepalive_connections,
+            keepalive_expiry=keepalive_expiry,
             network_backend=backend,
         )

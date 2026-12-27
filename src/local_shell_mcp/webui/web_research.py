@@ -121,7 +121,13 @@ class _PublicHTTPTransport(NetworkTransport):
     def __init__(self):
         # The custom backend validates the actual socket address at dial time,
         # eliminating the DNS check/connect race (DNS rebinding SSRF).
-        super().__init__(_PublicNetworkBackend(), ssl_context=ssl.create_default_context())
+        super().__init__(
+            _PublicNetworkBackend(),
+            ssl_context=ssl.create_default_context(),
+            max_connections=10,
+            max_keepalive_connections=10,
+            keepalive_expiry=None,
+        )
 
 
 def _safe_url(url: str) -> str:

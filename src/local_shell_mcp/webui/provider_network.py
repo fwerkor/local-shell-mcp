@@ -54,7 +54,13 @@ class _PinnedModelTransport(NetworkTransport):
     def __init__(self, hostname: str, address: str, port: int, ssl_context):
         # Preserve HTTPX's normal URL, Host header and TLS SNI. Only replace
         # the socket dialer.
-        super().__init__(_PinnedModelBackend(hostname, address, port), ssl_context=ssl_context)
+        super().__init__(
+            _PinnedModelBackend(hostname, address, port),
+            ssl_context=ssl_context,
+            max_connections=100,
+            max_keepalive_connections=20,
+            keepalive_expiry=5.0,
+        )
 
 
 def network_client_options(mode: str, url: str = "", dns_override: str = "") -> dict:
