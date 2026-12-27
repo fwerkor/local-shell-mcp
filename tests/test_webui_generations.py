@@ -66,6 +66,95 @@ def test_generation_transaction_and_event_replay(database):
     assert store.recover_orphans() == 0
 
 
+@pytest.mark.asyncio
+async def test_normal_send_delivers_quotes_to_model_and_preserves_display_metadata(
+        database, monkeypatch):
+    from local_shell_mcp.webui.storage import WorkspaceRepository
+
+    captured = []
+
+    async def fake_stream(profile, messages, **kwargs):
+        captured.append(messages)
+        yield "Done"
+
+    async def fake_title(profile, messages, **kwargs):
+        yield "Quoted context"
+
+    monkeypatch.setattr(generation_routes, "_database", lambda: database)
+    monkeypatch.setattr(generation_routes, "_owner", lambda request: "alice")
+    monkeypatch.setattr(generation_routes, "stream_model_with_tools", fake_stream)
+    monkeypatch.setattr(generation_routes, "stream_model", fake_title)
+    monkeypatch.setattr(generation_routes, "provider_config",
+                        lambda kind, model: ProviderConfig(
+                            "openai", model or "test", "https://test.invalid", "test-secret"))
+    app = Starlette(routes=generation_routes.generation_routes())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        quotes = ["first line\nsecond line", "another excerpt"]
+        response = await client.post("/api/agents/chat", json={
+            "text": "Answer using these excerpts", "quotes": quotes,
+            "clientRequestId": "quoted-turn",
+        })
+        assert response.status_code == 202, response.text
+        cid = response.json()["conversationId"]
+        store = GenerationStore(database)
+        for _ in range(100):
+            run = store.latest("alice", cid)
+            if captured and run.status != "running":
+                break
+            await asyncio.sleep(0.02)
+        expected = "> first line\n> second line\n\n> another excerpt\n\nAnswer using these excerpts"
+        assert captured[0][-1] == {"role": "user", "content": expected}
+        created = store.events("alice", run.run_id)[0][1]["message"]
+        # Display text stays typed text; the provider-facing history carries
+        # the references without persisting a second copy in the bubble.
+        assert created["text"] == "Answer using these excerpts"
+        assert created["quotes"] == quotes
+        assert store.history("alice", cid, message_id=run.user_message_id)[-1]["content"] == expected
+        stored = WorkspaceRepository(database).messages("alice", cid)["messages"][0]
+        assert stored["quotes"] == quotes
+
+        replay = await client.post("/api/agents/chat", json={
+            "conversationId": cid, "text": "Answer using these excerpts",
+            "messageId": "optimistic-replay", "overrideParentMessageId": run.user_message_id,
+            "isRegenerate": True, "clientRequestId": "quoted-replay",
+        })
+        assert replay.status_code == 202, replay.text
+        for _ in range(100):
+            replayed = store.latest("alice", cid)
+            if len(captured) > 1 and replayed.run_id != run.run_id and replayed.status != "running":
+                break
+            await asyncio.sleep(0.02)
+        assert captured[1][-1] == {"role": "user", "content": expected}
+        assert captured[1][-1]["content"].count("first line") == 1
+    await generation_routes.shutdown_generations()
+
+
+def test_quotes_prefix_structured_user_content_without_mutating_display_parts(database):
+    store = GenerationStore(database)
+    content = [{"type": "text", "text": "Structured prompt"}]
+    run, _ = store.begin("alice", {
+        "text": "Display prompt", "content": content, "quotes": ["Selected excerpt"],
+    })
+    # Existing history projection folds text-only parts to a scalar. Keep that
+    # wire contract and ensure neither it nor the caller's content is mutated.
+    assert store.history("alice", run.conversation_id, message_id=run.user_message_id)[-1] == {
+        "role": "user", "content": "> Selected excerpt\n\nStructured prompt",
+    }
+    assert content == [{"type": "text", "text": "Structured prompt"}]
+
+    # Mixed text/media stays a content-part list, with the excerpts in one
+    # additional text part rather than a second copy in the typed text part.
+    rich = [{"type": "text", "text": "Inspect this"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,c3R1Yg=="}}]
+    rich_run, _ = store.begin("alice", {
+        "text": "Inspect this", "content": rich, "quotes": ["Image context"],
+    })
+    assert store.history("alice", rich_run.conversation_id,
+                         message_id=rich_run.user_message_id)[-1]["content"] == [
+        {"type": "text", "text": "> Image context\n\n"}, *rich,
+    ]
+
+
 def test_followup_updates_conversation_model_without_recreating_chat(database):
     from local_shell_mcp.webui.storage import WorkspaceRepository
 

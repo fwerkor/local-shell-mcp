@@ -400,9 +400,16 @@ class GenerationStore:
                     raise KeyError("Regeneration user message not found")
                 parent_id = replay_user["parent_id"]
                 prompt = replay_user["text"]
-                files = json.loads(replay_user["metadata"]).get("files", [])
+                replay_metadata = json.loads(replay_user["metadata"])
+                files = replay_metadata.get("files", [])
+                # Replay the frozen original context even if the browser sends
+                # different optimistic metadata with the regeneration request.
+                quotes = replay_metadata.get("quotes", [])
             else:
+                from .steering import normalize_quotes
+
                 files = resolve_files(db, owner, payload.get("files", []))
+                quotes = normalize_quotes(payload.get("quotes"))
             if not manual_compaction and not prompt.strip() and not files:
                 raise ValueError("A non-empty text message or attachment is required (max 128 KiB)")
             user_metadata = {
@@ -410,6 +417,7 @@ class GenerationStore:
                 "endpoint": str(payload.get("endpoint") or "agents"),
                 "files": files,
                 **({"manualSkills": manual_skill_ids} if manual_skill_ids else {}),
+                **({"quotes": quotes} if quotes else {}),
             }
             if not manual_compaction and replay_user is None:
                 db.execute(
@@ -1873,6 +1881,19 @@ class GenerationStore:
                                 if all(part["type"] == "text" for part in relevant):
                                     value = "".join(part.get("text", "") for part in relevant)
                         files = metadata.get("files") or []
+                        quotes = metadata.get("quotes") or []
+                        if quotes:
+                            from .steering import merged_text
+
+                            # Keep the stored/display text separate from the
+                            # provider-facing excerpt prefix. This replay also
+                            # covers regeneration, so a quote is never lost or
+                            # prefixed a second time on a later turn.
+                            quote_prefix = merged_text({"text": "", "quotes": quotes})
+                            if isinstance(value, list):
+                                value = [{"type": "text", "text": quote_prefix}, *value]
+                            else:
+                                value = quote_prefix + value
                         if files:
                             descriptors = []
                             for item in files:

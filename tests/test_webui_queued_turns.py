@@ -144,17 +144,20 @@ async def test_enqueue_is_idempotent_per_client_request_id(queued_env):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=_app()), base_url="http://test") as client:
         cid = await _seed(client)
         payload = {"conversationId": cid, "parentMessageId": "seed-assistant",
-                   "clientRequestId": "same", "text": "once"}
+                   "clientRequestId": "same", "text": "once",
+                   "quotes": ["quoted context"], "manualSkills": ["skill-a"]}
         first = (await client.post("/api/agents/chat/queued-turns", json=payload)).json()["receipt"]
         second = (await client.post("/api/agents/chat/queued-turns", json=payload)).json()["receipt"]
         # A retried POST must never create a second billed row.
         assert first["queuedTurnId"] == second["queuedTurnId"]
         listed = await client.get("/api/agents/chat/queued-turns", params={"conversationId": cid})
         assert len(listed.json()["queuedTurns"]) == 1
-        conflict = await client.post("/api/agents/chat/queued-turns",
-                                     json={**payload, "text": "different"})
-        assert conflict.status_code == 409
-        assert conflict.json()["code"] == "QUEUED_TURN_IDEMPOTENCY_CONFLICT"
+        for changed in ({"text": "different"}, {"quotes": ["different quote"]},
+                        {"manualSkills": ["skill-b"]}):
+            conflict = await client.post("/api/agents/chat/queued-turns",
+                                         json={**payload, **changed})
+            assert conflict.status_code == 409
+            assert conflict.json()["code"] == "QUEUED_TURN_IDEMPOTENCY_CONFLICT"
 
 
 @pytest.mark.asyncio
@@ -617,13 +620,19 @@ async def test_admission_replays_quote_file_and_skill_payload(queued_env, monkey
             await asyncio.sleep(0.05)
         assert captured, "the admitted run never reached the model"
         history = json.dumps(captured[0], ensure_ascii=False)
-        assert "use these" in history
-        # The quote is applied with the same shape a steer uses.
-        assert "> quoted line" in history
         assert "file-2" in history
         # The manually selected Skill body is rendered into this single turn.
         assert "Follow this queued instruction." in history
+        assert "> quoted line\n\nuse these" in captured[0][-1]["content"]
+        assert captured[0][-1]["content"].count("quoted line") == 1
+        from local_shell_mcp.webui.generations import GenerationStore
         from local_shell_mcp.webui.queued_turns import QueuedTurnStore
+
+        run = GenerationStore(generation_routes._database()).latest("local", cid)
+        created = GenerationStore(generation_routes._database()).events(
+            "local", run.run_id)[0][1]["message"]
+        assert created["text"] == "use these"
+        assert created["quotes"] == ["quoted line"]
 
         assert QueuedTurnStore(generation_routes._database()).list(
             "local", cid, ["rich"])["queuedTurns"][0]["status"] == "admitted"
