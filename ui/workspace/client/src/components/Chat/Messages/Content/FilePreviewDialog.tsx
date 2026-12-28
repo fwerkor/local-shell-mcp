@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import copy from 'copy-to-clipboard';
 import { Download } from 'lucide-react';
 import { useRecoilValue } from 'recoil';
@@ -28,6 +28,8 @@ import CopyButton from '~/components/Messages/Content/CopyButton';
 import { useFileMapContext, useShareContext } from '~/Providers';
 import { useLocalize } from '~/hooks';
 import store from '~/store';
+
+const PDFPreview = lazy(() => import('./PDFPreview'));
 
 interface FilePreviewDialogProps {
   open: boolean;
@@ -103,9 +105,14 @@ export default function FilePreviewDialog({
   const user = useRecoilValue(store.user);
   const { shareId } = useShareContext();
   const fileMap = useFileMapContext();
-  const showExtractedText = shouldUseExtractedTextPreview(
-    deliveryPath ?? (!shareId && fileId ? fileMap?.[fileId]?.llmDeliveryPath : undefined),
-  );
+  const previewKind = getPreviewKind(fileName, fileType, fileSource);
+  // llmDeliveryPath controls what the model receives, not what the user can
+  // preview. A PDF with extracted-text delivery must still open as a PDF.
+  const showExtractedText =
+    previewKind !== 'pdf' &&
+    shouldUseExtractedTextPreview(
+      deliveryPath ?? (!shareId && fileId ? fileMap?.[fileId]?.llmDeliveryPath : undefined),
+    );
   const {
     data: extractedPreview,
     isInitialLoading: extractedTextLoading,
@@ -119,7 +126,7 @@ export default function FilePreviewDialog({
     },
     shareId,
   );
-  // Downloads own URLs; previews share bytes and create only their display URL.
+  // Preview requests stay within the same owner/share authorization boundary as downloads.
   const { refetch: downloadOwned } = useFileDownload(user?.id ?? '', fileId, { direct: false });
   const { refetch: downloadShared } = useSharedFileDownload(shareId, fileId);
   const { refetch: previewFile } = useFilePreviewBlob(user?.id, fileId, shareId);
@@ -129,12 +136,13 @@ export default function FilePreviewDialog({
   const downloadFile = useShared ? downloadShared : downloadOwned;
 
   const [fileContent, setFileContent] = useState<string | null>(null);
-  const [fileBlobUrl, setFileBlobUrl] = useState<string | null>(null);
+  const [pdfFile, setPdfFile] = useState<Blob | null>(null);
   const [loading, setLoading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [isCopied, setIsCopied] = useState(false);
 
-  const previewKind = showExtractedText ? false : getPreviewKind(fileName, fileType, fileSource);
+  const renderedPreviewKind = showExtractedText ? false : previewKind;
   const downloadFilename = getDownloadFilename(fileName, fileId, fileSource);
   const displayedText = showExtractedText ? (extractedPreview?.text ?? null) : fileContent;
   const isLoading =
@@ -154,12 +162,11 @@ export default function FilePreviewDialog({
 
   useEffect(() => {
     let cancelled = false;
-    let objectUrl: string | undefined;
     setFileContent(null);
-    setFileBlobUrl(null);
+    setPdfFile(null);
     setPreviewError(false);
     setLoading(false);
-    if (!open || !fileId || !previewKind) {
+    if (!open || !fileId || !renderedPreviewKind) {
       return;
     }
 
@@ -173,14 +180,15 @@ export default function FilePreviewDialog({
         if (cancelled) {
           return;
         }
-        if (previewKind === 'text') {
+        if (renderedPreviewKind === 'text') {
           const text = await blob.text();
           if (!cancelled) {
             setFileContent(text);
           }
         } else {
-          objectUrl = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
-          setFileBlobUrl(objectUrl);
+          if (!cancelled) {
+            setPdfFile(blob);
+          }
         }
       } catch {
         if (!cancelled) {
@@ -195,11 +203,8 @@ export default function FilePreviewDialog({
     void load();
     return () => {
       cancelled = true;
-      if (objectUrl) {
-        URL.revokeObjectURL(objectUrl);
-      }
     };
-  }, [open, fileId, previewKind, previewFile, shareId, user?.id]);
+  }, [open, fileId, renderedPreviewKind, previewFile, previewAttempt, shareId, user?.id]);
 
   const handleDownload = useCallback(async () => {
     if (!fileId) {
@@ -222,6 +227,19 @@ export default function FilePreviewDialog({
     }
   }, [open]);
 
+  const handlePDFError = useCallback(() => {
+    setPdfFile(null);
+    setPreviewError(true);
+  }, []);
+
+  const retryPreview = useCallback(() => {
+    if (showExtractedText) {
+      void refetchExtractedPreview();
+    } else {
+      setPreviewAttempt((attempt) => attempt + 1);
+    }
+  }, [refetchExtractedPreview, showExtractedText]);
+
   const handleCopy = useCallback(() => {
     if (!displayedText) {
       return;
@@ -231,7 +249,7 @@ export default function FilePreviewDialog({
     setTimeout(() => setIsCopied(false), 3000);
   }, [displayedText]);
 
-  const displayType = useMemo(() => getDisplayType(fileType, fileName), [fileType, fileName]);
+  const displayType = previewKind === 'pdf' ? 'PDF' : getDisplayType(fileType, fileName);
   const sortedPages = useMemo(
     () => (pages && pageRelevance ? sortPagesByRelevance(pages, pageRelevance) : pages),
     [pages, pageRelevance],
@@ -285,27 +303,31 @@ export default function FilePreviewDialog({
           {hasPreviewError && !isLoading && (
             <div className="flex h-32 flex-col items-center justify-center gap-2 rounded-lg bg-surface-secondary">
               <span className="text-sm text-text-secondary">
-                {localize('com_ui_preview_unavailable')}
+                {localize('com_ui_preview_failed')}
               </span>
-              {showExtractedText && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={extractedTextFetching}
-                  onClick={() => void refetchExtractedPreview()}
-                >
-                  {localize('com_ui_retry')}
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={showExtractedText && extractedTextFetching}
+                onClick={retryPreview}
+              >
+                {localize('com_ui_retry')}
+              </Button>
             </div>
           )}
-          {fileBlobUrl && !showExtractedText && (
-            <iframe
-              src={fileBlobUrl}
-              title={`${localize('com_ui_preview')}: ${fileName}`}
-              className="h-[70vh] w-full rounded-lg border border-border-light"
-            />
+          {pdfFile && !showExtractedText && !isLoading && !hasPreviewError && (
+            <Suspense
+              fallback={
+                <div className="flex h-60 items-center justify-center rounded-lg bg-surface-secondary">
+                  <span className="shimmer text-sm text-text-secondary">
+                    {localize('com_ui_loading')}
+                  </span>
+                </div>
+              }
+            >
+              <PDFPreview file={pdfFile} onError={handlePDFError} />
+            </Suspense>
           )}
           {displayedText !== null && !isLoading && !hasPreviewError && (
             <>
@@ -325,7 +347,7 @@ export default function FilePreviewDialog({
               </div>
             </>
           )}
-          {!previewKind && !showExtractedText && !isLoading && (
+          {!renderedPreviewKind && !showExtractedText && !isLoading && (
             <div className="flex h-32 items-center justify-center rounded-lg bg-surface-secondary">
               <span className="text-sm text-text-secondary">
                 {localize('com_ui_preview_unavailable')}
