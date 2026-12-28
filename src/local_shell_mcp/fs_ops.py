@@ -6,6 +6,7 @@ import contextlib
 import fnmatch
 import hashlib
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -801,18 +802,29 @@ def edit_text(path: str, edits: list[dict]) -> dict:
         raise ValueError(f"Refusing to edit {p.stat().st_size} bytes; max is {settings.max_file_write_bytes}")
     _assert_text_file(p)
     expected_sha256 = _sha256_file(p)
-    text = p.read_text(encoding="utf-8")
+    with p.open(encoding="utf-8", newline="") as fh:
+        text = fh.read()
     total = 0
     for edit in validated_edits:
         old = str(edit["old"])
         new = str(edit["new"])
         replace_all = bool(edit["replace_all"])
-        count = text.count(old)
+        # Keep matching LF-normalized snippets from read_file without
+        # rewriting line endings outside the replacement.
+        pattern = None
+        if "\n" in old and "\r" not in old and "\r" in text:
+            pattern = re.compile(r"(?:\r\n?|\n)".join(re.escape(part) for part in old.split("\n")))
+            count = sum(1 for _ in pattern.finditer(text))
+        else:
+            count = text.count(old)
         if count == 0:
             raise ValueError(f"old text not found: {old[:80]!r}")
         if not replace_all and count > 1:
             raise ValueError(f"old text occurs {count} times: {old[:80]!r}")
-        text = text.replace(old, new) if replace_all else text.replace(old, new, 1)
+        if pattern is not None:
+            text = pattern.sub(lambda _, replacement=new: replacement, text, count=0 if replace_all else 1)
+        else:
+            text = text.replace(old, new, -1 if replace_all else 1)
         total += count if replace_all else 1
     updated_bytes = len(text.encode("utf-8"))
     if updated_bytes > settings.max_file_write_bytes:
