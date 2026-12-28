@@ -85,8 +85,14 @@ export function getPreviewKind(
   fileType?: string,
   fileSource?: string,
 ): PreviewKind {
+  const kind = getPreviewKindByMime(fileType);
+  // Model text delivery can change a stored PDF's reported MIME type. A text
+  // attachment deliberately named "*.pdf", however, must remain plain text.
+  if (kind === 'pdf') {
+    return 'pdf';
+  }
   if (fileSource === FileSources.text) {
     return 'text';
   }
-  return getPreviewKindByMime(fileType) || getPreviewKindByExtension(fileName);
+  return getFileExtension(fileName) === 'pdf' ? 'pdf' : kind || getPreviewKindByExtension(fileName);
 }
