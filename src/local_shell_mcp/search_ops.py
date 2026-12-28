@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 from contextlib import suppress
@@ -14,6 +15,13 @@ from .worker_compat import to_thread
 # grep reports diagnostics, not command output: cap them separately so a noisy
 # search cannot dump a full max_output_bytes blob of stderr into the conversation.
 GREP_STDERR_LIMIT_BYTES = 8_192
+
+
+def _rg_text(field: dict) -> str:
+    """ripgrep encodes non-UTF-8 paths and matching lines as base64."""
+    if "bytes" in field:
+        return base64.b64decode(field["bytes"]).decode("utf-8", errors="replace")
+    return field.get("text", "")
 
 
 async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool = True, case_sensitive: bool = True, max_results: int | None = None) -> dict:
@@ -77,10 +85,10 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
                 first = submatches[0]
                 matches.append(
                     {
-                        "path": data.get("path", {}).get("text"),
+                        "path": _rg_text(data["path"]) if data.get("path") else None,
                         "line": data.get("line_number"),
                         "column": first.get("start") + 1 if first.get("start") is not None else None,
-                        "text": data.get("lines", {}).get("text", "").rstrip("\n"),
+                        "text": _rg_text(data.get("lines", {})).rstrip("\n"),
                     }
                 )
                 if len(matches) >= max_results:
