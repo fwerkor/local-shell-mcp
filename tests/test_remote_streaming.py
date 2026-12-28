@@ -13,7 +13,7 @@ from starlette.testclient import TestClient
 import local_shell_mcp.remote_transfer as remote_transfer
 from local_shell_mcp.auth import RequestBodyLimitMiddleware
 from local_shell_mcp.remote_transfer import (
-    _content_disposition,
+    content_disposition,
     create_download_ticket,
     create_upload_ticket,
     remote_transfer_routes,
@@ -1301,14 +1301,14 @@ def test_stream_download_encodes_non_ascii_filename(tmp_path, monkeypatch):
 
 
 def test_stream_download_content_disposition_escapes_quotes():
-    disposition = _content_disposition('quote"name.bin')
+    disposition = content_disposition('quote"name.bin')
 
     assert 'filename="quotename.bin"' in disposition
     assert "filename*=UTF-8''quote%22name.bin" in disposition
 
 
 def test_stream_download_content_disposition_strips_header_injection():
-    disposition = _content_disposition("evil\r\nX-Injected: 1.bin")
+    disposition = content_disposition("evil\r\nX-Injected: 1.bin")
 
     assert "\r" not in disposition
     assert "\n" not in disposition

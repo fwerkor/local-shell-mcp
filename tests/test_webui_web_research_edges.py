@@ -310,6 +310,14 @@ async def test_network_backend_connects_only_pinned_public_ips(monkeypatch):
     assert len(addresses) == 1
 
 
+def test_public_http_transport_preserves_bounded_pool_limits():
+    transport = web._PublicHTTPTransport()
+
+    assert transport._pool._max_connections == 10
+    assert transport._pool._max_keepalive_connections == 10
+    assert transport._pool._keepalive_expiry is None
+
+
 def test_pdf_page_markers_match_exact_character_offsets(monkeypatch):
     class Doc:
         def __enter__(self):

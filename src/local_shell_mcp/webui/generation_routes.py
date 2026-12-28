@@ -50,22 +50,6 @@ _STREAM_FALLBACK_POLL_S = 1.0
 _EVENT_PAGE = 200
 
 
-def _safe_model_error(error: Exception) -> str:
-    """Explain provider failures without exposing request URLs, keys or headers."""
-    import httpx
-
-    name = type(error).__name__
-    if isinstance(error, httpx.HTTPStatusError):
-        return f"Model provider returned HTTP {error.response.status_code} ({name})"
-    if isinstance(error, httpx.RemoteProtocolError):
-        return f"Model stream disconnected before completion ({name})"
-    if isinstance(error, (httpx.ReadError, httpx.ReadTimeout)):
-        return f"Model stream failed while reading the upstream response ({name})"
-    if isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
-        return f"Unable to connect to model provider ({name})"
-    return f"Model generation failed ({name})"
-
-
 def _prune_stale_task_handles() -> None:
     """Do not hand tasks tied to a terminated loop to a replacement loop.
 
@@ -213,40 +197,6 @@ def _recovered_terminal_steps(store, owner: str, run_id: str, visible_text: str)
         else:
             recovered.append({'role': 'assistant', 'content': remaining})
     return recovered
-
-
-def _generation_error_report(exc: Exception, generation: Generation, profile: ProviderConfig) -> str:
-    """Persist actionable error details without exposing credentials or URLs.
-
-    Exception strings can contain raw upstream headers, request bodies or
-    credentials. Expose only whitelisted transport diagnostics; the run ID
-    permits correlating a failed turn with the Controller's server logs.
-    """
-    import httpx
-
-    kind = type(exc).__name__
-    if isinstance(exc, httpx.RemoteProtocolError):
-        # The two well-known httpcore diagnostics contain no request secrets.
-        raw = str(exc)
-        if raw == 'Server disconnected without sending a response.':
-            cause = raw
-        elif raw.startswith('peer closed connection without sending complete message body'):
-            cause = 'The upstream HTTP response ended before its body was complete.'
-        else:
-            cause = 'The upstream HTTP connection closed unexpectedly.'
-    elif isinstance(exc, httpx.HTTPStatusError):
-        cause = f'The upstream model API returned HTTP {exc.response.status_code}.'
-    elif isinstance(exc, httpx.TimeoutException):
-        cause = 'The model API connection or response exceeded its timeout.'
-    elif isinstance(exc, httpx.RequestError):
-        cause = 'The model API connection failed.'
-    else:
-        cause = 'The Controller stopped model generation; inspect the server logs for the traceback.'
-    return (f'Model generation failed ({kind})\n'
-            f'Exception: {type(exc).__module__}.{kind}\n'
-            f'Reason: {cause}\n'
-            f'Model: {profile.model}\n'
-            f'Run ID: {generation.run_id}')
 
 
 async def _run_model(

@@ -55,11 +55,11 @@ from .gui.limits import (
     bounded_window,
 )
 from .image_ops import (
-    MAX_VIEW_IMAGE_BYTES,
     ImageFile,
     assert_view_image_size,
     detect_image_type,
     read_image,
+    read_image_bytes,
 )
 from .jobs import (
     JOB_LIST_DEFAULT_LIMIT,
@@ -308,10 +308,6 @@ def _handled_error(exc: Exception) -> CallToolResult:
     audit("tool_error", error=repr(exc))
     data, message = tool_exception_payload(exc)
     return _error_call_result(data, message)
-
-
-def _sync(coro):  # noqa: ANN001
-    return asyncio.get_event_loop().run_until_complete(coro)
 
 
 async def _tool_call(operation, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003
@@ -615,13 +611,6 @@ def _safe_audit_result(tool_name: str, value: Any) -> Any:
     sanitized = dict(serialized)
     sanitized.pop("meta", None)
     return sanitized
-
-
-def _audit_tool_arguments(args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "positional_count": len(args),
-        "keyword_args": _serialize_audit_value(kwargs),
-    }
 
 
 def _safe_audit_call_arguments(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -2745,9 +2734,6 @@ async def _execute_transfer_path(
     return {"type": source_type, **result}
 
 
-_transfer_path = _execute_transfer_path
-
-
 def _transfer_endpoint(machine: str | None, path: str) -> str:
     return f"{machine or 'controller'}:{path}"
 
@@ -3073,22 +3059,7 @@ def _gui_temp_path(path: str, *, must_exist: bool) -> Path:
 
 
 def _read_gui_temp_image(path: str) -> ImageFile:
-    resolved = _gui_temp_path(path, must_exist=True)
-    if not resolved.is_file():
-        raise IsADirectoryError(str(resolved))
-    expected_size = resolved.stat().st_size
-    assert_view_image_size(expected_size)
-    with resolved.open("rb") as handle:
-        data = handle.read(MAX_VIEW_IMAGE_BYTES + 1)
-    assert_view_image_size(len(data))
-    image_format, mime_type = detect_image_type(data[:16])
-    return ImageFile(
-        path=relative_display(resolved),
-        data=data,
-        format=image_format,
-        mime_type=mime_type,
-        size=len(data),
-    )
+    return read_image_bytes(_gui_temp_path(path, must_exist=True))
 
 
 def _delete_gui_temp_file(path: str) -> None:

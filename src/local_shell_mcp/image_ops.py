@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from io import BytesIO
+from pathlib import Path
 
 from PIL import Image, ImageOps
 
@@ -54,8 +55,7 @@ def detect_image_type(header: bytes) -> tuple[str, str]:
     raise ValueError("Unsupported image format; expected PNG, JPEG, GIF, or WebP")
 
 
-def read_image(path: str) -> ImageFile:
-    resolved = resolve_path(path, must_exist=True)
+def read_image_bytes(resolved: Path) -> ImageFile:
     if not resolved.is_file():
         raise IsADirectoryError(str(resolved))
 
@@ -73,6 +73,10 @@ def read_image(path: str) -> ImageFile:
         mime_type=mime_type,
         size=len(data),
     )
+
+
+def read_image(path: str) -> ImageFile:
+    return read_image_bytes(resolve_path(path, must_exist=True))
 
 
 def make_image_preview(

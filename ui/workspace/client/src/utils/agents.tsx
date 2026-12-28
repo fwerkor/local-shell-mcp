@@ -2,9 +2,6 @@ import React from 'react';
 import { Feather } from 'lucide-react';
 import type t from 'librechat-data-provider';
 
-/** Agent images are intentionally hidden; retain the helper for legacy callers. */
-export const getAgentAvatarUrl = (_agent: t.Agent | null | undefined): null => null;
-
 /**
  * Renders a consistent, non-customizable agent glyph across the interface.
  */
@@ -41,18 +38,3 @@ export const renderAgentAvatar = (
     </div>
   );
 };
-
-/**
- * Gets the display name for a contact (prioritizes name over email)
- */
-export const getContactDisplayName = (agent: t.Agent | null | undefined): string | null => {
-  if (!agent) return null;
-
-  const supportName = (agent as any).support_contact?.name;
-  const supportEmail = (agent as any).support_contact?.email;
-  const authorName = (agent as any).authorName;
-
-  return supportName || authorName || supportEmail || null;
-};
-
-// All hardcoded category constants removed - now using database-driven categories

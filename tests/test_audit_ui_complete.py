@@ -979,7 +979,7 @@ def test_archive_payload_materialization_is_bounded(tmp_path, monkeypatch):
     declared_large[audit_module._AUDIT_PAYLOAD_MARKER]["bytes"] = 33
     payload_path.unlink()
     declared_envelope = json.loads(
-        audit_module._encode_archive_line(b"{}\n", {"payload": declared_large})
+        audit_module._encode_archive_line_with_budget(b"{}\n", {"payload": declared_large}, 32)[0]
     )
     assert "33 > 32 bytes" in declared_envelope["payloads"]["payload"]["detail"]
 
@@ -987,7 +987,7 @@ def test_archive_payload_materialization_is_bounded(tmp_path, monkeypatch):
     actual_large = json.loads(json.dumps(reference))
     actual_large[audit_module._AUDIT_PAYLOAD_MARKER]["bytes"] = 1
     actual_envelope = json.loads(
-        audit_module._encode_archive_line(b"{}\n", {"payload": actual_large})
+        audit_module._encode_archive_line_with_budget(b"{}\n", {"payload": actual_large}, 32)[0]
     )
     assert "32 bytes" in actual_envelope["payloads"]["payload"]["detail"]
 

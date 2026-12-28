@@ -174,7 +174,7 @@ async def test_unified_transfer_selects_endpoint_and_source_type(
 
     monkeypatch.setattr(tools_module, operation_name, fake_operation)
 
-    result = await tools_module._transfer_path(
+    result = await tools_module._execute_transfer_path(
         source_path,
         "destination",
         source_machine,
@@ -192,7 +192,7 @@ async def test_unified_transfer_rejects_controller_to_controller(tmp_path, monke
     _workspace(tmp_path, monkeypatch)
 
     with pytest.raises(ValueError, match="At least one transfer endpoint"):
-        await tools_module._transfer_path("source", "destination")
+        await tools_module._execute_transfer_path("source", "destination")
 
 
 def test_directory_pack_rejects_symlinks_before_archive_creation(tmp_path, monkeypatch):

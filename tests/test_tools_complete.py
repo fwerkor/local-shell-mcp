@@ -503,7 +503,6 @@ def test_tool_helpers_audit_serialization_timeout_and_tail(tmp_path, monkeypatch
     assert serialized["content"] == "body"
     assert len(serialized["items"]) == 30
     assert "object at" in serialized["object"]
-    assert tools._audit_tool_arguments((1, 2), {"password": "x"})["positional_count"] == 2
 
     managed = tools._safe_audit_call_arguments(
         "mcp_manage",
@@ -738,23 +737,13 @@ def test_transport_security_secret_helpers_and_remote_unwrap(tmp_path, monkeypat
             tool="stat",
         )
 
-def test_handled_error_missing_path_and_sync(monkeypatch, tmp_path):
+def test_handled_error_missing_path(monkeypatch, tmp_path):
     _configure(tmp_path, monkeypatch)
     result = tools._handled_error(PathNotFoundError("missing.txt"))
     assert _handled_error_data(result)["status"] == "not_found"
     assert _handled_error_data(result)["path"].endswith("missing.txt")
     generic = tools._handled_error(ValueError("bad"))
     assert _handled_error_data(generic)["error_type"] == "ValueError"
-
-    async def value():
-        return 42
-
-    loop = asyncio.new_event_loop()
-    monkeypatch.setattr(asyncio, "get_event_loop", lambda: loop)
-    try:
-        assert tools._sync(value()) == 42
-    finally:
-        loop.close()
 
 @pytest.mark.asyncio
 async def test_remote_shell_failure_returns_mcp_error(tmp_path, monkeypatch):

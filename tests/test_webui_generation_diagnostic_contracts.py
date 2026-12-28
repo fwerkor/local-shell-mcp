@@ -24,21 +24,18 @@ def test_generation_failure_redacts_transport_details(error, reason):
     assert record['runId'] == 'run-test'
 
 
-@pytest.mark.parametrize('error,short_reason,detail', [
+@pytest.mark.parametrize('error,reason', [
     (httpx.RemoteProtocolError('peer closed connection without sending complete message body secret-token'),
-     'disconnected', 'before its body was complete'),
-    (httpx.ReadError('secret-token'), 'reading', 'connection failed'),
-    (httpx.ReadTimeout('secret-token'), 'reading', 'exceeded its timeout'),
-    (httpx.ConnectError('secret-token'), 'Unable to connect', 'connection failed'),
-    (ValueError('secret-token'), 'Model generation failed', 'inspect the server logs'),
+     'connection failed'),
+    (httpx.ReadError('secret-token'), 'connection failed'),
+    (httpx.ReadTimeout('secret-token'), 'connection failed'),
+    (httpx.ConnectError('secret-token'), 'connection failed'),
+    (ValueError('secret-token'), 'unexpected generation error'),
 ])
-def test_provider_error_messages_redact_details(error, short_reason, detail):
-    brief = routes._safe_model_error(error)
-    report = routes._generation_error_report(error, SimpleNamespace(run_id='run-test'),
-                                            SimpleNamespace(model='model-test'))
-    assert short_reason in brief
-    assert detail in report
-    assert 'secret-token' not in brief + report
+def test_provider_error_messages_redact_details(error, reason):
+    report = generation_failure(error, 'run-test')
+    assert reason in report
+    assert 'secret-token' not in report
     assert 'run-test' in report
 
 

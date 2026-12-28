@@ -6,7 +6,7 @@ from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
 from local_shell_mcp.downloads import (
-    _content_disposition,
+    content_disposition,
     create_share_link,
     download_routes,
     revoke_share_link,
@@ -182,7 +182,7 @@ def test_share_link_serves_creation_snapshot_after_in_place_rewrite(tmp_path, mo
     assert "new-secret" not in response.text
 
 def test_content_disposition_strips_header_injection_characters():
-    disposition = _content_disposition('evil\r\nSet-Cookie: a.bin\\quote"name')
+    disposition = content_disposition('evil\r\nSet-Cookie: a.bin\\quote"name')
 
     assert "\r" not in disposition
     assert "\n" not in disposition

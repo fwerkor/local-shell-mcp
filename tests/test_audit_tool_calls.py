@@ -7,7 +7,7 @@ from mcp.types import CallToolResult, TextContent
 from local_shell_mcp.audit import audit_result_ok
 from local_shell_mcp.settings import get_settings
 from local_shell_mcp.shell_ops import quote_shell_argument
-from local_shell_mcp.tools import _audit_tool_arguments, build_mcp
+from local_shell_mcp.tools import build_mcp
 
 pytestmark = pytest.mark.usefixtures("legacy_file_state_backend")
 
@@ -86,28 +86,6 @@ async def test_file_read_error_is_collapsed_into_failed_parent_call(tmp_path, mo
     assert end["ok"] is False
     assert end["error"] == nested["error"]
     assert nested["parent_call_id"] == end["call_id"]
-
-def test_audit_tool_arguments_preserves_sensitive_keys():
-    payload = _audit_tool_arguments((), {"token": "abc", "normal": "value"})
-
-    assert payload["keyword_args"]["token"] == "abc"
-    assert payload["keyword_args"]["normal"] == "value"
-
-def test_audit_tool_arguments_preserves_payloads():
-    payload = _audit_tool_arguments(
-        (),
-        {
-            "command": "curl -H 'Authorization: Bearer secret-value' example.test",
-            "content": "API_TOKEN=secret-value",
-            "path": "safe.txt",
-        },
-    )
-
-    assert payload["keyword_args"]["command"] == (
-        "curl -H 'Authorization: Bearer secret-value' example.test"
-    )
-    assert payload["keyword_args"]["content"] == "API_TOKEN=secret-value"
-    assert payload["keyword_args"]["path"] == "safe.txt"
 
 @pytest.mark.asyncio
 async def test_mcp_audit_extracts_session_context(tmp_path, monkeypatch):

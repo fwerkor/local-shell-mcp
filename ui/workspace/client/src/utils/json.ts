@@ -7,14 +7,6 @@ export function isJson(str: string) {
   return true;
 }
 
-export function formatJSON(json: string) {
-  try {
-    return JSON.stringify(JSON.parse(json), null, 2);
-  } catch {
-    return json;
-  }
-}
-
 export function extractJson(text: string) {
   let openBraces = 0;
   let startIndex = -1;

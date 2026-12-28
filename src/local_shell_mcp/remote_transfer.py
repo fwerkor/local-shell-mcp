@@ -13,13 +13,13 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
-from urllib.parse import quote
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
 
 from .audit import audit
+from .downloads import content_disposition, error_response
 from .fs_ops import relative_display, resolve_path
 from .settings import controller_base_url as _public_base_url
 from .settings import get_settings
@@ -706,25 +706,6 @@ def _complete_download_ticket(token: str, ticket: _TransferTicket, digest: str) 
     )
 
 
-def _error_response(status_code: int, error: str, message: str) -> JSONResponse:
-    return JSONResponse(
-        {"ok": False, "error": error, "message": message},
-        status_code=status_code,
-    )
-
-
-def _content_disposition(filename: str) -> str:
-    # Control characters, quotes, and backslashes can escape the quoted filename
-    # and inject additional response headers.
-    fallback = "".join(
-        character
-        for character in filename.encode("ascii", errors="ignore").decode("ascii")
-        if character not in {'"', "\\"} and 32 <= ord(character) < 127
-    ).strip() or "download"
-    encoded = quote(filename, safe="")
-    return f"attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}"
-
-
 def _upload_range(request: Request, ticket: _TransferTicket) -> tuple[int, int, bool]:
     raw_range = request.headers.get("content-range")
     if not raw_range:
@@ -745,9 +726,9 @@ async def upload_status_endpoint(request: Request) -> JSONResponse:
     try:
         data = get_upload_ticket_status(token)
     except FileNotFoundError as exc:
-        return _error_response(404, "transfer_not_found", str(exc))
+        return error_response(404, "transfer_not_found", str(exc))
     except PermissionError as exc:
-        return _error_response(409, "transfer_unavailable", str(exc))
+        return error_response(409, "transfer_unavailable", str(exc))
     return JSONResponse({"ok": True, "data": data})
 
 
@@ -756,9 +737,9 @@ async def upload_endpoint(request: Request) -> JSONResponse:
     try:
         ticket = _claim_ticket(token, "upload")
     except FileNotFoundError as exc:
-        return _error_response(404, "transfer_not_found", str(exc))
+        return error_response(404, "transfer_not_found", str(exc))
     except (PermissionError, RuntimeError) as exc:
-        return _error_response(409, "transfer_unavailable", str(exc))
+        return error_response(409, "transfer_unavailable", str(exc))
 
     if ticket.completed_data is not None:
         data = _upload_ticket_data(ticket)
@@ -850,7 +831,7 @@ async def upload_endpoint(request: Request) -> JSONResponse:
             error=type(exc).__name__,
             message=str(exc),
         )
-        return _error_response(400, type(exc).__name__, str(exc))
+        return error_response(400, type(exc).__name__, str(exc))
 
 
 class RangeNotSatisfiable(ValueError):
@@ -984,9 +965,9 @@ async def download_endpoint(request: Request):  # noqa: ANN201
     try:
         ticket = _claim_ticket(token, "download")
     except FileNotFoundError as exc:
-        return _error_response(404, "transfer_not_found", str(exc))
+        return error_response(404, "transfer_not_found", str(exc))
     except (PermissionError, RuntimeError) as exc:
-        return _error_response(409, "transfer_unavailable", str(exc))
+        return error_response(409, "transfer_unavailable", str(exc))
 
     start, end = 0, ticket.expected_bytes
     raw_range = request.headers.get("range")
@@ -995,10 +976,10 @@ async def download_endpoint(request: Request):  # noqa: ANN201
             start, end = _parse_range_header(raw_range, ticket.expected_bytes)
         except RangeNotSatisfiable as exc:
             _release_ticket(token)
-            return _error_response(416, "range_not_satisfiable", str(exc))
+            return error_response(416, "range_not_satisfiable", str(exc))
         except ValueError as exc:
             _release_ticket(token)
-            return _error_response(400, "invalid_range", str(exc))
+            return error_response(400, "invalid_range", str(exc))
 
     try:
         path, handle = await asyncio.to_thread(_open_download, ticket, start)
@@ -1007,17 +988,17 @@ async def download_endpoint(request: Request):  # noqa: ANN201
         raise
     except FileNotFoundError as exc:
         _release_ticket(token)
-        return _error_response(404, "transfer_not_found", str(exc))
+        return error_response(404, "transfer_not_found", str(exc))
     except (PermissionError, RuntimeError) as exc:
         _release_ticket(token)
-        return _error_response(409, "transfer_unavailable", str(exc))
+        return error_response(409, "transfer_unavailable", str(exc))
     except Exception as exc:
         _release_ticket(token)
-        return _error_response(400, type(exc).__name__, str(exc))
+        return error_response(400, type(exc).__name__, str(exc))
 
     headers = {
         "Content-Length": str(end - start),
-        "Content-Disposition": _content_disposition(Path(ticket.display_path or path).name),
+        "Content-Disposition": content_disposition(Path(ticket.display_path or path).name),
         "Cache-Control": "no-store",
         "Accept-Ranges": "bytes",
     }
