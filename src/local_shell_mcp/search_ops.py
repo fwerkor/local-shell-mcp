@@ -14,6 +14,11 @@ from .worker_compat import to_thread
 # grep reports diagnostics, not command output: cap them separately so a noisy
 # search cannot dump a full max_output_bytes blob of stderr into the conversation.
 GREP_STDERR_LIMIT_BYTES = 8_192
+# rg emits each match as one JSON line holding the whole matching line, so a
+# minified file easily exceeds asyncio's 64 KiB default. Longer events are skipped.
+GREP_EVENT_LIMIT_BYTES = 8 * 1024 * 1024
+# Keep such lines from flooding the conversation once they can be read.
+GREP_TEXT_LIMIT_CHARS = 65_536
 
 
 async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool = True, case_sensitive: bool = True, max_results: int | None = None) -> dict:
@@ -35,12 +40,14 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
+        limit=GREP_EVENT_LIMIT_BYTES,
         **managed_process_kwargs(),
     )
     matches = []
     stderr_parts: list[bytes] = []
     stopped_early = False
     timed_out = False
+    clipped = False
 
     def terminate_if_running() -> bool:
         if proc.returncode is not None:
@@ -63,24 +70,35 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
     try:
         if proc.stdout is not None:
             while True:
-                line = await asyncio.wait_for(proc.stdout.readline(), timeout=60)
+                try:
+                    line = await asyncio.wait_for(proc.stdout.readline(), timeout=60)
+                except ValueError:
+                    # The event exceeds the reader limit; readline() discarded it.
+                    clipped = True
+                    continue
                 if not line:
                     break
                 try:
                     obj = json.loads(line)
-                except json.JSONDecodeError:
+                except (ValueError, RecursionError):
+                    # The tail of a discarded event can start mid-character or inside
+                    # a long run of brackets.
                     continue
                 if obj.get("type") != "match":
                     continue
                 data = obj.get("data", {})
                 submatches = data.get("submatches") or [{}]
                 first = submatches[0]
+                text = data.get("lines", {}).get("text", "").rstrip("\n")
+                if len(text) > GREP_TEXT_LIMIT_CHARS:
+                    text = text[:GREP_TEXT_LIMIT_CHARS]
+                    clipped = True
                 matches.append(
                     {
                         "path": data.get("path", {}).get("text"),
                         "line": data.get("line_number"),
                         "column": first.get("start") + 1 if first.get("start") is not None else None,
-                        "text": data.get("lines", {}).get("text", "").rstrip("\n"),
+                        "text": text,
                     }
                 )
                 if len(matches) >= max_results:
@@ -117,7 +135,7 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
         "ok": (not timed_out) and (stopped_early or proc.returncode in {0, 1}),
         "matches": matches,
         "count": len(matches),
-        "truncated": stopped_early or stderr_truncated or timed_out,
+        "truncated": stopped_early or stderr_truncated or timed_out or clipped,
         "stderr_truncated": stderr_truncated,
         "timed_out": timed_out,
         "stderr": stderr_bytes.decode(errors="replace"),
