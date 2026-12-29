@@ -329,15 +329,21 @@ def missing_path_context(path: str | Path, *, max_entries: int = 50) -> dict:
     entries: list[str] = []
     truncated = False
 
-    if nearest and nearest.is_dir():
-        limit = max(0, max_entries)
-        for child in nearest.iterdir():
-            if child.name == ".git":
-                continue
-            if len(entries) >= limit:
-                truncated = True
-                break
-            entries.append(f"{child.name}/" if child.is_dir() else child.name)
+    # Optional suggestions must not mask the original missing path.
+    with contextlib.suppress(OSError):
+        if nearest and nearest.is_dir():
+            limit = max(0, max_entries)
+            for child in nearest.iterdir():
+                if child.name == ".git":
+                    continue
+                if len(entries) >= limit:
+                    truncated = True
+                    break
+                try:
+                    is_dir = child.is_dir()
+                except OSError:
+                    is_dir = False
+                entries.append(f"{child.name}/" if is_dir else child.name)
 
     return {
         "path": str(resolved),
