@@ -827,6 +827,7 @@ async def test_worker_result_cancellation_terminates_active_curl(monkeypatch):
         def kill(self):
             killed.set()
 
+    monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: True)
     monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl" if name == "curl" else None)
     monkeypatch.setattr(remote.subprocess, "Popen", FakePopen)
 
@@ -1262,6 +1263,75 @@ async def test_worker_post_json_forever_retries_until_success(monkeypatch, capsy
     assert len(calls) == 3
     assert sleeps == [1.0, 2.0]
     assert "Status: poll failed: temporary failure 1. Retrying in 1s..." in capsys.readouterr().err
+
+
+@pytest.mark.asyncio
+async def test_worker_result_uses_pooled_http_even_when_curl_is_installed(monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "")
+    calls = []
+    monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: pytest.fail("spawned curl"))
+    monkeypatch.setattr(remote, "_worker_post_json_with_stdlib", lambda *args: calls.append(args) or {"ok": True})
+
+    result = await remote._worker_post_json_forever(
+        "https://example.test/remote/result", {"job_id": "one"}, None, 30,
+    )
+    assert result == {"ok": True}
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_cancellable_pooled_http_closes_socket_instead_of_spawning_curl(monkeypatch):
+    import http.server
+    import socketserver
+
+    started = threading.Event()
+    release = threading.Event()
+
+    class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+        daemon_threads = True
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):  # noqa: N802
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            started.set()
+            release.wait(10)
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server = Server(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: pytest.fail("spawned curl"))
+    monkeypatch.setattr(remote, "_WORKER_HTTP_POOL", {})
+
+    submission = asyncio.create_task(
+        remote._worker_post_json_cancellable(
+            f"http://127.0.0.1:{server.server_address[1]}/remote/result", {"job_id": "one"}, None, 30,
+        )
+    )
+    try:
+        assert await asyncio.to_thread(started.wait, 5)
+        submission.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(submission, timeout=2)
+        assert not remote._WORKER_HTTP_POOL
+    finally:
+        release.set()
+        _close_worker_http_pool()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
 
 
 def test_worker_post_json_rejects_non_http_server_url():
