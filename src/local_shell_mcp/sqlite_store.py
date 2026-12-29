@@ -815,6 +815,21 @@ class SQLiteDatabase:
             # rows outside the index retain their previous read/write behavior.
             db.execute("CREATE INDEX IF NOT EXISTS idx_runs_response_message "
                        "ON runs(json_extract(state,'$.responseMessageId')) WHERE json_valid(state)")
+            malformed_index = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='index' "
+                "AND name='idx_runs_malformed_state'",
+            ).fetchone()
+            expected_malformed_index = (
+                "CREATE INDEX idx_runs_malformed_state ON runs(1) WHERE NOT json_valid(state)"
+            )
+            if malformed_index is not None:
+                actual = " ".join(malformed_index["sql"].split()).replace("IF NOT EXISTS ", "")
+                if actual != expected_malformed_index:
+                    db.execute("DROP INDEX idx_runs_malformed_state")
+            # Usually empty, so a compatibility probe visits the small index
+            # rather than JSON-validating every run on every history read.
+            db.execute("CREATE INDEX IF NOT EXISTS idx_runs_malformed_state "
+                       "ON runs(1) WHERE NOT json_valid(state)")
             # Source event-driven completion readiness: committing a parent
             # turn or durable child terminal row clears its waiting backoff in
             # the SAME transaction. No cross-process in-memory wake event.

@@ -124,6 +124,13 @@ def test_response_attachments_lookup_starts_at_requested_runs(workspace):
             "UPDATE runs SET state=json_set(state,'$.siblingResponseMessageId',?) WHERE id=?",
             ("sibling-response", selected.run_id),
         )
+        probe = (
+            "SELECT 1 FROM runs INDEXED BY idx_runs_malformed_state "
+            "WHERE NOT json_valid(state) LIMIT 1"
+        )
+        probe_plan = [row["detail"] for row in sql.execute("EXPLAIN QUERY PLAN " + probe)]
+        assert any("idx_runs_malformed_state" in detail for detail in probe_plan)
+        assert sql.execute(probe).fetchone() is not None
         sql.execute(
             "UPDATE conversations SET owner='bob' WHERE id=(SELECT conversation_id FROM runs WHERE id=?)",
             (other.run_id,),
@@ -157,6 +164,11 @@ def test_response_attachments_lookup_starts_at_requested_runs(workspace):
         assert response_attachments(
             sql, "bob", [selected.response_message_id],
         ) == {selected.response_message_id: []}
+        # Deleting legacy rows immediately removes the compatibility fallback;
+        # no process-local flag can become stale across Controllers.
+        sql.execute("DELETE FROM runs WHERE id='broken'")
+        assert sql.execute(probe).fetchone() is None
+        assert response_attachments(sql, "alice", ["legacy-response"]) == {"legacy-response": []}
 
 
 def test_link_rejects_cross_owner_run_file_and_unrecorded_call(workspace):
