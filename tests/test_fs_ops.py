@@ -421,3 +421,46 @@ def test_list_dir_page_truncated_prefix_keeps_sorted_names(tmp_path, monkeypatch
 
     assert truncated is True
     assert [Path(entry["path"]).name for entry in entries] == ["folder", "alpha.txt"]
+
+
+@pytest.mark.parametrize("ending", [b"\r\n", b"\r", b"\n"])
+def test_edit_text_preserves_surrounding_line_endings(tmp_path, monkeypatch, ending):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    path = tmp_path / "notes.txt"
+    path.write_bytes(ending.join([b"first", b"old", b"value", b"last"]))
+
+    edit_text("notes.txt", [{"old": "old\nvalue", "new": "updated"}])
+
+    assert path.read_bytes() == ending.join([b"first", b"updated", b"last"])
+
+
+def test_edit_text_preserves_mixed_newlines_across_edits(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    path = tmp_path / "notes.txt"
+    path.write_bytes(b"start\r\nold\nend\rold\r\n")
+
+    edit_text("notes.txt", [
+        {"old": "old", "new": "middle", "replace_all": True},
+        {"old": "middle\nend", "new": "final"},
+    ])
+
+    assert path.read_bytes() == b"start\r\nfinal\rmiddle\r\n"
+
+
+def test_edit_text_checks_ambiguity_across_newline_styles(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    path = tmp_path / "notes.txt"
+    original = b"a\r\nb\r\na\nb"
+    path.write_bytes(original)
+    edit = {"old": "a\nb", "new": r"\1"}
+
+    with pytest.raises(ValueError, match="occurs 2 times"):
+        edit_text("notes.txt", [edit])
+    assert path.read_bytes() == original
+
+    result = edit_text("notes.txt", [{**edit, "replace_all": True}])
+    assert result["replacements"] == 2
+    assert path.read_bytes() == b"\\1\r\n\\1"
