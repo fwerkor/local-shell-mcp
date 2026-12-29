@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 from contextlib import suppress
@@ -19,6 +20,13 @@ GREP_STDERR_LIMIT_BYTES = 8_192
 GREP_EVENT_LIMIT_BYTES = 8 * 1024 * 1024
 # Keep such lines from flooding the conversation once they can be read.
 GREP_TEXT_LIMIT_CHARS = 65_536
+
+
+def _rg_text(field: dict) -> str:
+    """ripgrep encodes non-UTF-8 paths and matching lines as base64."""
+    if "bytes" in field:
+        return base64.b64decode(field["bytes"]).decode("utf-8", errors="replace")
+    return field.get("text", "")
 
 
 async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool = True, case_sensitive: bool = True, max_results: int | None = None) -> dict:
@@ -89,13 +97,13 @@ async def grep(query: str, cwd: str = ".", glob: str | None = None, regex: bool 
                 data = obj.get("data", {})
                 submatches = data.get("submatches") or [{}]
                 first = submatches[0]
-                text = data.get("lines", {}).get("text", "").rstrip("\n")
+                text = _rg_text(data.get("lines", {})).rstrip("\n")
                 if len(text) > GREP_TEXT_LIMIT_CHARS:
                     text = text[:GREP_TEXT_LIMIT_CHARS]
                     clipped = True
                 matches.append(
                     {
-                        "path": data.get("path", {}).get("text"),
+                        "path": _rg_text(data["path"]) if data.get("path") else None,
                         "line": data.get("line_number"),
                         "column": first.get("start") + 1 if first.get("start") is not None else None,
                         "text": text,

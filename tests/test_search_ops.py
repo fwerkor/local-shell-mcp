@@ -257,8 +257,8 @@ async def test_grep_keeps_matches_when_a_matching_line_is_long(tmp_path, monkeyp
         pytest.skip("missing rg")
     # Minified bundles put everything on one line, past asyncio's 64 KiB default.
     bundle = "x" * 100_000 + "needle"
-    (tmp_path / "bundle.min.js").write_text(bundle + "\n", encoding="utf-8")
-    (tmp_path / "small.txt").write_text("needle\n", encoding="utf-8")
+    (tmp_path / "bundle.min.js").write_text(bundle + "\n", encoding="utf-8", newline="\n")
+    (tmp_path / "small.txt").write_text("needle\n", encoding="utf-8", newline="\n")
 
     result = await grep("needle", cwd=".", regex=False)
 
@@ -280,7 +280,7 @@ async def test_grep_skips_only_the_match_beyond_the_event_limit(tmp_path, monkey
     if not shutil.which(get_settings().rg_bin):
         pytest.skip("missing rg")
     lines = ["needle first", "needle " + "x" * 600_000, "needle last"]
-    (tmp_path / "data.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (tmp_path / "data.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
     result = await grep("needle", cwd=".", regex=False)
 
@@ -489,3 +489,24 @@ async def test_tree_skips_unreadable_directories(tmp_path, monkeypatch, mode, de
 
     assert sorted(result["entries"]) == sorted(["ok/", "  visible.txt", "denied/", *denied_children])
     assert result["truncated"] is False
+
+
+@pytest.mark.asyncio
+async def test_grep_preserves_non_utf8_matching_lines(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    if not shutil.which(get_settings().rg_bin):
+        pytest.skip("missing rg")
+    (tmp_path / "legacy.txt").write_bytes(b"other\n\xff needle\n")
+
+    result = await grep("needle", regex=False)
+
+    assert result["ok"] is True
+    (match,) = result["matches"]
+    assert match["text"] == "\ufffd needle"
+    assert match["line"] == 2
+    assert match["column"] == 3
+
+
+def test_grep_decodes_byte_paths_without_losing_valid_utf8():
+    assert search_ops_module._rg_text({"bytes": "Y2Fmw6n/"}) == "caf\u00e9\ufffd"
