@@ -396,3 +396,24 @@ async def test_tree_skips_unreadable_directories(tmp_path, monkeypatch, mode, de
 
     assert sorted(result["entries"]) == sorted(["ok/", "  visible.txt", "denied/", *denied_children])
     assert result["truncated"] is False
+
+
+@pytest.mark.asyncio
+async def test_grep_preserves_non_utf8_matching_lines(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    if not shutil.which(get_settings().rg_bin):
+        pytest.skip("missing rg")
+    (tmp_path / "legacy.txt").write_bytes(b"other\n\xff needle\n")
+
+    result = await grep("needle", regex=False)
+
+    assert result["ok"] is True
+    (match,) = result["matches"]
+    assert match["text"] == "\ufffd needle"
+    assert match["line"] == 2
+    assert match["column"] == 3
+
+
+def test_grep_decodes_byte_paths_without_losing_valid_utf8():
+    assert search_ops_module._rg_text({"bytes": "Y2Fmw6n/"}) == "caf\u00e9\ufffd"
