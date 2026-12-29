@@ -3872,6 +3872,16 @@ class _WorkerRequestCancellation:
 _worker_request_context = threading.local()
 
 
+def _windows_result_requires_curl(url: str) -> bool:
+    """Only result uploads need process-killable cancellation on Windows."""
+    return os.name == "nt" and urllib.parse.urlsplit(url).path.endswith(f"{REMOTE_API_PREFIX}/result")
+
+
+def _worker_requires_curl(url: str) -> bool:
+    return _worker_url_has_env_proxy(url) or _windows_result_requires_curl(url)
+
+
+
 def _worker_request_in_thread(
     operation: Callable[..., dict[str, Any]],
     cancellation: _WorkerRequestCancellation,
@@ -4140,13 +4150,9 @@ def _worker_post_json(
         raise ValueError("worker server URL must use absolute HTTP(S)")
     body = json.dumps(payload).encode("utf-8")
     request_headers = headers or {}
-    cancellation = getattr(_worker_request_context, "cancellation", None)
-    if (
-        _worker_url_has_env_proxy(url)
-        or (os.name == "nt" and cancellation is not None)
-    ) and shutil.which("curl"):
-        # Windows needs killable curl only for cancellable uploads; ordinary
-        # polls retain pooling, and POSIX cancellations use pooled sockets.
+    if _worker_requires_curl(url) and shutil.which("curl"):
+        # Windows needs killable curl only for result uploads; ordinary polls
+        # retain pooling, and POSIX cancellations use pooled sockets.
         return _worker_post_json_with_curl(url, body, request_headers, timeout, connect_timeout)
     return _worker_post_json_with_stdlib(url, body, request_headers, timeout, connect_timeout)
 
@@ -4213,10 +4219,10 @@ async def _worker_post_json_cancellable(
     headers: dict[str, str] | None,
     timeout: float | None,
 ) -> dict[str, Any]:
-    if (os.name == "nt" or _worker_url_has_env_proxy(url)) and shutil.which("curl"):
+    if _worker_requires_curl(url) and shutil.which("curl"):
         # Windows does not reliably wake a blocked socket recv after another
-        # thread calls shutdown/close. Preserve the killable curl transport for
-        # that platform and explicit proxy routes; POSIX uses pooled sockets.
+        # thread calls shutdown/close. Preserve killable curl for results and
+        # proxy routes; POSIX result uploads use pooled sockets.
         return await _worker_request_cancellable(
             _worker_post_json, url, payload, headers, timeout,
         )
