@@ -1270,6 +1270,7 @@ async def test_worker_result_uses_pooled_http_even_when_curl_is_installed(monkey
     monkeypatch.setenv("HTTPS_PROXY", "")
     calls = []
     monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
+    monkeypatch.setattr(remote, "_windows_result_requires_curl", lambda url: False)
     monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
     monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: pytest.fail("spawned curl"))
     monkeypatch.setattr(remote, "_worker_post_json_with_stdlib", lambda *args: calls.append(args) or {"ok": True})
