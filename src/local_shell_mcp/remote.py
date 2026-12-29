@@ -4140,9 +4140,9 @@ def _worker_post_json(
         raise ValueError("worker server URL must use absolute HTTP(S)")
     body = json.dumps(payload).encode("utf-8")
     request_headers = headers or {}
-    if _worker_url_has_env_proxy(url) and shutil.which("curl"):
-        # Proxy-routed hosts keep curl; normal requests use pooled sockets,
-        # including cancellable result uploads registered with the caller.
+    if (os.name == "nt" or _worker_url_has_env_proxy(url)) and shutil.which("curl"):
+        # Preserve killable curl on Windows (where cross-thread socket aborts
+        # are unreliable) and for proxies; other requests use pooled sockets.
         return _worker_post_json_with_curl(url, body, request_headers, timeout, connect_timeout)
     return _worker_post_json_with_stdlib(url, body, request_headers, timeout, connect_timeout)
 
@@ -4209,9 +4209,10 @@ async def _worker_post_json_cancellable(
     headers: dict[str, str] | None,
     timeout: float | None,
 ) -> dict[str, Any]:
-    if _worker_url_has_env_proxy(url) and shutil.which("curl"):
-        # A proxied upload has no pooled socket to abort, so preserve the
-        # killable curl path when cancellation races a heartbeat/reset.
+    if (os.name == "nt" or _worker_url_has_env_proxy(url)) and shutil.which("curl"):
+        # Windows does not reliably wake a blocked socket recv after another
+        # thread calls shutdown/close. Preserve the killable curl transport for
+        # that platform and explicit proxy routes; POSIX uses pooled sockets.
         return await _worker_request_cancellable(
             _worker_post_json, url, payload, headers, timeout,
         )

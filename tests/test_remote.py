@@ -1270,6 +1270,7 @@ async def test_worker_result_uses_pooled_http_even_when_curl_is_installed(monkey
     monkeypatch.setenv("HTTPS_PROXY", "")
     calls = []
     monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
+    monkeypatch.setattr(remote.os, "name", "posix")
     monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
     monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: pytest.fail("spawned curl"))
     monkeypatch.setattr(remote, "_worker_post_json_with_stdlib", lambda *args: calls.append(args) or {"ok": True})
@@ -1311,6 +1312,7 @@ async def test_cancellable_pooled_http_closes_socket_instead_of_spawning_curl(mo
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
+    monkeypatch.setattr(remote.os, "name", "posix")
     monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
     monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: pytest.fail("spawned curl"))
     monkeypatch.setattr(remote, "_WORKER_HTTP_POOL", {})
@@ -1332,6 +1334,18 @@ async def test_cancellable_pooled_http_closes_socket_instead_of_spawning_curl(mo
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+@pytest.mark.asyncio
+async def test_windows_cancellation_keeps_killable_curl_fallback(monkeypatch):
+    monkeypatch.setattr(remote.os, "name", "nt")
+    monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(remote, "_worker_post_json_with_stdlib", lambda *args: pytest.fail("pooled recv can hang on Windows"))
+    monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: {"ok": True})
+    assert await remote._worker_post_json_cancellable(
+        "https://example.test/remote/result", {"job_id": "one"}, None, 30,
+    ) == {"ok": True}
 
 
 def test_worker_post_json_rejects_non_http_server_url():
