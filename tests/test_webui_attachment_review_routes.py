@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 
 import httpx
@@ -71,7 +72,9 @@ async def test_agent_file_listing_requires_read_scope_like_other_file_routes(wor
         assert foreign.status_code == 200 and foreign.json() == []
 
 
-def test_duplicate_and_fork_keep_canonical_tool_links_without_reviving_deleted_files(workspace):
+def test_duplicate_and_fork_keep_canonical_tool_links_without_reviving_deleted_files(
+    workspace, monkeypatch,
+):
     original = saved_file(workspace)
     generations = GenerationStore(workspace)
     generation, _ = generations.begin("alice", {"text": "Produce an attachment"})
@@ -84,12 +87,25 @@ def test_duplicate_and_fork_keep_canonical_tool_links_without_reviving_deleted_f
     assert generations.finish("alice", generation.run_id, status="complete", text="Attached")
     source = generation.conversation_id
 
+    statements = []
+    original_connect = workspace.connect
+
+    @contextlib.contextmanager
+    def traced_connect():
+        with original_connect() as connection:
+            connection.set_trace_callback(statements.append)
+            yield connection
+
+    monkeypatch.setattr(workspace, "connect", traced_connect)
     duplicate = conversation_routes._clone("alice", {"conversationId": source})
     fork = conversation_routes._clone("alice", {"conversationId": source},
                                       only_to_message=generation.response_message_id)
     user_only = conversation_routes._clone("alice", {"conversationId": source},
                                            only_to_message=generation.user_message_id)
     assert len(user_only["messages"]) == 1
+    lookups = [statement for statement in statements if "AS response_id" in statement]
+    assert len(lookups) == 2
+    assert all("INDEXED BY idx_runs_response_message" in statement for statement in lookups)
 
     repository = WorkspaceRepository(workspace)
     for copy in (duplicate, fork):
