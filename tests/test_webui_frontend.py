@@ -54,6 +54,65 @@ async def test_react_assets_and_routes(tmp_path, monkeypatch):
         assert (await client.get("/foo")).status_code == 404
 
 
+@pytest.mark.asyncio
+async def test_static_assets_use_precompressed_variants(tmp_path, monkeypatch):
+    import gzip
+
+    bundle = tmp_path / "bundle"
+    assets = bundle / "assets"
+    assets.mkdir(parents=True)
+    original = (b"console.log('static asset');\n" * 200)
+    (assets / "app.01234567.js").write_bytes(original)
+    (assets / "app.01234567.js.gz").write_bytes(gzip.compress(original, mtime=0))
+    (assets / "app.01234567.js.br").write_bytes(b"brotli fixture")
+    monkeypatch.setattr(frontend, "bundled_frontend", lambda: bundle)
+    app = Starlette(routes=frontend.frontend_routes())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "identity"},
+        )
+        assert response.content == original
+        assert "content-encoding" not in response.headers
+        assert response.headers["vary"] == "Accept-Encoding"
+
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "gzip, deflate"},
+        )
+        assert response.headers["content-encoding"] == "gzip"
+        assert response.content == original
+        assert response.headers["content-type"].startswith("text/javascript")
+        assert response.headers["content-length"] == str((assets / "app.01234567.js.gz").stat().st_size)
+
+        for method in ("GET", "HEAD"):
+            response = await client.request(
+                method, "/assets/app.01234567.js", headers={"Accept-Encoding": "gzip;q=0.5, br;q=1"},
+            )
+            assert response.status_code == 200
+            assert response.headers["content-encoding"] == "br"
+            assert response.headers["content-length"] == str(len(b"brotli fixture"))
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "br;q=0, gzip;q=0, identity;q=0"},
+        )
+        assert response.status_code == 406
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "br;q=0, gzip;q=0"},
+        )
+        assert response.content == original
+        assert "content-encoding" not in response.headers
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "identity;q=0, *;q=0"},
+        )
+        assert response.status_code == 406
+        assert (await client.get("/assets/app.01234567.js.gz")).status_code == 404
+
+
+def test_encoding_quality_parser_handles_wildcards_and_invalid_values():
+    qualities = frontend._encoding_qualities("gzip;q=0.8, br;q=0, *;q=0.2, bad;q=broken")
+    assert qualities == {"gzip": 0.8, "br": 0.0, "*": 0.2, "bad": 0.0}
+    assert frontend._encoding_qualities("gzip;q=2, identity;q=-1") == {"gzip": 0.0, "identity": 0.0}
+    assert frontend._encoding_qualities("gzip;q=NaN") == {"gzip": 0.0}
+
+
 def test_skill_pages_are_registered_in_react_router():
     import re
 
