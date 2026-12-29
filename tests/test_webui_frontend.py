@@ -124,6 +124,7 @@ async def test_static_assets_use_precompressed_variants(tmp_path, monkeypatch):
         )
         assert response.headers["content-encoding"] == "gzip"
         assert response.content == original
+        assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
         assert response.headers["content-type"].split(";", 1)[0] in {
             "text/javascript", "application/javascript",
         }
@@ -197,6 +198,28 @@ async def test_static_assets_use_precompressed_variants(tmp_path, monkeypatch):
         assert response.headers["content-range"] == f"bytes 1-4/{len(b'brotli fixture')}"
         assert response.headers["vary"] == "Accept-Encoding"
         assert response.content == b"brotli fixture"[1:5]
+
+
+@pytest.mark.asyncio
+async def test_only_content_hashed_assets_are_immutable(tmp_path, monkeypatch):
+    bundle = tmp_path / "bundle"
+    assets = bundle / "assets"
+    assets.mkdir(parents=True)
+    (bundle / "index.html").write_text("<title>LSM</title>")
+    for name in ("app.01234567.js", "app.abcdefgh.css", "app.js", "icon-192x192.png"):
+        (assets / name).write_bytes(b"asset")
+    monkeypatch.setattr(frontend, "bundled_frontend", lambda: bundle)
+    app = Starlette(routes=frontend.frontend_routes())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        for name in ("app.01234567.js", "app.abcdefgh.css"):
+            response = await client.get(
+                "/assets/" + name, headers={"Accept-Encoding": "identity"},
+            )
+            assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+        for name in ("app.js", "icon-192x192.png"):
+            response = await client.get("/assets/" + name)
+            assert response.headers["cache-control"] == "public, max-age=3600"
+        assert (await client.get("/c/new")).headers["cache-control"] == "no-store"
 
 
 @pytest.mark.asyncio

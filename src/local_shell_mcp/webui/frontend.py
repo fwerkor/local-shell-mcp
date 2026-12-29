@@ -11,6 +11,7 @@ import hashlib
 import math
 import mimetypes
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -30,6 +31,8 @@ _CACHE_LOCK = threading.Lock()
 _MAX_FILE_BYTES = 60 * 1024 * 1024
 _MAX_ASSET_BYTES = 256 * 1024 * 1024
 _PRECOMPRESSED = (("br", ".br"), ("gzip", ".gz"))
+_HASHED_ASSET = re.compile(r"^assets/[^/.]+\.[\w-]{8}\.(?:js|css)$")
+_IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
 
 
 def _encoding_qualities(header: str) -> dict[str, float]:
@@ -205,10 +208,12 @@ async def frontend(request: Request) -> Response:
         cache = "no-store"
     elif relative.startswith("monaco/") or relative in {"manifest.webmanifest", "sw.js", "sw-heal.js", "registerSW.js"}:
         cache = "no-cache"
+    elif _HASHED_ASSET.fullmatch(relative):
+        cache = _IMMUTABLE_CACHE
     else:
         cache = "public, max-age=3600"
     media_type = "application/manifest+json" if path.suffix == ".webmanifest" else mimetypes.guess_type(path)[0]
-    varying = cache == "public, max-age=3600"
+    varying = path.name != "index.html"
     headers = {"Cache-Control": cache}
     if varying:
         headers["Vary"] = "Accept-Encoding"
