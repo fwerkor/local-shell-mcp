@@ -38,7 +38,7 @@ import { unicodeCitation } from '~/components/Web';
  * unambiguous `$$`, `\(...\)`, and `\[...\]` delimiters always parse via `remark-math`
  * (aliased to `micromark-extension-llm-math` in vite and jest config).
  */
-export const getRemarkPlugins = (latexParsing = true): PluggableList => [
+const sharedRemarkPlugins: PluggableList = [
   remarkCjkFriendly,
   remarkApproxTilde,
   supersub,
@@ -46,15 +46,28 @@ export const getRemarkPlugins = (latexParsing = true): PluggableList => [
   remarkDirective,
   artifactPlugin,
   [remarkMath, { singleDollarTextMath: false }],
-  ...(latexParsing ? [remarkSingleDollarMath] : []),
+];
+const remarkPluginsWithSingleDollar: PluggableList = [
+  ...sharedRemarkPlugins,
+  remarkSingleDollarMath,
+  unicodeCitation,
+  mcpUIResourcePlugin,
+];
+const remarkPluginsWithoutSingleDollar: PluggableList = [
+  ...sharedRemarkPlugins,
   unicodeCitation,
   mcpUIResourcePlugin,
 ];
 
-export const getRehypePlugins = (): PluggableList => [
+export const getRemarkPlugins = (latexParsing = true): PluggableList =>
+  latexParsing ? remarkPluginsWithSingleDollar : remarkPluginsWithoutSingleDollar;
+
+const rehypePlugins: PluggableList = [
   [rehypeKatex],
   [rehypeHighlight, { detect: true, ignoreMissing: true, subset: langSubset }],
 ];
+
+export const getRehypePlugins = (): PluggableList => rehypePlugins;
 
 export const getMarkdownComponents = (): { [nodeType: string]: ElementType } => ({
   code,

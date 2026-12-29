@@ -89,6 +89,9 @@ const MarkdownBlock = memo(
     prev.codeBaseIndex === next.codeBaseIndex &&
     prev.artifactBaseIndex === next.artifactBaseIndex &&
     prev.mermaidBaseIndex === next.mermaidBaseIndex &&
+    prev.remarkPlugins === next.remarkPlugins &&
+    prev.rehypePlugins === next.rehypePlugins &&
+    prev.components === next.components &&
     prev.animate === next.animate,
 );
 MarkdownBlock.displayName = 'MarkdownBlock';
