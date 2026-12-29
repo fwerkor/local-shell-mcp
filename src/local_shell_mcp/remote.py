@@ -4140,9 +4140,13 @@ def _worker_post_json(
         raise ValueError("worker server URL must use absolute HTTP(S)")
     body = json.dumps(payload).encode("utf-8")
     request_headers = headers or {}
-    if (os.name == "nt" or _worker_url_has_env_proxy(url)) and shutil.which("curl"):
-        # Preserve killable curl on Windows (where cross-thread socket aborts
-        # are unreliable) and for proxies; other requests use pooled sockets.
+    cancellation = getattr(_worker_request_context, "cancellation", None)
+    if (
+        _worker_url_has_env_proxy(url)
+        or (os.name == "nt" and cancellation is not None)
+    ) and shutil.which("curl"):
+        # Windows needs killable curl only for cancellable uploads; ordinary
+        # polls retain pooling, and POSIX cancellations use pooled sockets.
         return _worker_post_json_with_curl(url, body, request_headers, timeout, connect_timeout)
     return _worker_post_json_with_stdlib(url, body, request_headers, timeout, connect_timeout)
 
