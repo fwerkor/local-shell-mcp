@@ -25,6 +25,30 @@ def test_login_ticket_is_one_use_and_db_backed(tmp_path) -> None:
     assert first.session(cookie) is None
 
 
+def test_session_reads_reuse_thread_local_read_only_connections(tmp_path):
+    store = auth.WebAuthStore(tmp_path)
+    cookie, session = auth.WebAuthStore(tmp_path).redeem(
+        store.issue_ticket("alice", "shell:read", int(time.time()) + 900),
+    )
+    assert store.session(cookie) == session
+    connection = auth._session_read_connection(store.database.path)
+    assert auth._session_read_connection(store.database.path) is connection
+    with pytest.raises(auth.sqlite3.OperationalError, match="readonly"):
+        connection.execute("DELETE FROM web_sessions")
+    with store.database.connect() as db:
+        db.execute("DELETE FROM web_sessions")
+    assert store.session(cookie) is None
+    # Never share a Python SQLite connection between worker threads.
+    import concurrent.futures
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        other = executor.submit(auth._session_read_connection, store.database.path).result()
+        assert other is not connection
+        executor.submit(other.close).result()
+    connection.close()
+    auth._SESSION_READ_CONNECTIONS.__dict__.pop("connection", None)
+
+
 def test_expired_login_cannot_be_redeemed(tmp_path, monkeypatch) -> None:
     now = int(time.time())
     store = auth.WebAuthStore(tmp_path)
