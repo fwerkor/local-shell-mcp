@@ -1270,7 +1270,6 @@ async def test_worker_result_uses_pooled_http_even_when_curl_is_installed(monkey
     monkeypatch.setenv("HTTPS_PROXY", "")
     calls = []
     monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
-    monkeypatch.setattr(remote, "_windows_result_requires_curl", lambda url: False)
     monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
     monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: pytest.fail("spawned curl"))
     monkeypatch.setattr(remote, "_worker_post_json_with_stdlib", lambda *args: calls.append(args) or {"ok": True})
@@ -1282,6 +1281,7 @@ async def test_worker_result_uses_pooled_http_even_when_curl_is_installed(monkey
     assert len(calls) == 1
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows result uploads deliberately use killable curl")
 @pytest.mark.asyncio
 async def test_cancellable_pooled_http_closes_socket_instead_of_spawning_curl(monkeypatch):
     import http.server
@@ -1312,7 +1312,6 @@ async def test_cancellable_pooled_http_closes_socket_instead_of_spawning_curl(mo
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
-    monkeypatch.setattr(remote, "_windows_result_requires_curl", lambda url: False)
     monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
     monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: pytest.fail("spawned curl"))
     monkeypatch.setattr(remote, "_WORKER_HTTP_POOL", {})
