@@ -33,7 +33,9 @@ def test_session_reads_reuse_thread_local_read_only_connections(tmp_path):
     assert store.session(cookie) == session
     connection = auth._session_read_connection(store.database.path)
     assert auth._session_read_connection(store.database.path) is connection
-    with pytest.raises(auth.sqlite3.OperationalError, match="readonly"):
+    import sqlite3
+
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
         connection.execute("DELETE FROM web_sessions")
     with store.database.connect() as db:
         db.execute("DELETE FROM web_sessions")

@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
-import sqlite3
 import threading
 import time
 from dataclasses import dataclass
@@ -29,7 +28,10 @@ from ..settings import get_settings
 _SESSION_READ_CONNECTIONS = threading.local()
 
 
-def _session_read_connection(path: Path) -> sqlite3.Connection:
+def _session_read_connection(path: Path):
+    # Keep WebUI importable in the explicit no-sqlite recovery mode.
+    import sqlite3
+
     connection = getattr(_SESSION_READ_CONNECTIONS, "connection", None)
     if connection is None or _SESSION_READ_CONNECTIONS.path != path:
         if connection is not None:
