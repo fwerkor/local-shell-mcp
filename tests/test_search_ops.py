@@ -250,6 +250,99 @@ async def test_grep_returns_first_matches_when_output_is_large(tmp_path, monkeyp
 
 
 @pytest.mark.asyncio
+async def test_grep_keeps_matches_when_a_matching_line_is_long(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    if not shutil.which(get_settings().rg_bin):
+        pytest.skip("missing rg")
+    # Minified bundles put everything on one line, past asyncio's 64 KiB default.
+    bundle = "x" * 100_000 + "needle"
+    (tmp_path / "bundle.min.js").write_text(bundle + "\n", encoding="utf-8", newline="\n")
+    (tmp_path / "small.txt").write_text("needle\n", encoding="utf-8", newline="\n")
+
+    result = await grep("needle", cwd=".", regex=False)
+
+    assert result["ok"] is True
+    assert result["truncated"] is True
+    matches = {item["path"]: item for item in result["matches"]}
+    assert set(matches) == {"bundle.min.js", "small.txt"}
+    assert matches["small.txt"]["text"] == "needle"
+    assert matches["bundle.min.js"]["line"] == 1
+    assert matches["bundle.min.js"]["column"] == 100_001
+    assert matches["bundle.min.js"]["text"] == bundle[: search_ops_module.GREP_TEXT_LIMIT_CHARS]
+
+
+@pytest.mark.asyncio
+async def test_grep_skips_only_the_match_beyond_the_event_limit(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setattr(search_ops_module, "GREP_EVENT_LIMIT_BYTES", 4_096)
+    get_settings.cache_clear()
+    if not shutil.which(get_settings().rg_bin):
+        pytest.skip("missing rg")
+    lines = ["needle first", "needle " + "x" * 600_000, "needle last"]
+    (tmp_path / "data.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+    result = await grep("needle", cwd=".", regex=False)
+
+    assert result["ok"] is True
+    assert result["truncated"] is True
+    assert [(item["line"], item["text"]) for item in result["matches"]] == [
+        (1, "needle first"),
+        (3, "needle last"),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tail", [b"\x82\xac", b"[" * 100_000], ids=["mid-character", "brackets"])
+async def test_grep_ignores_the_tail_of_a_discarded_event(tmp_path, monkeypatch, tail):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    monkeypatch.setattr(search_ops_module, "GREP_EVENT_LIMIT_BYTES", 200_000)
+    get_settings.cache_clear()
+    match = {"path": {"text": "hit.txt"}, "line_number": 2, "lines": {"text": "needle"}, "submatches": [{"start": 0}]}
+    # The first chunk overruns the limit before its newline arrives, so only the
+    # start of that event is discarded and its tail is read as a line of its own.
+    chunks = [
+        b"x" * 300_000,
+        tail + b'"}}}\n',
+        json.dumps({"type": "match", "data": match}).encode() + b"\n",
+    ]
+
+    class FakeStdout:
+        def __init__(self, limit):
+            self.reader = asyncio.StreamReader(limit=limit)
+
+        async def readline(self):
+            if chunks:
+                self.reader.feed_data(chunks.pop(0))
+            else:
+                self.reader.feed_eof()
+            return await self.reader.readline()
+
+    class FakeProcess:
+        stdin = None
+        stderr = None
+        returncode = 0
+        _transport = None
+
+        def __init__(self, limit):
+            self.stdout = FakeStdout(limit)
+
+        async def wait(self):
+            return self.returncode
+
+    async def fake_create_subprocess_exec(*args, **kwargs):  # noqa: ANN002, ANN003, ARG001
+        return FakeProcess(kwargs["limit"])
+
+    monkeypatch.setattr(search_ops_module.asyncio, "create_subprocess_exec", fake_create_subprocess_exec)
+
+    result = await grep("needle", cwd=".", regex=False)
+
+    assert result["ok"] is True
+    assert result["truncated"] is True
+    assert [item["path"] for item in result["matches"]] == ["hit.txt"]
+
+
+@pytest.mark.asyncio
 async def test_grep_ignores_process_exit_racing_early_termination(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
     get_settings.cache_clear()
