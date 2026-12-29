@@ -282,10 +282,41 @@ export function getActiveJobsRefetchInterval(
  * server-side, say. Observers each keep their own interval, so declaring it
  * affects only the caller that knows.
  */
+const activeJobSets = new WeakMap<string[], ReadonlySet<string>>();
+const EMPTY_ACTIVE_JOBS: ReadonlySet<string> = new Set();
+
+/** Keep the same Set identity across observers and unchanged polling responses. */
+export function useActiveJobIdSet(enabled = true, expectsSuccessor = false): ReadonlySet<string> {
+  const { data } = useActiveJobs(enabled, expectsSuccessor);
+  const ids = data?.activeJobIds;
+  return useMemo(() => {
+    if (!ids) return EMPTY_ACTIVE_JOBS;
+    const existing = activeJobSets.get(ids);
+    if (existing) return existing;
+    const next = new Set(ids);
+    activeJobSets.set(ids, next);
+    return next;
+  }, [ids]);
+}
+
+/** Keep unchanged IDs referentially stable across polling responses. */
+export function shareActiveJobIds(
+  previous: ActiveJobsResponse['activeJobIds'] | undefined,
+  next: ActiveJobsResponse['activeJobIds'] | undefined,
+): ActiveJobsResponse['activeJobIds'] | undefined {
+  if (
+    previous &&
+    next &&
+    previous.length === next.length &&
+    previous.every((id, i) => id === next[i])
+  ) {
+    return previous;
+  }
+  return next;
+}
+
 export function useActiveJobs(enabled = true, expectsSuccessor = false) {
-  return useQuery({
-    queryKey: [QueryKeys.activeJobs],
-    queryFn: () => dataService.getActiveJobs(),
+  return useQuery<ActiveJobsResponse>([QueryKeys.activeJobs], () => dataService.getActiveJobs(), {
     enabled,
     staleTime: 5_000,
     refetchOnMount: true,
@@ -297,5 +328,14 @@ export function useActiveJobs(enabled = true, expectsSuccessor = false) {
     refetchInterval: (data?: ActiveJobsResponse) =>
       getActiveJobsRefetchInterval(data, expectsSuccessor),
     retry: false,
+    // Polling returns a fresh JSON array even when no job changed. Preserve
+    // the cached reference so consumers do not rebuild every sidebar row.
+    structuralSharing: (previous, next) => {
+      if (!previous || !next) return next;
+      return {
+        ...next,
+        activeJobIds: shareActiveJobIds(previous.activeJobIds, next.activeJobIds) ?? [],
+      };
+    },
   });
 }

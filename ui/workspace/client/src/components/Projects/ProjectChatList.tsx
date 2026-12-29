@@ -20,7 +20,7 @@ import { useLocalize, useNavigateToConvo, useClockFormat } from '~/hooks';
 import { DateLabel } from '~/components/Conversations/Conversations';
 import ProjectChatOptions from './ProjectChatOptions';
 import { cn, groupConversations } from '~/utils';
-import { useActiveJobs } from '~/data-provider';
+import { useActiveJobIdSet } from '~/data-provider';
 
 type ChatSortField = 'updatedAt' | 'createdAt';
 
@@ -150,11 +150,7 @@ const ProjectChatList = ({
   emptyLabel,
   loadMore,
 }: ProjectChatListProps) => {
-  const { data: activeJobsData } = useActiveJobs();
-  const activeJobIds = useMemo(
-    () => new Set(activeJobsData?.activeJobIds ?? []),
-    [activeJobsData?.activeJobIds],
-  );
+  const activeJobIds = useActiveJobIdSet();
   const flattenedItems = useMemo(() => {
     if (isLoading) {
       return [{ type: 'loading' as const }];

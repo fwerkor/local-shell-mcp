@@ -27,7 +27,7 @@ import {
 import { useLocalize, TranslationKeys, useElementSize, useOuterScrollWindow } from '~/hooks';
 import { groupConversationsWithRunning, RUNNING_CHATS_GROUP } from './running';
 import { groupConversations, cn } from '~/utils';
-import { useActiveJobs } from '~/data-provider';
+import { useActiveJobIdSet } from '~/data-provider';
 import Convo from './Convo';
 import store from '~/store';
 
@@ -265,19 +265,7 @@ const Conversations: FC<ConversationsProps> = ({
     [listContainerRef, listWindowRef],
   );
 
-  // Fetch active job IDs for showing generation indicators
-  const { data: activeJobsData } = useActiveJobs();
-  const activeJobIdsRef = useRef<Set<string> | null>(null);
-  const activeJobIds = useMemo(() => {
-    const ids = activeJobsData?.activeJobIds ?? [];
-    const next = new Set(ids);
-    const previous = activeJobIdsRef.current;
-    if (previous && next.size === previous.size && ids.every((id) => previous.has(id))) {
-      return previous;
-    }
-    activeJobIdsRef.current = next;
-    return next;
-  }, [activeJobsData?.activeJobIds]);
+  const activeJobIds = useActiveJobIdSet();
 
   const filteredConversations = useMemo(
     () => rawConversations.filter(Boolean) as TConversation[],
