@@ -4118,6 +4118,9 @@ def _worker_http_roundtrip(
             ) from exc
         if cancellation is not None:
             cancellation.detach_connection(conn)
+            if cancellation.is_cancelled():
+                conn.close()
+                raise RuntimeError("worker HTTP POST cancelled after receiving the response")
         if keep_alive:
             _worker_http_release(key, conn)
         else:

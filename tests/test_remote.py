@@ -1434,6 +1434,40 @@ def test_cancelled_stale_connection_does_not_open_a_retry(monkeypatch):
     peer.close()
 
 
+def test_cancelled_completed_connection_is_not_returned_to_pool(monkeypatch):
+    import socket
+
+    cancellation = remote._WorkerRequestCancellation()  # noqa: SLF001
+    connection = http.client.HTTPConnection("127.0.0.1", 80)
+    connection.sock, peer = socket.socketpair()
+    cancellation.attach_connection(connection)
+
+    def cancel_during_detach(conn):
+        cancellation.cancel()
+        assert conn.sock is None
+
+    cancellation.detach_connection = cancel_during_detach
+    monkeypatch.setattr(remote._worker_request_context, "cancellation", cancellation, raising=False)
+    try:
+        monkeypatch.setattr(remote, "_worker_http_open", lambda *args: (connection, True))
+        response = SimpleNamespace(
+            status=200, will_close=False,
+            read=lambda: b"{}", getheader=lambda name: None,
+        )
+        connection.request = lambda *args, **kwargs: None
+        connection.getresponse = lambda: response
+        with pytest.raises(RuntimeError, match="cancelled"):
+            remote._worker_http_roundtrip(  # noqa: SLF001
+                "http://127.0.0.1/remote/result", ("http", "127.0.0.1", 80),
+                "/remote/result", b"{}", {}, 1, 1,
+            )
+        assert not remote._WORKER_HTTP_POOL  # noqa: SLF001
+        assert connection.sock is None
+    finally:
+        peer.close()
+        connection.close()
+
+
 @pytest.mark.asyncio
 async def test_windows_cancellation_keeps_killable_curl_fallback(monkeypatch):
     monkeypatch.setattr(remote, "_windows_result_requires_curl", lambda url: url.endswith("/remote/result"))
