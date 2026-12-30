@@ -30,6 +30,21 @@ def test_public_dns_and_url_validation(monkeypatch):
         web._safe_url(17)
 
 
+def test_public_dns_ignores_non_global_addresses_in_mixed_answers(monkeypatch):
+    """A poisoned or unusable AAAA record must not hide a usable public A record."""
+    def dns(host, port, **kwargs):
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('185.15.59.224', port or 443)),
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, '', ('2001::1', port or 443, 0, 0)),
+        ]
+
+    monkeypatch.setattr(web.socket, 'getaddrinfo', dns)
+    assert web._public_address('en.wikipedia.org')
+    assert web._public_ips('en.wikipedia.org', 443) == ['185.15.59.224']
+    assert web._safe_url('https://en.wikipedia.org/wiki/Philip_M._Parker') == \
+        'https://en.wikipedia.org/wiki/Philip_M._Parker'
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize('kind,message', [
     ('success', None),
@@ -305,9 +320,15 @@ async def test_network_backend_connects_only_pinned_public_ips(monkeypatch):
         (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('8.8.8.8', port)),
         (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('10.1.1.1', port)),
     ])
+    assert await backend.connect_tcp('mixed.example.org', 443, timeout=6) is not None
+    assert addresses[-1] == ('8.8.8.8', 443, 6)
+    monkeypatch.setattr(web.socket, 'getaddrinfo', lambda host, port, **kw: [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', port)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('10.1.1.1', port)),
+    ])
     with pytest.raises(web.httpcore.ConnectError):
-        await backend.connect_tcp('mixed.example.org', 443, timeout=6)
-    assert len(addresses) == 1
+        await backend.connect_tcp('private.example.org', 443, timeout=6)
+    assert len(addresses) == 2
 
 
 def test_public_http_transport_preserves_bounded_pool_limits():
