@@ -13,7 +13,7 @@ import {
   shouldSwapOnHover,
 } from './dnd';
 import {
-  useActiveJobs,
+  useActiveJobIdSet,
   useGetPinnedOrderQuery,
   usePinConversationMutation,
   useUpdatePinnedOrderMutation,
@@ -192,7 +192,7 @@ const PinnedSection = ({
     'pinnedSectionExpanded',
     true,
   );
-  const { data: activeJobsData } = useActiveJobs();
+  const activeJobIds = useActiveJobIdSet();
   /* Gated on success, not on the fetch having been attempted: a failed GET
    * still reports as fetched while leaving the order undefined, and merging
    * against that `?? []` then cancelling the retry would post only the visible
@@ -210,10 +210,6 @@ const PinnedSection = ({
   const updatePinnedOrder = useUpdatePinnedOrderMutation();
   const pinMutation = usePinConversationMutation();
   const { showToast } = useToastContext();
-  const activeJobIds = useMemo(
-    () => new Set(activeJobsData?.activeJobIds ?? []),
-    [activeJobsData?.activeJobIds],
-  );
 
   /* Dropping an unpinned conversation on the pinned chats section pins it. Row
    * drops reorder instead (their targets carry no drop handler, so a drop that

@@ -36,7 +36,7 @@ import {
 } from './dnd';
 import {
   useProjectsInfiniteQuery,
-  useActiveJobs,
+  useActiveJobIdSet,
   useConversationsInfiniteQuery,
 } from '~/data-provider';
 import ProjectCreateDialog from '~/components/Projects/ProjectCreateDialog';
@@ -93,11 +93,7 @@ const ProjectChatsInline = memo(function ProjectChatsInline({
   onShowAll,
 }: ProjectChatsInlineProps) {
   const localize = useLocalize();
-  const { data: activeJobsData } = useActiveJobs();
-  const activeJobIds = useMemo(
-    () => new Set(activeJobsData?.activeJobIds ?? []),
-    [activeJobsData?.activeJobIds],
-  );
+  const activeJobIds = useActiveJobIdSet();
   /** Collapse keeps its children mounted, so without this every project row in
    *  the sidebar would fetch its chats on load whether or not it is open. */
   const { data, isLoading } = useConversationsInfiniteQuery(
