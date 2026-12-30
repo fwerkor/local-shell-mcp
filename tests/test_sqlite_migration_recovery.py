@@ -193,6 +193,8 @@ def test_webui_schema_upgrade_preserves_terminal_runs_and_schedule_defaults(tmp_
             db.execute(f'DROP INDEX {index}')
         db.execute('DROP INDEX idx_runs_response_message')
         db.execute('CREATE INDEX idx_runs_response_message ON runs(conversation_id)')
+        db.execute('DROP INDEX idx_runs_malformed_state')
+        db.execute('CREATE INDEX idx_runs_malformed_state ON runs(conversation_id)')
         for table, columns in [
             ('conversations', ['unread_marker']),
             ('runs', ['terminal_at', 'events_compacted']),
@@ -229,3 +231,9 @@ def test_webui_schema_upgrade_preserves_terminal_runs_and_schedule_defaults(tmp_
             ).fetchone()
             assert response_index is not None
             assert response_index['sql'].endswith('WHERE json_valid(state)')
+            malformed_index = db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='index' "
+                "AND name='idx_runs_malformed_state'",
+            ).fetchone()
+            assert malformed_index is not None
+            assert malformed_index['sql'].endswith('ON runs(1) WHERE NOT json_valid(state)')

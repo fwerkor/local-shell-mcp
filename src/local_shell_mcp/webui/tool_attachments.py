@@ -62,7 +62,8 @@ def response_attachments(db, owner: str, message_ids):
     # Partial indexes exclude malformed legacy state. Only databases that
     # actually contain such rows need the old owner-history fallback scan.
     # json_valid filters before SQLite can evaluate the JSON path expression.
-    if db.execute("SELECT 1 FROM runs WHERE NOT json_valid(state) LIMIT 1").fetchone():
+    if db.execute("SELECT 1 FROM runs INDEXED BY idx_runs_malformed_state "
+                  "WHERE NOT json_valid(state) LIMIT 1").fetchone():
         memory_rows.extend(db.execute(
             "SELECT e.seq,e.data,r.conversation_id,r.state AS legacy_state,"
             "NULL AS response_message_id "
