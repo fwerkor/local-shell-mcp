@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from types import SimpleNamespace
 
@@ -32,6 +33,57 @@ def native_settings_environment(tmp_path, monkeypatch):
 @pytest.fixture
 def database(tmp_path):
     return SQLiteDatabase(tmp_path / ".local-shell-mcp")
+
+
+def test_history_canonical_run_lookups_use_response_message_index(database, monkeypatch):
+    store = GenerationStore(database)
+    first, _ = store.begin("alice", {"text": "Start"})
+    assert store.finish("alice", first.run_id, status="complete", text="First answer")
+    next_run, _ = store.begin("alice", {
+        "text": "Compact", "conversationId": first.conversation_id,
+        "parentMessageId": first.response_message_id,
+    })
+    store.stage_summary("alice", next_run.run_id, "Earlier context", 8, boundary=1)
+    assert store.finish("alice", next_run.run_id, status="complete", text="After compaction")
+    with database.connect() as connection:
+        # A malformed legacy row outside the partial index must not make an
+        # unrelated valid message's canonical run lookup fail.
+        connection.execute(
+            "INSERT INTO runs(id,conversation_id,status,state) VALUES('legacy-malformed',?,'complete','{broken')",
+            (first.conversation_id,),
+        )
+    statements = []
+    original_connect = database.connect
+
+    @contextlib.contextmanager
+    def traced_connect():
+        with original_connect() as connection:
+            connection.set_trace_callback(statements.append)
+            yield connection
+
+    monkeypatch.setattr(database, "connect", traced_connect)
+    assert store.history("alice", first.conversation_id, message_id=first.response_message_id) == [
+        {"role": "user", "content": "Start"},
+        {"role": "assistant", "content": "First answer"},
+    ]
+    compacted = store.history("alice", first.conversation_id, message_id=next_run.response_message_id)
+    assert compacted[0]["role"] == "system"
+    assert "Earlier context" in compacted[0]["content"]
+    lookups = [statement for statement in statements
+               if statement.startswith("SELECT state FROM runs")
+               and "responseMessageId" in statement]
+    assert len(lookups) == 2
+    for statement in lookups:
+        assert "INDEXED BY idx_runs_response_message" in statement
+        assert "json_valid(state)" in statement
+        with database.connect() as connection:
+            plan = [row["detail"] for row in connection.execute(
+                "EXPLAIN QUERY PLAN " + statement,
+            )]
+        assert any(
+            "SEARCH runs USING INDEX idx_runs_response_message (<expr>=?)" in detail
+            for detail in plan
+        ), plan
 
 
 def test_generation_transaction_and_event_replay(database):

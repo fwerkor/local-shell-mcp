@@ -1742,7 +1742,8 @@ class GenerationStore:
                             # after the saved text boundary.
                             group = [prefix, *recent]
                             previous = db.execute(
-                                "SELECT state FROM runs WHERE conversation_id=? "
+                                "SELECT state FROM runs INDEXED BY idx_runs_response_message "
+                                "WHERE conversation_id=? AND json_valid(state) "
                                 "AND json_extract(state,'$.responseMessageId')=? "
                                 "ORDER BY created_at DESC LIMIT 1",
                                 (conversation_id, row['id']),
@@ -1809,7 +1810,9 @@ class GenerationStore:
                             groups.append(group)
                             break
                         previous = db.execute(
-                            "SELECT state FROM runs WHERE conversation_id=? AND json_extract(state,'$.responseMessageId')=? "
+                            "SELECT state FROM runs INDEXED BY idx_runs_response_message "
+                            "WHERE conversation_id=? AND json_valid(state) "
+                            "AND json_extract(state,'$.responseMessageId')=? "
                             "ORDER BY created_at DESC LIMIT 1", (conversation_id, row["id"]),
                         ).fetchone()
                         persisted = json.loads(previous["state"]) if previous else {}
