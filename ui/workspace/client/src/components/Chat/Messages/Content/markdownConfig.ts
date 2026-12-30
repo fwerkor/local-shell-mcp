@@ -38,7 +38,7 @@ import { unicodeCitation } from '~/components/Web';
  * unambiguous `$$`, `\(...\)`, and `\[...\]` delimiters always parse via `remark-math`
  * (aliased to `micromark-extension-llm-math` in vite and jest config).
  */
-export const getRemarkPlugins = (latexParsing = true): PluggableList => [
+const sharedRemarkPlugins: PluggableList = [
   remarkCjkFriendly,
   remarkApproxTilde,
   supersub,
@@ -46,27 +46,45 @@ export const getRemarkPlugins = (latexParsing = true): PluggableList => [
   remarkDirective,
   artifactPlugin,
   [remarkMath, { singleDollarTextMath: false }],
-  ...(latexParsing ? [remarkSingleDollarMath] : []),
+];
+const remarkPluginsWithSingleDollar: PluggableList = [
+  ...sharedRemarkPlugins,
+  remarkSingleDollarMath,
+  unicodeCitation,
+  mcpUIResourcePlugin,
+];
+const remarkPluginsWithoutSingleDollar: PluggableList = [
+  ...sharedRemarkPlugins,
   unicodeCitation,
   mcpUIResourcePlugin,
 ];
 
-export const getRehypePlugins = (): PluggableList => [
+export const getRemarkPlugins = (latexParsing = true): PluggableList =>
+  latexParsing ? remarkPluginsWithSingleDollar : remarkPluginsWithoutSingleDollar;
+
+const rehypePlugins: PluggableList = [
   [rehypeKatex],
   [rehypeHighlight, { detect: true, ignoreMissing: true, subset: langSubset }],
 ];
 
-export const getMarkdownComponents = (): { [nodeType: string]: ElementType } => ({
-  code,
-  a,
-  p,
-  img,
-  table,
-  'lsm-widget': IntelligentUI,
-  artifact: Artifact,
-  citation: Citation,
-  'highlighted-text': HighlightedText,
-  'composite-citation': CompositeCitation,
-  'mcp-ui-resource': MCPUIResource,
-  'mcp-ui-carousel': MCPUIResourceCarousel,
-});
+export const getRehypePlugins = (): PluggableList => rehypePlugins;
+
+let markdownComponents: { [nodeType: string]: ElementType } | undefined;
+
+export const getMarkdownComponents = (): { [nodeType: string]: ElementType } => {
+  markdownComponents ??= {
+    code,
+    a,
+    p,
+    img,
+    table,
+    'lsm-widget': IntelligentUI,
+    artifact: Artifact,
+    citation: Citation,
+    'highlighted-text': HighlightedText,
+    'composite-citation': CompositeCitation,
+    'mcp-ui-resource': MCPUIResource,
+    'mcp-ui-carousel': MCPUIResourceCarousel,
+  };
+  return markdownComponents;
+};
