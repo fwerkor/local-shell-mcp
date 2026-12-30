@@ -246,20 +246,26 @@ def _clone(owner: str, values: dict, *, only_to_message: str | None = None) -> d
             db.execute("INSERT INTO webui_manual_skill_contexts(message_id,content) "
                        "SELECT ?,content FROM webui_manual_skill_contexts WHERE message_id=?",
                        (copied_id, original_id))
-        # Canonical model steps are stored in runs.state, not React preview
-        # messages. Copy only terminal runs whose assistant is in the selected
-        # branch; preserve content and provider signatures without aliasing
-        # generation identity, conversation owner or the original run.
-        for original_id, copied_id in ids.items():
-            message = next(row for row in messages if row["id"] == original_id)
-            if message["role"] != "assistant":
-                continue
-            prior_runs = db.execute(
-                "SELECT * FROM runs WHERE conversation_id=? AND "
-                "json_extract(state,'$.responseMessageId')=? AND "
-                "status IN ('complete','aborted','error','interrupted') "
-                "ORDER BY created_at DESC LIMIT 1", (cid, original_id),
-            ).fetchone()
+        # Read the terminal runs once rather than querying once per assistant.
+        assistants = [row for row in messages if row["role"] == "assistant"]
+        prior_runs_by_response = {}
+        if assistants:
+            placeholders = ",".join("?" for _ in assistants)
+            rows = db.execute(
+                "SELECT r.*,json_extract(r.state,'$.responseMessageId') AS response_id "
+                "FROM runs r INDEXED BY idx_runs_response_message "
+                "CROSS JOIN conversations c ON c.id=r.conversation_id "
+                "WHERE r.conversation_id=? AND c.owner=? AND json_valid(r.state) "
+                "AND json_extract(r.state,'$.responseMessageId') IN (" + placeholders + ") "
+                "AND r.status IN ('complete','aborted','error','interrupted') "
+                "ORDER BY r.created_at DESC",
+                (cid, owner, *(row["id"] for row in assistants)),
+            ).fetchall()
+            for run in rows:
+                prior_runs_by_response.setdefault(run["response_id"], run)
+        for message in assistants:
+            copied_id = ids[message["id"]]
+            prior_runs = prior_runs_by_response.get(message["id"])
             if prior_runs is None:
                 continue
             state = json.loads(prior_runs["state"])
