@@ -69,17 +69,22 @@ const rehypePlugins: PluggableList = [
 
 export const getRehypePlugins = (): PluggableList => rehypePlugins;
 
-export const getMarkdownComponents = (): { [nodeType: string]: ElementType } => ({
-  code,
-  a,
-  p,
-  img,
-  table,
-  'lsm-widget': IntelligentUI,
-  artifact: Artifact,
-  citation: Citation,
-  'highlighted-text': HighlightedText,
-  'composite-citation': CompositeCitation,
-  'mcp-ui-resource': MCPUIResource,
-  'mcp-ui-carousel': MCPUIResourceCarousel,
-});
+let markdownComponents: { [nodeType: string]: ElementType } | undefined;
+
+export const getMarkdownComponents = (): { [nodeType: string]: ElementType } => {
+  markdownComponents ??= {
+    code,
+    a,
+    p,
+    img,
+    table,
+    'lsm-widget': IntelligentUI,
+    artifact: Artifact,
+    citation: Citation,
+    'highlighted-text': HighlightedText,
+    'composite-citation': CompositeCitation,
+    'mcp-ui-resource': MCPUIResource,
+    'mcp-ui-carousel': MCPUIResourceCarousel,
+  };
+  return markdownComponents;
+};

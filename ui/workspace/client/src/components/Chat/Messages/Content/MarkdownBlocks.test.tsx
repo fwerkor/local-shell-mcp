@@ -29,7 +29,7 @@ describe('Markdown plugin configuration identity and updates', () => {
     expect(getRemarkPlugins(false)).toBe(getRemarkPlugins(false));
     expect(getRemarkPlugins(true)).not.toBe(getRemarkPlugins(false));
     expect(getRehypePlugins()).toBe(getRehypePlugins());
-    expect(getMarkdownComponents()).toEqual(getMarkdownComponents());
+    expect(getMarkdownComponents()).toBe(getMarkdownComponents());
   });
 
   it('rerenders a memoized block when the LaTeX parsing configuration changes', () => {
