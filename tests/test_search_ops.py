@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from mcp.types import CallToolResult
@@ -58,6 +59,50 @@ async def test_tree_returns_context_for_missing_directory(tmp_path, monkeypatch)
     assert result["nearest_existing_parent"] == str(tmp_path)
     assert "actual/" in result["nearest_parent_entries"]
     assert "Path does not exist" in result["message"]
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid"), reason="POSIX permission bits are required")
+@pytest.mark.asyncio
+async def test_tree_missing_path_with_unreadable_parent(tmp_path, monkeypatch):
+    if os.geteuid() == 0:
+        pytest.skip("root bypasses directory permissions")
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o111)  # Allow lookup but deny directory listing.
+    try:
+        result = await tree("locked/missing")
+    finally:
+        locked.chmod(0o755)
+
+    assert result["exists"] is False
+    assert result["nearest_existing_parent"] == str(locked)
+    assert result["nearest_parent_entries"] == []
+    assert result["nearest_parent_entries_truncated"] is False
+
+
+def test_missing_path_context_keeps_entries_when_child_stat_fails(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    child = tmp_path / "child"
+    child.mkdir()
+    (tmp_path / "other").mkdir()
+    is_dir = Path.is_dir
+
+    def denied_is_dir(path):
+        if path == child:
+            raise PermissionError(path)
+        return is_dir(path)
+
+    monkeypatch.setattr(Path, "is_dir", denied_is_dir)
+
+    result = _handled_error(PathNotFoundError(tmp_path / "missing"))
+
+    data = result.structuredContent["data"]
+    assert data["status"] == "not_found"
+    assert "child" in data["nearest_parent_entries"]
+    assert "other/" in data["nearest_parent_entries"]
 
 
 def test_tool_error_returns_failed_not_found_result(tmp_path, monkeypatch):
