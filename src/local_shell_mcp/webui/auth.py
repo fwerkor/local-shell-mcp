@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -36,7 +36,8 @@ def _session_read_connection(path: Path):
     if connection is None or _SESSION_READ_CONNECTIONS.path != path:
         if connection is not None:
             connection.close()
-        connection = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=30)
+        uri = "file:" + quote(path.as_posix(), safe="/:") + "?" + urlencode({"mode": "ro"})
+        connection = sqlite3.connect(uri, uri=True, timeout=30)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout=30000")
         connection.execute("PRAGMA query_only=ON")

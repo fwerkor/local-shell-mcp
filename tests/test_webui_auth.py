@@ -51,6 +51,17 @@ def test_session_reads_reuse_thread_local_read_only_connections(tmp_path):
     auth._SESSION_READ_CONNECTIONS.__dict__.pop("connection", None)
 
 
+@pytest.mark.parametrize("directory_name", ["state#fragment", "state?query", "state%percent"])
+def test_session_read_connection_preserves_special_path_characters(tmp_path, directory_name):
+    store = auth.WebAuthStore(tmp_path / directory_name)
+    cookie, session = auth.WebAuthStore(tmp_path / directory_name).redeem(
+        store.issue_ticket("alice", "shell:read", int(time.time()) + 900),
+    )
+    assert store.session(cookie) == session
+    auth._SESSION_READ_CONNECTIONS.connection.close()
+    auth._SESSION_READ_CONNECTIONS.__dict__.clear()
+
+
 def test_expired_login_cannot_be_redeemed(tmp_path, monkeypatch) -> None:
     now = int(time.time())
     store = auth.WebAuthStore(tmp_path)
