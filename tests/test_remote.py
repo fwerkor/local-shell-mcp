@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import ctypes
+import http.client
 import json
 import subprocess
 import sys
@@ -1334,6 +1335,103 @@ async def test_cancellable_pooled_http_closes_socket_instead_of_spawning_curl(mo
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+
+
+def test_cancelled_pooled_http_never_reconnects_before_send(monkeypatch):
+    import http.server
+
+    requests = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            requests.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server, thread = _serve_worker_posts(Handler)
+    host, port = server.server_address
+    cancellation = remote._WorkerRequestCancellation()  # noqa: SLF001
+
+    class Connection(http.client.HTTPConnection):
+        def __init__(self):
+            super().__init__(host, port, timeout=1)
+            self.connect_calls = 0
+
+        def connect(self):
+            self.connect_calls += 1
+            super().connect()
+
+    connection = Connection()
+
+    def open_connection(*args):
+        if connection.connect_calls:
+            return connection, True
+        connection.connect()
+        return connection, False
+
+    original_attach = cancellation.attach_connection
+
+    def attach_then_cancel(conn):
+        original_attach(conn)
+        # The request is cancelled after registration but before send().
+        cancellation.cancel()
+
+    monkeypatch.setattr(cancellation, "attach_connection", attach_then_cancel)
+    monkeypatch.setattr(remote._worker_request_context, "cancellation", cancellation, raising=False)
+    monkeypatch.setattr(remote, "_worker_http_open", open_connection)
+    monkeypatch.setattr(remote, "_WORKER_HTTP_POOL", {})
+    try:
+        with pytest.raises(RuntimeError, match="cancelled"):
+            remote._worker_http_roundtrip(  # noqa: SLF001
+                f"http://{host}:{port}/remote/result", ("http", host, port),
+                "/remote/result", b"{}", {}, 1, 1,
+            )
+        assert connection.connect_calls == 1
+        assert requests == []
+        assert not remote._WORKER_HTTP_POOL  # noqa: SLF001
+    finally:
+        connection.close()
+        _close_worker_http_pool()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_cancelled_stale_connection_does_not_open_a_retry(monkeypatch):
+    import socket
+
+    cancellation = remote._WorkerRequestCancellation()  # noqa: SLF001
+    connection = http.client.HTTPConnection("127.0.0.1", 80)
+    connection.sock, peer = socket.socketpair()
+    opens = 0
+
+    def open_connection(*args):
+        nonlocal opens
+        opens += 1
+        if opens > 1:
+            pytest.fail("a cancelled request opened a fresh retry connection")
+        return connection, True
+
+    def fail_after_cancelling(*args, **kwargs):
+        cancellation.cancel()
+        raise OSError("stale peer")
+
+    monkeypatch.setattr(connection, "request", fail_after_cancelling)
+    monkeypatch.setattr(remote._worker_request_context, "cancellation", cancellation, raising=False)
+    monkeypatch.setattr(remote, "_worker_http_open", open_connection)
+    with pytest.raises(RuntimeError, match="cancelled"):
+        remote._worker_http_roundtrip(  # noqa: SLF001
+            "http://127.0.0.1/remote/result", ("http", "127.0.0.1", 80),
+            "/remote/result", b"{}", {}, 1, 1,
+        )
+    assert opens == 1
+    peer.close()
 
 
 @pytest.mark.asyncio

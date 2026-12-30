@@ -3843,6 +3843,11 @@ class _WorkerRequestCancellation:
             self._abort_connection(connection)
 
     def attach_connection(self, connection: http.client.HTTPConnection) -> None:
+        # A closed HTTPConnection normally reconnects from send(). That would
+        # let an already-cancelled upload start over on a fresh connection.
+        connection.auto_open = 0
+        if connection.sock is None:
+            connection.connect()
         with self._lock:
             self._connection = connection
             cancelled = self._cancelled
@@ -3879,7 +3884,6 @@ def _windows_result_requires_curl(url: str) -> bool:
 
 def _worker_requires_curl(url: str) -> bool:
     return _worker_url_has_env_proxy(url) or _windows_result_requires_curl(url)
-
 
 
 def _worker_request_in_thread(
@@ -4083,9 +4087,13 @@ def _worker_http_roundtrip(
         reused = False
         cancellation = getattr(_worker_request_context, "cancellation", None)
         try:
+            if cancellation is not None and cancellation.is_cancelled():
+                raise RuntimeError("worker HTTP POST cancelled before opening a connection")
             conn, reused = _worker_http_open(key, timeout, connect_timeout)
             if cancellation is not None:
                 cancellation.attach_connection(conn)
+                if cancellation.is_cancelled():
+                    raise RuntimeError("worker HTTP POST cancelled before sending")
             conn.request("POST", target, body=body, headers=headers)
             response = conn.getresponse()
             payload = response.read()
@@ -4097,6 +4105,8 @@ def _worker_http_roundtrip(
                 cancellation.detach_connection(conn)
             if conn is not None:
                 conn.close()
+            if cancellation is not None and cancellation.is_cancelled():
+                raise RuntimeError(f"worker HTTP POST cancelled: {type(exc).__name__}: {exc}") from exc
             if reused and attempt == 0:
                 # The pool handed out a connection the server had already closed
                 # while idle; retry once on a fresh connection.
