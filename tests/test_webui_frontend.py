@@ -1,9 +1,12 @@
 """Python serves the original React UI without a resident Node.js process."""
 
+import asyncio
+import mimetypes
 from pathlib import Path
 
 import httpx
 import pytest
+import starlette.responses
 from starlette.applications import Starlette
 
 from local_shell_mcp.webui import frontend
@@ -52,6 +55,178 @@ async def test_react_assets_and_routes(tmp_path, monkeypatch):
         assert (await client.get("/api/not-found")).status_code == 404
         assert (await client.get("/.env")).status_code == 404
         assert (await client.get("/foo")).status_code == 404
+
+
+async def _raw_response(routes, method: str, uri: str, headers: dict[str, str]):
+    app = Starlette(routes=routes)
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+        "method": method, "scheme": "http", "path": uri, "raw_path": uri.encode(),
+        "query_string": b"", "root_path": "", "client": ("test", 123), "server": ("test", 80),
+        "headers": [(key.lower().encode(), value.encode()) for key, value in headers.items()],
+    }
+    messages = []
+
+    disconnected = asyncio.Event()
+    requested = False
+
+    async def receive():
+        nonlocal requested
+        if not requested:
+            requested = True
+            return {"type": "http.request", "body": b"", "more_body": False}
+        await disconnected.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        messages.append(message)
+        if message["type"] == "http.response.body" and not message.get("more_body", False):
+            disconnected.set()
+
+    await app(scope, receive, send)
+    status = messages[0]["status"]
+    response_headers = {key.decode(): value.decode() for key, value in messages[0]["headers"]}
+    return status, response_headers, b"".join(message.get("body", b"") for message in messages[1:])
+
+
+@pytest.mark.asyncio
+async def test_static_assets_use_precompressed_variants(tmp_path, monkeypatch):
+    import gzip
+
+    bundle = tmp_path / "bundle"
+    assets = bundle / "assets"
+    assets.mkdir(parents=True)
+    original = (b"console.log('static asset');\n" * 200)
+    (assets / "app.01234567.js").write_bytes(original)
+    (assets / "app.01234567.js.gz").write_bytes(gzip.compress(original, mtime=0))
+    (assets / "app.01234567.js.br").write_bytes(b"brotli fixture")
+    guess_type = mimetypes.guess_type
+
+    def platform_without_sidecar_mime_types(path):
+        if str(path).endswith((".br", ".gz")):
+            return "application/octet-stream", None
+        return guess_type(path)
+
+    monkeypatch.setattr(mimetypes, "guess_type", platform_without_sidecar_mime_types)
+    monkeypatch.setattr(starlette.responses, "guess_type", platform_without_sidecar_mime_types)
+    monkeypatch.setattr(frontend, "bundled_frontend", lambda: bundle)
+    app = Starlette(routes=frontend.frontend_routes())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "identity"},
+        )
+        assert response.content == original
+        assert "content-encoding" not in response.headers
+        assert response.headers["vary"] == "Accept-Encoding"
+
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "gzip, deflate"},
+        )
+        assert response.headers["content-encoding"] == "gzip"
+        assert response.content == original
+        assert response.headers["content-type"].split(";", 1)[0] in {
+            "text/javascript", "application/javascript",
+        }
+        assert response.headers["content-length"] == str((assets / "app.01234567.js.gz").stat().st_size)
+        etag = response.headers["etag"]
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "gzip", "If-None-Match": etag},
+        )
+        assert response.status_code == 200
+        assert response.content == original
+
+        for method in ("GET", "HEAD"):
+            response = await client.request(
+                method, "/assets/app.01234567.js", headers={"Accept-Encoding": "gzip;q=0.5, br;q=1"},
+            )
+            assert response.status_code == 200
+            assert response.headers["content-encoding"] == "br"
+            assert response.headers["content-length"] == str(len(b"brotli fixture"))
+            assert response.headers["content-type"].split(";", 1)[0] in {
+            "text/javascript", "application/javascript",
+        }
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "identity;q=1, br;q=0.5, gzip;q=0.1"},
+        )
+        assert response.content == original
+        assert "content-encoding" not in response.headers
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "br;q=0, gzip;q=0, identity;q=0"},
+        )
+        assert response.status_code == 406
+        assert response.headers["vary"] == "Accept-Encoding"
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "br;q=0, gzip;q=0"},
+        )
+        assert response.content == original
+        assert "content-encoding" not in response.headers
+        response = await client.get(
+            "/assets/app.01234567.js", headers={"Accept-Encoding": "identity;q=0, *;q=0"},
+        )
+        assert response.status_code == 406
+        assert (await client.get("/assets/app.01234567.js.gz")).status_code == 404
+
+        gzip_bytes = (assets / "app.01234567.js.gz").read_bytes()
+        for method in ("GET", "HEAD"):
+            for encoding, length, payload in (
+                ("identity", len(original), original),
+                ("gzip", len(gzip_bytes), gzip_bytes),
+            ):
+                status, headers, body = await _raw_response(
+                    frontend.frontend_routes(), method, "/assets/app.01234567.js",
+                    {"Accept-Encoding": encoding, "Range": "bytes=1-4"},
+                )
+                response = httpx.Response(status, headers=headers)
+                response._content = body
+                assert response.status_code == 206
+                assert response.headers.get("content-encoding", "identity") == encoding
+                assert response.headers["content-range"] == f"bytes 1-4/{length}"
+                assert response.headers["content-length"] == "4"
+                assert response.headers["vary"] == "Accept-Encoding"
+                if method == "GET":
+                    assert response.content == payload[1:5]
+
+        status, headers, body = await _raw_response(
+            frontend.frontend_routes(), "GET", "/assets/app.01234567.js",
+            {"Accept-Encoding": "identity;q=0, br", "Range": "bytes=1-4"},
+        )
+        response = httpx.Response(status, headers=headers)
+        response._content = body
+        assert response.status_code == 206
+        assert response.headers["content-encoding"] == "br"
+        assert response.headers["content-range"] == f"bytes 1-4/{len(b'brotli fixture')}"
+        assert response.headers["vary"] == "Accept-Encoding"
+        assert response.content == b"brotli fixture"[1:5]
+
+
+@pytest.mark.asyncio
+async def test_precompressed_sibling_must_not_be_a_symlink(tmp_path, monkeypatch):
+    bundle = tmp_path / "bundle"
+    assets = bundle / "assets"
+    assets.mkdir(parents=True)
+    original = b"public identity"
+    (assets / "app.js").write_bytes(original)
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"private symlink target")
+    try:
+        (assets / "app.js.br").symlink_to(outside)
+    except OSError:
+        pytest.skip("symlinks are not available in this environment")
+    monkeypatch.setattr(frontend, "bundled_frontend", lambda: bundle)
+    app = Starlette(routes=frontend.frontend_routes())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/assets/app.js", headers={"Accept-Encoding": "br"})
+        assert response.status_code == 200
+        assert response.content == original
+        assert "content-encoding" not in response.headers
+        assert response.headers["vary"] == "Accept-Encoding"
+
+
+def test_encoding_quality_parser_handles_wildcards_and_invalid_values():
+    qualities = frontend._encoding_qualities("gzip;q=0.8, br;q=0, *;q=0.2, bad;q=broken")
+    assert qualities == {"gzip": 0.8, "br": 0.0, "*": 0.2, "bad": 0.0}
+    assert frontend._encoding_qualities("gzip;q=2, identity;q=-1") == {"gzip": 0.0, "identity": 0.0}
+    assert frontend._encoding_qualities("gzip;q=NaN") == {"gzip": 0.0}
 
 
 def test_skill_pages_are_registered_in_react_router():

@@ -8,6 +8,8 @@ no WebUI runtime requires a Node process or writes beside the executable.
 from __future__ import annotations
 
 import hashlib
+import math
+import mimetypes
 import os
 import shutil
 import tarfile
@@ -27,6 +29,55 @@ _ACTION_OAUTH_SPA_PATHS = frozenset({"/oauth/success", "/oauth/error"})
 _CACHE_LOCK = threading.Lock()
 _MAX_FILE_BYTES = 60 * 1024 * 1024
 _MAX_ASSET_BYTES = 256 * 1024 * 1024
+_PRECOMPRESSED = (("br", ".br"), ("gzip", ".gz"))
+
+
+def _encoding_qualities(header: str) -> dict[str, float]:
+    """Parse the subset of Accept-Encoding emitted by mainstream browsers."""
+    qualities: dict[str, float] = {}
+    for item in header.split(","):
+        parts = [part.strip() for part in item.split(";")]
+        if not parts[0]:
+            continue
+        quality = 1.0
+        for parameter in parts[1:]:
+            name, separator, value = parameter.partition("=")
+            if name.strip().lower() != "q" or not separator:
+                continue
+            try:
+                quality = float(value)
+            except ValueError:
+                quality = 0.0
+            if not math.isfinite(quality) or not 0 <= quality <= 1:
+                quality = 0.0
+        qualities[parts[0].lower()] = quality
+    return qualities
+
+
+def _precompressed_variant(
+    path: Path, accept_encoding: str, *, varying: bool, allow_identity: bool = True,
+) -> tuple[Path, str]:
+    """Select the best available coding without compressing per request."""
+    if not varying:
+        return path, "identity"
+    qualities = _encoding_qualities(accept_encoding)
+    wildcard = qualities.get("*")
+    explicit_identity = "identity" in qualities
+    identity = qualities.get("identity", wildcard if wildcard is not None else 1.0)
+    candidates = [(identity, -len(_PRECOMPRESSED), path, "identity")] if identity > 0 else []
+    identity_only = explicit_identity and len(qualities) == 1
+    for priority, (encoding, suffix) in enumerate(_PRECOMPRESSED):
+        if identity_only:
+            quality = 0.0
+        else:
+            quality = qualities.get(encoding, wildcard if wildcard is not None else 0.0)
+        candidate = path.with_name(path.name + suffix)
+        if quality > 0 and candidate.parent == path.parent and not candidate.is_symlink() and candidate.is_file():
+            candidates.append((quality, -priority, candidate, encoding))
+    if not candidates:
+        raise LookupError("No acceptable static asset representation")
+    _, _, candidate, encoding = max(candidates)
+    return candidate, encoding
 
 
 @lru_cache(maxsize=16)
@@ -146,7 +197,7 @@ async def frontend(request: Request) -> Response:
         path.relative_to(root.resolve())
     except (OSError, ValueError):
         return Response(status_code=404)
-    if not path.is_file() or path.suffix == ".map":
+    if not path.is_file() or path.suffix in {".map", ".gz", ".br"}:
         if not is_spa_path("/" + relative):
             return Response(status_code=404)
         path = root / "index.html"
@@ -156,8 +207,25 @@ async def frontend(request: Request) -> Response:
         cache = "no-cache"
     else:
         cache = "public, max-age=3600"
-    media_type = "application/manifest+json" if path.suffix == ".webmanifest" else None
-    return FileResponse(path, headers={"Cache-Control": cache}, media_type=media_type)
+    media_type = "application/manifest+json" if path.suffix == ".webmanifest" else mimetypes.guess_type(path)[0]
+    varying = cache == "public, max-age=3600"
+    headers = {"Cache-Control": cache}
+    if varying:
+        headers["Vary"] = "Accept-Encoding"
+    try:
+        accept_encoding = request.headers.get("accept-encoding", "")
+        qualities = _encoding_qualities(accept_encoding)
+        served, encoding = _precompressed_variant(
+            path, accept_encoding, varying=varying,
+            # Ranges use the selected representation's byte offsets; identity
+            # remains the fallback whenever the client accepts it.
+            allow_identity="range" not in request.headers or qualities.get("identity", 0.0) > 0,
+        )
+    except LookupError:
+        return Response(status_code=406, headers=headers)
+    if encoding != "identity":
+        headers["Content-Encoding"] = encoding
+    return FileResponse(served, headers=headers, media_type=media_type, stat_result=served.stat())
 
 
 class FrontendRoute(Route):

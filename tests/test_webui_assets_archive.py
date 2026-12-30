@@ -29,19 +29,21 @@ def test_archive_reproducible_and_extracts_only_in_private_state(tmp_path):
     (source / "assets").mkdir(parents=True)
     (source / "index.html").write_text("<title>local-shell-mcp</title>")
     (source / "assets" / "index.abc.js").write_text("console.log('works')")
-    (source / "assets" / "index.abc.js.gz").write_bytes(b"ignored-precompressed")
+    (source / "assets" / "index.abc.js.gz").write_bytes(b"precompressed")
+    (source / "assets" / "index.abc.js.br").write_bytes(b"precompressed-brotli")
     (source / "assets" / "index.abc.js.map").write_text("ignored-map")
     archive = tmp_path / "webui.tar.gz"
     builder = _builder()
-    assert builder(source, archive) == 2
+    assert builder(source, archive) == 4
     first_digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    assert builder(source, archive) == 2
+    assert builder(source, archive) == 4
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == first_digest
     state_dir = tmp_path / ".local-shell-mcp"
     assets = frontend._extract_frontend(archive, state_dir)
     assert assets.is_relative_to(state_dir)
     assert (assets / "assets/index.abc.js").read_text() == "console.log('works')"
-    assert not (assets / "assets/index.abc.js.gz").exists()
+    assert (assets / "assets/index.abc.js.gz").read_bytes() == b"precompressed"
+    assert (assets / "assets/index.abc.js.br").read_bytes() == b"precompressed-brotli"
     assert not (assets / "assets/index.abc.js.map").exists()
     assert frontend._extract_frontend(archive, state_dir) == assets
     assert not (tmp_path / "assets").exists()

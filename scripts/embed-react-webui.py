@@ -24,7 +24,7 @@ def bundle_react_assets(source: Path, destination: Path) -> int:
     if not (source / "index.html").is_file():
         raise ValueError("React build missing; run 'bun run frontend' in ui/workspace")
     files = sorted(p for p in source.rglob("*") if p.is_file() and not p.is_symlink()
-                   and p.suffix not in {".map", ".gz", ".br"} and not p.name.startswith("."))
+                   and p.suffix != ".map" and not p.name.startswith("."))
     if not files:
         raise ValueError("React build contains no files")
     destination.parent.mkdir(parents=True, exist_ok=True)
