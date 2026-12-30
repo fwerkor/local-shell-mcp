@@ -9,10 +9,11 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -20,6 +21,30 @@ from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Re
 from starlette.routing import Route
 
 from ..settings import get_settings
+
+# Session reads are common to every authenticated WebUI request. Reuse only
+# this read-only connection per worker thread; writes keep their independent
+# transactional connections and every read still observes current SQLite data.
+_SESSION_READ_CONNECTIONS = threading.local()
+
+
+def _session_read_connection(path: Path):
+    # Keep WebUI importable in the explicit no-sqlite recovery mode.
+    import sqlite3
+
+    connection = getattr(_SESSION_READ_CONNECTIONS, "connection", None)
+    if connection is None or _SESSION_READ_CONNECTIONS.path != path:
+        if connection is not None:
+            connection.close()
+        uri = path.as_uri() + "?" + urlencode({"mode": "ro"})
+        connection = sqlite3.connect(uri, uri=True, timeout=30)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout=30000")
+        connection.execute("PRAGMA query_only=ON")
+        _SESSION_READ_CONNECTIONS.path = path
+        _SESSION_READ_CONNECTIONS.connection = connection
+    return connection
+
 
 COOKIE = "lsm_workspace"
 TICKET_TTL = 60
@@ -119,12 +144,12 @@ class WebAuthStore:
         if not cookie or len(cookie) > 256:
             return None
         now = int(time.time())
-        with self.database.connect() as db:
-            row = db.execute("SELECT owner,scopes,grant_until,expires_at FROM web_sessions WHERE hash=?",
-                             (_hash(cookie),)).fetchone()
-            if not row or row["expires_at"] <= now or row["grant_until"] <= now:
-                return None
-            return WebSession(row["owner"], row["scopes"], row["grant_until"])
+        db = _session_read_connection(self.database.path)
+        row = db.execute("SELECT owner,scopes,grant_until,expires_at FROM web_sessions WHERE hash=?",
+                         (_hash(cookie),)).fetchone()
+        if not row or row["expires_at"] <= now or row["grant_until"] <= now:
+            return None
+        return WebSession(row["owner"], row["scopes"], row["grant_until"])
 
     def renew(self, cookie: str) -> WebSession | None:
         """Slide an authenticated browser session on actual frontend activity.
