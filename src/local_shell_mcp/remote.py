@@ -3814,6 +3814,7 @@ class _WorkerRequestCancellation:
         self._lock = threading.Lock()
         self._cancelled = False
         self._process: subprocess.Popen[bytes] | None = None
+        self._connection: http.client.HTTPConnection | None = None
 
     def attach(self, process: subprocess.Popen[bytes]) -> None:
         with self._lock:
@@ -3832,9 +3833,41 @@ class _WorkerRequestCancellation:
         with self._lock:
             self._cancelled = True
             process = self._process
+            connection = self._connection
         if process is not None:
             with contextlib.suppress(OSError):
                 process.kill()
+        if connection is not None:
+            # Cancellation must interrupt a poolable socket as well as curl;
+            # otherwise an abandoned coroutine can keep uploading in a thread.
+            self._abort_connection(connection)
+
+    def attach_connection(self, connection: http.client.HTTPConnection) -> None:
+        # A closed HTTPConnection normally reconnects from send(). That would
+        # let an already-cancelled upload start over on a fresh connection.
+        connection.auto_open = 0
+        if connection.sock is None:
+            connection.connect()
+        with self._lock:
+            self._connection = connection
+            cancelled = self._cancelled
+        if cancelled:
+            self._abort_connection(connection)
+
+    def detach_connection(self, connection: http.client.HTTPConnection) -> None:
+        with self._lock:
+            if self._connection is connection:
+                self._connection = None
+
+    @staticmethod
+    def _abort_connection(connection: http.client.HTTPConnection) -> None:
+        sock = connection.sock
+        if sock is not None:
+            # Closing an FD in another thread does not reliably wake a blocking
+            # recv on all supported platforms; shutdown does.
+            with contextlib.suppress(OSError):
+                sock.shutdown(socket.SHUT_RDWR)
+        connection.close()
 
     def is_cancelled(self) -> bool:
         with self._lock:
@@ -3842,6 +3875,15 @@ class _WorkerRequestCancellation:
 
 
 _worker_request_context = threading.local()
+
+
+def _windows_result_requires_curl(url: str) -> bool:
+    """Only result uploads need process-killable cancellation on Windows."""
+    return os.name == "nt" and urllib.parse.urlsplit(url).path.endswith(f"{REMOTE_API_PREFIX}/result")
+
+
+def _worker_requires_curl(url: str) -> bool:
+    return _worker_url_has_env_proxy(url) or _windows_result_requires_curl(url)
 
 
 def _worker_request_in_thread(
@@ -4043,8 +4085,15 @@ def _worker_http_roundtrip(
     for attempt in (0, 1):
         conn: http.client.HTTPConnection | None = None
         reused = False
+        cancellation = getattr(_worker_request_context, "cancellation", None)
         try:
+            if cancellation is not None and cancellation.is_cancelled():
+                raise RuntimeError("worker HTTP POST cancelled before opening a connection")
             conn, reused = _worker_http_open(key, timeout, connect_timeout)
+            if cancellation is not None:
+                cancellation.attach_connection(conn)
+                if cancellation.is_cancelled():
+                    raise RuntimeError("worker HTTP POST cancelled before sending")
             conn.request("POST", target, body=body, headers=headers)
             response = conn.getresponse()
             payload = response.read()
@@ -4052,8 +4101,12 @@ def _worker_http_roundtrip(
             location = response.getheader("Location")
             keep_alive = not response.will_close
         except (http.client.HTTPException, OSError) as exc:
+            if cancellation is not None and conn is not None:
+                cancellation.detach_connection(conn)
             if conn is not None:
                 conn.close()
+            if cancellation is not None and cancellation.is_cancelled():
+                raise RuntimeError(f"worker HTTP POST cancelled: {type(exc).__name__}: {exc}") from exc
             if reused and attempt == 0:
                 # The pool handed out a connection the server had already closed
                 # while idle; retry once on a fresh connection.
@@ -4063,6 +4116,11 @@ def _worker_http_roundtrip(
             raise RuntimeError(
                 f"worker HTTP POST {url} failed: {type(exc).__name__}: {exc}"
             ) from exc
+        if cancellation is not None:
+            cancellation.detach_connection(conn)
+            if cancellation.is_cancelled():
+                conn.close()
+                raise RuntimeError("worker HTTP POST cancelled after receiving the response")
         if keep_alive:
             _worker_http_release(key, conn)
         else:
@@ -4105,12 +4163,9 @@ def _worker_post_json(
         raise ValueError("worker server URL must use absolute HTTP(S)")
     body = json.dumps(payload).encode("utf-8")
     request_headers = headers or {}
-    if (
-        getattr(_worker_request_context, "cancellation", None) is not None
-        or _worker_url_has_env_proxy(url)
-    ) and shutil.which("curl"):
-        # Killable result uploads and proxy-routed hosts keep the curl transport;
-        # every other poll or report reuses a pooled keep-alive connection.
+    if _worker_requires_curl(url) and shutil.which("curl"):
+        # Windows needs killable curl only for result uploads; ordinary polls
+        # retain pooling, and POSIX cancellations use pooled sockets.
         return _worker_post_json_with_curl(url, body, request_headers, timeout, connect_timeout)
     return _worker_post_json_with_stdlib(url, body, request_headers, timeout, connect_timeout)
 
@@ -4177,6 +4232,13 @@ async def _worker_post_json_cancellable(
     headers: dict[str, str] | None,
     timeout: float | None,
 ) -> dict[str, Any]:
+    if _worker_requires_curl(url) and shutil.which("curl"):
+        # Windows does not reliably wake a blocked socket recv after another
+        # thread calls shutdown/close. Preserve killable curl for results and
+        # proxy routes; POSIX result uploads use pooled sockets.
+        return await _worker_request_cancellable(
+            _worker_post_json, url, payload, headers, timeout,
+        )
     return await _worker_request_cancellable(
         _worker_post_json, url, payload, headers, timeout,
     )

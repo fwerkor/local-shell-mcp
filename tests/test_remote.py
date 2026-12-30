@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import ctypes
+import http.client
 import json
 import subprocess
 import sys
@@ -827,6 +828,7 @@ async def test_worker_result_cancellation_terminates_active_curl(monkeypatch):
         def kill(self):
             killed.set()
 
+    monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: True)
     monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl" if name == "curl" else None)
     monkeypatch.setattr(remote.subprocess, "Popen", FakePopen)
 
@@ -1262,6 +1264,221 @@ async def test_worker_post_json_forever_retries_until_success(monkeypatch, capsy
     assert len(calls) == 3
     assert sleeps == [1.0, 2.0]
     assert "Status: poll failed: temporary failure 1. Retrying in 1s..." in capsys.readouterr().err
+
+
+@pytest.mark.asyncio
+async def test_worker_result_uses_pooled_http_even_when_curl_is_installed(monkeypatch):
+    monkeypatch.setenv("HTTPS_PROXY", "")
+    calls = []
+    monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
+    monkeypatch.setattr(remote, "_windows_result_requires_curl", lambda url: False)
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: pytest.fail("spawned curl"))
+    monkeypatch.setattr(remote, "_worker_post_json_with_stdlib", lambda *args: calls.append(args) or {"ok": True})
+
+    result = await remote._worker_post_json_forever(
+        "https://example.test/remote/result", {"job_id": "one"}, None, 30,
+    )
+    assert result == {"ok": True}
+    assert len(calls) == 1
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows result uploads deliberately use killable curl")
+@pytest.mark.asyncio
+async def test_cancellable_pooled_http_closes_socket_instead_of_spawning_curl(monkeypatch):
+    import http.server
+    import socketserver
+
+    started = threading.Event()
+    release = threading.Event()
+
+    class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+        daemon_threads = True
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):  # noqa: N802
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            started.set()
+            release.wait(10)
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server = Server(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: pytest.fail("spawned curl"))
+    monkeypatch.setattr(remote, "_WORKER_HTTP_POOL", {})
+
+    submission = asyncio.create_task(
+        remote._worker_post_json_cancellable(
+            f"http://127.0.0.1:{server.server_address[1]}/remote/result", {"job_id": "one"}, None, 30,
+        )
+    )
+    try:
+        assert await asyncio.to_thread(started.wait, 5)
+        submission.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(submission, timeout=2)
+        assert not remote._WORKER_HTTP_POOL
+    finally:
+        release.set()
+        _close_worker_http_pool()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_cancelled_pooled_http_never_reconnects_before_send(monkeypatch):
+    import http.server
+
+    requests = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            requests.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server, thread = _serve_worker_posts(Handler)
+    host, port = server.server_address
+    cancellation = remote._WorkerRequestCancellation()  # noqa: SLF001
+
+    class Connection(http.client.HTTPConnection):
+        def __init__(self):
+            super().__init__(host, port, timeout=1)
+            self.connect_calls = 0
+
+        def connect(self):
+            self.connect_calls += 1
+            super().connect()
+
+    connection = Connection()
+
+    def open_connection(*args):
+        if connection.connect_calls:
+            return connection, True
+        connection.connect()
+        return connection, False
+
+    original_attach = cancellation.attach_connection
+
+    def attach_then_cancel(conn):
+        original_attach(conn)
+        # The request is cancelled after registration but before send().
+        cancellation.cancel()
+
+    monkeypatch.setattr(cancellation, "attach_connection", attach_then_cancel)
+    monkeypatch.setattr(remote._worker_request_context, "cancellation", cancellation, raising=False)
+    monkeypatch.setattr(remote, "_worker_http_open", open_connection)
+    monkeypatch.setattr(remote, "_WORKER_HTTP_POOL", {})
+    try:
+        with pytest.raises(RuntimeError, match="cancelled"):
+            remote._worker_http_roundtrip(  # noqa: SLF001
+                f"http://{host}:{port}/remote/result", ("http", host, port),
+                "/remote/result", b"{}", {}, 1, 1,
+            )
+        assert connection.connect_calls == 1
+        assert requests == []
+        assert not remote._WORKER_HTTP_POOL  # noqa: SLF001
+    finally:
+        connection.close()
+        _close_worker_http_pool()
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_cancelled_stale_connection_does_not_open_a_retry(monkeypatch):
+    import socket
+
+    cancellation = remote._WorkerRequestCancellation()  # noqa: SLF001
+    connection = http.client.HTTPConnection("127.0.0.1", 80)
+    connection.sock, peer = socket.socketpair()
+    opens = 0
+
+    def open_connection(*args):
+        nonlocal opens
+        opens += 1
+        if opens > 1:
+            pytest.fail("a cancelled request opened a fresh retry connection")
+        return connection, True
+
+    def fail_after_cancelling(*args, **kwargs):
+        cancellation.cancel()
+        raise OSError("stale peer")
+
+    monkeypatch.setattr(connection, "request", fail_after_cancelling)
+    monkeypatch.setattr(remote._worker_request_context, "cancellation", cancellation, raising=False)
+    monkeypatch.setattr(remote, "_worker_http_open", open_connection)
+    with pytest.raises(RuntimeError, match="cancelled"):
+        remote._worker_http_roundtrip(  # noqa: SLF001
+            "http://127.0.0.1/remote/result", ("http", "127.0.0.1", 80),
+            "/remote/result", b"{}", {}, 1, 1,
+        )
+    assert opens == 1
+    peer.close()
+
+
+def test_cancelled_completed_connection_is_not_returned_to_pool(monkeypatch):
+    import socket
+
+    cancellation = remote._WorkerRequestCancellation()  # noqa: SLF001
+    connection = http.client.HTTPConnection("127.0.0.1", 80)
+    connection.sock, peer = socket.socketpair()
+    cancellation.attach_connection(connection)
+
+    def cancel_during_detach(conn):
+        cancellation.cancel()
+        assert conn.sock is None
+
+    cancellation.detach_connection = cancel_during_detach
+    monkeypatch.setattr(remote._worker_request_context, "cancellation", cancellation, raising=False)
+    try:
+        monkeypatch.setattr(remote, "_worker_http_open", lambda *args: (connection, True))
+        response = SimpleNamespace(
+            status=200, will_close=False,
+            read=lambda: b"{}", getheader=lambda name: None,
+        )
+        connection.request = lambda *args, **kwargs: None
+        connection.getresponse = lambda: response
+        with pytest.raises(RuntimeError, match="cancelled"):
+            remote._worker_http_roundtrip(  # noqa: SLF001
+                "http://127.0.0.1/remote/result", ("http", "127.0.0.1", 80),
+                "/remote/result", b"{}", {}, 1, 1,
+            )
+        assert not remote._WORKER_HTTP_POOL  # noqa: SLF001
+        assert connection.sock is None
+    finally:
+        peer.close()
+        connection.close()
+
+
+@pytest.mark.asyncio
+async def test_windows_cancellation_keeps_killable_curl_fallback(monkeypatch):
+    monkeypatch.setattr(remote, "_windows_result_requires_curl", lambda url: url.endswith("/remote/result"))
+    monkeypatch.setattr(remote, "_worker_url_has_env_proxy", lambda url: False)
+    monkeypatch.setattr(remote.shutil, "which", lambda name: "/usr/bin/curl")
+    monkeypatch.setattr(remote, "_worker_post_json_with_stdlib", lambda *args: pytest.fail("pooled recv can hang on Windows"))
+    monkeypatch.setattr(remote, "_worker_post_json_with_curl", lambda *args: {"ok": True})
+    assert not remote._worker_requires_curl("https://example.test/remote/poll")
+    assert await remote._worker_post_json_cancellable(
+        "https://example.test/remote/result", {"job_id": "one"}, None, 30,
+    ) == {"ok": True}
 
 
 def test_worker_post_json_rejects_non_http_server_url():
