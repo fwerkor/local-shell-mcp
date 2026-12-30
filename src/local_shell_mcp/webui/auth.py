@@ -36,7 +36,7 @@ def _session_read_connection(path: Path):
     if connection is None or _SESSION_READ_CONNECTIONS.path != path:
         if connection is not None:
             connection.close()
-        uri = "file:" + quote(path.as_posix(), safe="/:") + "?" + urlencode({"mode": "ro"})
+        uri = path.as_uri() + "?" + urlencode({"mode": "ro"})
         connection = sqlite3.connect(uri, uri=True, timeout=30)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA busy_timeout=30000")

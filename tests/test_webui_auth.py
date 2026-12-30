@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from types import SimpleNamespace
 
@@ -51,7 +52,13 @@ def test_session_reads_reuse_thread_local_read_only_connections(tmp_path):
     auth._SESSION_READ_CONNECTIONS.__dict__.pop("connection", None)
 
 
-@pytest.mark.parametrize("directory_name", ["state#fragment", "state?query", "state%percent"])
+@pytest.mark.parametrize("directory_name", [
+    "state#fragment",
+    pytest.param("state?query", marks=pytest.mark.skipif(
+        os.name == "nt", reason="Windows filenames cannot contain ?",
+    )),
+    "state%percent",
+])
 def test_session_read_connection_preserves_special_path_characters(tmp_path, directory_name):
     store = auth.WebAuthStore(tmp_path / directory_name)
     cookie, session = auth.WebAuthStore(tmp_path / directory_name).redeem(
