@@ -186,19 +186,24 @@ def tree_sync(cwd: str = ".", depth: int = 3, max_entries: int = 500) -> dict:
 
     def walk(directory, current_depth: int) -> None:  # noqa: ANN001
         nonlocal count, truncated
-        if current_depth >= depth or count >= limit:
+        if current_depth >= depth:
             return
         try:
+            if count >= limit:
+                # The last row was a directory. Probe for a visible child without listing it in full.
+                with os.scandir(directory) as children:
+                    truncated = any(child.name != ".git" for child in children)
+                return
             names = os.listdir(directory)
         except OSError:
             return
         for name in names:
-            path = directory / name
-            if path.name == ".git":
+            if name == ".git":
                 continue
             if count >= limit:
                 truncated = True
                 return
+            path = directory / name
             rel = path.relative_to(base)
             indent = "  " * (len(rel.parts) - 1)
             try:
@@ -210,8 +215,7 @@ def tree_sync(cwd: str = ".", depth: int = 3, max_entries: int = 500) -> dict:
             count += 1
             if is_directory:
                 walk(path, current_depth + 1)
-            if count >= limit:
-                truncated = True
+            if truncated:
                 return
 
     walk(base, 0)

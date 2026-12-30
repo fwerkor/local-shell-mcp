@@ -47,6 +47,24 @@ async def test_tree_clamps_entries_without_sorting_entire_tree(tmp_path, monkeyp
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("child", "depth", "limit", "truncated"),
+    [(".git", 2, 1, False), ("main.py", 1, 1, False), ("main.py", 2, 1, True), ("main.py", 2, 2, False)],
+)
+async def test_tree_truncation_requires_another_visible_entry(tmp_path, monkeypatch, child, depth, limit, truncated):
+    monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
+    get_settings.cache_clear()
+    src = tmp_path / "project" / "src"
+    src.mkdir(parents=True)
+    (src / child).touch()
+
+    result = await tree("project", depth=depth, max_entries=limit)
+
+    assert result["entries"] == ["src/", "  main.py"][:limit]
+    assert result["truncated"] is truncated
+
+
+@pytest.mark.asyncio
 async def test_tree_returns_context_for_missing_directory(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCAL_SHELL_MCP_WORKSPACE_ROOT", str(tmp_path))
     get_settings.cache_clear()
