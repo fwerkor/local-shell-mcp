@@ -73,25 +73,30 @@ class WebResearchError(ValueError):
     """Error safe to relay to the language model without internal details."""
 
 
-def _public_address(host: str) -> bool:
+def _resolve_public_ips(host: str, port: int | None) -> list[str]:
+    """Return only addresses that are safe for the dialer to use."""
     if not host or host.endswith('.local') or host.lower() in {'localhost', 'localhost.localdomain'}:
-        return False
+        return []
     try:
-        addresses = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-        return bool(addresses) and all(ipaddress.ip_address(item[4][0]).is_global for item in addresses)
+        addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        # One unusable address (for example, a poisoned AAAA answer alongside a
+        # usable A answer) must not reject the entire hostname. Non-global
+        # addresses are never dialed, including after a DNS-rebinding change.
+        ips = [item[4][0] for item in addresses]
+        return list(dict.fromkeys(ip for ip in ips if ipaddress.ip_address(ip).is_global))
     except (socket.gaierror, ValueError, OSError):
-        return False
+        return []
+
+
+def _public_address(host: str) -> bool:
+    return bool(_resolve_public_ips(host, None))
 
 
 def _public_ips(host: str, port: int) -> list[str]:
     """Resolve *at connection time*. Never connect to the name after validation."""
-    try:
-        addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        ips = list(dict.fromkeys(item[4][0] for item in addresses))
-        if ips and all(ipaddress.ip_address(ip).is_global for ip in ips):
-            return ips
-    except (socket.gaierror, ValueError, OSError):
-        pass
+    ips = _resolve_public_ips(host, port)
+    if ips:
+        return ips
     raise httpcore.ConnectError('Non-public or unresolved web destination')
 
 
