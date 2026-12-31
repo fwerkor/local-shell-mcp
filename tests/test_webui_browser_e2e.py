@@ -39,11 +39,17 @@ async def test_real_react_chat_uses_native_python_streaming_and_sqlite(tmp_path,
         if with_attachment:
             import json
             from pathlib import Path
-            text, descriptors = messages[-1]["content"].split("Controller attachments (use authorized LSM file tools):\n")
-            assert "Verify Python streaming works." in text
+            content = messages[-1]["content"]
+            text_blocks = ([part["text"] for part in content if part["type"] == "text"]
+                           if isinstance(content, list) else [content])
+            text = next(part for part in text_blocks
+                        if "Controller attachments (use authorized LSM file tools):" in part)
+            prompt, descriptors = text.split("Controller attachments (use authorized LSM file tools):\n")
+            assert "Verify Python streaming works." in prompt
             uploaded = json.loads(descriptors)[0]
             assert uploaded["machine"] == "local"
             assert Path(uploaded["path"]).read_text() == "Actual original React upload"
+            assert any("Actual original React upload" in part for part in text_blocks)
         else:
             assert messages[-1]["content"] == "Verify Python streaming works."
         for chunk in ("Hello ", "from ", "the mocked model."):
