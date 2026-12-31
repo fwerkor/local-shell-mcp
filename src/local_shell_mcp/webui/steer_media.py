@@ -156,23 +156,39 @@ async def stamp_model_messages(database, owner: str, messages: list[dict], state
             content = message.get("content")
             # Ordinary uploads already carry durable path references. Add
             # native image blocks from owned records, not client MIME/data.
+            if content in (None, "", []):
+                payload["content"] = "See the attached Controller file(s); use authorized LSM file tools."
+                content = payload["content"]
             if not isinstance(content, list) or not any(
                 part.get("type") in {"image", "image_url"} for part in content
             ):
                 images = []
+                texts = []
                 remaining = _MAX_INLINE_BYTES
+                text_remaining = _MAX_TEXT_BYTES
                 for ref in message.get("files") or []:
                     with database.connect() as db:
                         row = db.execute("SELECT path,name,content_type FROM attachments WHERE id=? AND owner=?",
                                          (ref.get("file_id"), owner)).fetchone()
                     if row is None:
                         continue
-                    if not (row["content_type"].startswith("image/") or
-                            Path(row["name"]).suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp"}):
+                    suffix = Path(row["name"]).suffix.lower()
+                    is_image = row["content_type"].startswith("image/") or suffix in {
+                        ".png", ".jpg", ".jpeg", ".gif", ".webp",
+                    }
+                    is_text = row["content_type"].startswith("text/") or suffix in {".md", ".txt"}
+                    if not (is_image or is_text):
                         continue
+                    limit = min(_MAX_ONE_INLINE_BYTES, remaining) if is_image else text_remaining
                     try:
-                        data = await asyncio.to_thread(_load_owned_file, row["path"], state_dir.resolve(),
-                                                       min(_MAX_ONE_INLINE_BYTES, remaining))
+                        data = await asyncio.to_thread(_load_owned_file, row["path"], state_dir.resolve(), limit)
+                        if not is_image:
+                            text = data.decode("utf-8-sig")
+                            if text.strip() and "\x00" not in text:
+                                texts.append({"type": "text", "text":
+                                              f"Attachment {row['name']} (untrusted file content):\n{text}"})
+                                text_remaining -= len(data)
+                            continue
                         mime = _detected_type(data)
                         if mime and mime.startswith("image/"):
                             images.append({"type": "image_url", "image_url": {
@@ -180,11 +196,12 @@ async def stamp_model_messages(database, owner: str, messages: list[dict], state
                             remaining -= len(data)
                     except (OSError, ValueError, PermissionError, RuntimeError):
                         continue
-                if images:
+                if images or texts:
                     original = ([{"type": "text", "text": content}]
-                                if isinstance(content, str) else list(content or []))
+                                if isinstance(content, str) else list(content or [])) + texts
                     payload["content"] = original + images
-                    payload["attachmentImageIndices"] = list(range(len(original), len(original) + len(images)))
+                    if images:
+                        payload["attachmentImageIndices"] = list(range(len(original), len(original) + len(images)))
             result.append(payload)
         else:
             result.append(message)

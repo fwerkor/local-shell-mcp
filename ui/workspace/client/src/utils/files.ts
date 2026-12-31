@@ -19,6 +19,7 @@ import {
   isExplicitMimeConfig,
   codeInterpreterMimeTypes,
   isDocumentSupportedProvider,
+  isPermissiveMimeConfig,
   fileConfig as defaultFileConfig,
 } from 'librechat-data-provider';
 import type {
@@ -487,15 +488,13 @@ export const validateFiles = ({
     let originalFile = fileList[i];
     const fileType = inferMimeType(originalFile.name, originalFile.type);
 
-    // Check if the file type is still empty after the extension check
-    if (!fileType) {
-      setError('Unable to determine file type for: ' + originalFile.name);
-      return false;
-    }
+    // An unknown extension or missing browser MIME type does not make the
+    // file unattachable. LSM stores it as bytes and supplies its path to the model.
+    const storedFileType = fileType || 'application/octet-stream';
 
     // Replace empty type with inferred type
-    if (originalFile.type !== fileType) {
-      const newFile = new File([originalFile], originalFile.name, { type: fileType });
+    if (originalFile.type !== storedFileType) {
+      const newFile = new File([originalFile], originalFile.name, { type: storedFileType });
       originalFile = newFile;
       fileList[i] = newFile;
     }
@@ -511,6 +510,12 @@ export const validateFiles = ({
         ...(fileConfig?.ocr?.supportedMimeTypes || []),
         ...(fileConfig?.stt?.supportedMimeTypes || []),
       ];
+    }
+
+    // Native LSM advertises permissive storage plus path delivery. Other
+    // deployments retain their endpoint/provider allowlists.
+    if (isPermissiveMimeConfig(endpointFileConfig.supportedMimeTypes)) {
+      mimeTypesToCheck = endpointFileConfig.supportedMimeTypes;
     }
 
     if (!checkType(originalFile.type, mimeTypesToCheck)) {
@@ -548,6 +553,9 @@ export type UploadOptionContext = {
 };
 
 const isProviderAttachType = (type: string, ctx: UploadOptionContext): boolean => {
+  if (isPermissiveMimeConfig(ctx.endpointSupportedMimeTypes)) {
+    return true;
+  }
   let currentProvider = (ctx.provider || ctx.endpoint) ?? '';
   if (currentProvider.toLowerCase() === Providers.OPENROUTER) {
     currentProvider = Providers.OPENROUTER;
@@ -620,10 +628,9 @@ export const getViableUploadOptions = (
   if (fileList.length === 0) {
     return [];
   }
-  const types = fileList.map((file) => inferMimeType(file.name, file.type));
-  if (types.some((type) => !type)) {
-    return [];
-  }
+  const types = fileList.map(
+    (file) => inferMimeType(file.name, file.type) || 'application/octet-stream',
+  );
   const every = (predicate: (type: string) => boolean) =>
     types.every((type) => predicate(type as string));
 

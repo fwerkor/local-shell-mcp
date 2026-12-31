@@ -496,8 +496,8 @@ def test_context_enforces_binary_rejection_and_raw_text_size_before_read(tmp_pat
     assert error.value.status_code == 501
 
 
-def test_agent_context_excludes_missing_unsafe_unprocessed_and_other_owner_resources(uploads, tmp_path):
-    """Only processed, on-disk, owner-scoped documents are supplied as context."""
+def test_agent_context_excludes_missing_unsafe_and_other_owner_resources(uploads, tmp_path):
+    """Processed text is inline; other existing owned files retain their path."""
     existing = attachments._safe_attachment_path("one.txt", uploads.root)
     existing.write_bytes(b"source")
     missing = attachments._safe_attachment_path("two.txt", uploads.root)
@@ -529,6 +529,10 @@ def test_agent_context_excludes_missing_unsafe_unprocessed_and_other_owner_resou
     assert len(context) == 1
     assert context[0]["role"] == "user"
     assert context[0]["content"].count("\nreference") == 1
+    assert context[0]["content"].count("Controller path:") == 2
+    assert "File: raw.txt" in context[0]["content"]
+    assert "Text extraction is unavailable" in context[0]["content"]
+    assert "\nsource" not in context[0]["content"]
     assert "unsafe" not in context[0]["content"]
     assert "secret" not in context[0]["content"]
     assert attachments.agent_context_messages(uploads, "alice", {"tool_resources": {"context": {"file_ids": None}}}) == []

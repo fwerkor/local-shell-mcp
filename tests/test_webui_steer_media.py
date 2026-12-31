@@ -375,9 +375,10 @@ async def test_attachment_only_non_image_and_replay(context):
     from local_shell_mcp.webui.steer_media import stamp_model_messages
 
     db, store, _, root = context
-    document = insert_file(db, root, 'notes.txt', b'plain text', 'text/plain')
+    document = insert_file(db, root, 'notes.md', b'# Markdown body', 'application/octet-stream')
+    binary = insert_file(db, root, 'weights.unknown', b'\x00binary body', 'application/octet-stream')
     image = insert_file(db, root, 'image.png', b'\x89PNG\r\n\x1a\nMEDIA')
-    job, _ = store.begin('local', {'files': [document, image]})
+    job, _ = store.begin('local', {'files': [document, binary, image]})
     assert store.finish('local', job.run_id, status='complete', text='Acknowledged.')
     followup, _ = store.begin('local', {'text': 'Continue',
         'conversationId': job.conversation_id, 'parentMessageId': job.response_message_id})
@@ -386,10 +387,20 @@ async def test_attachment_only_non_image_and_replay(context):
     assert '[file](' in original['content'] and '[image](' in original['content']
     prepared = await stamp_model_messages(db, 'local', history, root)
     assert any(p['type'] == 'image_url' for p in prepared[0]['content'])
+    provider_text = '\n'.join(p['text'] for p in prepared[0]['content'] if p['type'] == 'text')
+    assert '# Markdown body' in provider_text
+    assert str(root / 'attachments' / '2026' / '11' / 'weights.unknown') in provider_text
+    assert 'binary body' not in provider_text
     assert prepared[-1]['content'] == 'Continue'
     assert 'base64' not in json.dumps(history)
     steer = await encode_steer_media(db, 'local', {'text': '', 'files': [image]}, root)
     assert steer[0]['type'] == 'text' and '[image](' in steer[0]['text']
+
+    binary_only, _ = store.begin('local', {'files': [binary]})
+    binary_history = store.history('local', binary_only.conversation_id)
+    assert '[file](' in binary_history[-1]['content']
+    assert isinstance(binary_history[-1]['content'], str)
+    assert str(root / 'attachments' / '2026' / '11' / 'weights.unknown') in binary_history[-1]['content']
 
 
 @pytest.mark.asyncio

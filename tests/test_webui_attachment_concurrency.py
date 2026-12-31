@@ -204,7 +204,7 @@ async def test_agent_context_file_upload_is_processed_and_referenced_in_one_tran
 
 
 @pytest.mark.asyncio
-async def test_unsupported_rag_ocr_and_binary_context_do_not_publish_false_success(app):
+async def test_unsupported_rag_ocr_do_not_publish_false_success(app):
     database, service = app
     identity = _agent(database)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(service), base_url="http://test") as client:
@@ -212,7 +212,6 @@ async def test_unsupported_rag_ocr_and_binary_context_do_not_publish_false_succe
             ("file_search", "knowledge.txt", "text/plain"),
             ("ocr", "scan.png", "image/png"),
             ("execute_code", "code.py", "text/plain"),
-            ("context", "scan.png", "image/png"),
         ]:
             response = await client.post("/api/files",
                                          data={"agent_id": identity, "tool_resource": resource},
@@ -230,6 +229,33 @@ async def test_unsupported_rag_ocr_and_binary_context_do_not_publish_false_succe
     with database.connect() as db:
         assert db.execute("SELECT count(*) FROM attachments").fetchone()[0] == 0
     assert not list((database.root / "attachments").rglob("*-notes.txt"))
+
+
+@pytest.mark.asyncio
+async def test_unextractable_agent_context_keeps_owned_file_and_supplies_path(app):
+    database, service = app
+    identity = _agent(database)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(service), base_url="http://test") as client:
+        response = await client.post(
+            "/api/files", data={"agent_id": identity, "tool_resource": "context"},
+            files={"file": ("weights.weights", b"\x00\xff\x10", "application/octet-stream")},
+        )
+        assert response.status_code == 200, response.text
+        assert "path is available" in response.json()["message"]
+        file_id = response.json()["file_id"]
+    agent = AgentRepository(database).get("alice", identity)
+    context = attachments.agent_context_messages(database, "alice", agent)
+    assert len(context) == 1
+    assert "Text extraction is unavailable" in context[0]["content"]
+    assert "\\x00" not in context[0]["content"]
+    with database.connect() as db:
+        row = db.execute("SELECT path,metadata FROM attachments WHERE id=?", (file_id,)).fetchone()
+    assert Path(row["path"]).read_bytes() == b"\x00\xff\x10"
+    assert row["path"] in context[0]["content"]
+    metadata = json.loads(row["metadata"])
+    assert metadata["processed"] is False
+    assert metadata["extraction"] == "path-only"
+    assert attachments.agent_context_messages(database, "bob", agent) == []
 
 
 def test_deletion_rejects_foreign_or_missing_agent_and_requires_owner(tmp_path):

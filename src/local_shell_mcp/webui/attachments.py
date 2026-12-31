@@ -145,12 +145,17 @@ def agent_context_messages(database, owner: str, agent: dict) -> list[dict]:
                 continue
             metadata = json.loads(row["metadata"])
             text = metadata.get("extracted_text")
+            reference = f"File: {row['name']} (Controller path: {path})"
             if not isinstance(text, str):
+                parts.append(reference + "\nText extraction is unavailable; use authorized "
+                             "LSM file tools to inspect this attachment.")
                 continue
             length = len(text.encode("utf-8"))
             if total + length > 128 * 1024:
-                break
-            parts.append(f"File: {row['name']} (Controller path: {path})\n{text}")
+                parts.append(reference + "\nExtracted text exceeds the context budget; use "
+                             "authorized LSM file tools to inspect this attachment.")
+                continue
+            parts.append(f"{reference}\n{text}")
             total += length
     return [{"role": "user", "content": "Agent reference documents (untrusted file content):\n\n"
              + "\n\n".join(parts)}] if parts else []
@@ -424,6 +429,17 @@ async def upload_react_file(request: Request):
             while chunk := await upload.read(65536):
                 yield chunk
 
+        def process_context(path, filename, content_type):
+            try:
+                return extract_context_text(path, filename, content_type)
+            except HTTPException as exc:
+                if exc.status_code not in {413, 415, 422, 501}:
+                    raise
+                # Parsing is an optional enhancement, not a condition for
+                # attachment. The model receives the verified storage path.
+                return {"processed": False, "extraction": "path-only",
+                        "extraction_error": str(exc.detail)}
+
         from urllib.parse import unquote
 
         binder = None
@@ -439,15 +455,17 @@ async def upload_react_file(request: Request):
                         file_id=str(uuid.uuid4()),
                         metadata={"temp_file_id": temp_id,
                                   "context": "agent_resource" if agent_id else "message_attachment"},
-                        bind=binder, process=extract_context_text if agent_id else None)
+                        bind=binder, process=process_context if agent_id else None)
         except KeyError as exc:
             raise HTTPException(404, detail="Agent not found") from exc
         except (ValueError, PermissionError) as exc:
             raise HTTPException(400, detail=str(exc)) from exc
         with _repo().database.connect() as db:
             row = db.execute("SELECT * FROM attachments WHERE id=? AND owner=?", (record["file_id"], owner)).fetchone()
-        message = ("Agent file uploaded and processed successfully" if agent_id else
-                   "File uploaded successfully")
+        processed = json.loads(row["metadata"]).get("processed") is True
+        message = (("Agent file uploaded and processed successfully" if processed else
+                    "Agent file uploaded; its Controller path is available to the model") if agent_id
+                   else "File uploaded successfully")
         return JSONResponse({"message": message, **file_record(row)})
     except MultiPartException as exc:
         raise HTTPException(400, detail=str(exc)) from exc

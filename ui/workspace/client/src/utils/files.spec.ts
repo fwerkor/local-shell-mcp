@@ -1,5 +1,11 @@
+import { getEndpointFileConfig, mergeFileConfig } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
-import { hasIncompleteFiles, normalizeExportFilename } from './files';
+import {
+  getViableUploadOptions,
+  hasIncompleteFiles,
+  normalizeExportFilename,
+  validateFiles,
+} from './files';
 
 describe('hasIncompleteFiles', () => {
   const createFile = (file_id: string, progress: number): ExtendedFile => ({
@@ -24,6 +30,47 @@ describe('hasIncompleteFiles', () => {
     ]);
 
     expect(hasIncompleteFiles(files)).toBe(false);
+  });
+});
+
+describe('arbitrary LSM attachments', () => {
+  const fileConfig = mergeFileConfig({
+    endpoints: { default: { supportedMimeTypes: ['.*'] } },
+  });
+  const endpointFileConfig = getEndpointFileConfig({ fileConfig, endpoint: 'default' });
+  const routingContext = {
+    fileSearchEnabled: false,
+    codeEnabled: false,
+    contextEnabled: false,
+    fileSearchAllowedByAgent: false,
+    codeAllowedByAgent: false,
+    fileConfig,
+    endpointSupportedMimeTypes: endpointFileConfig.supportedMimeTypes,
+  };
+
+  it('accepts Markdown and unknown extensions without a browser MIME type', () => {
+    const setError = jest.fn();
+    const files = [new File(['# Notes'], 'notes.md'), new File(['\u0000'], 'model.weights')];
+    expect(
+      validateFiles({
+        fileList: files,
+        files: new Map(),
+        setError,
+        endpointFileConfig,
+        fileConfig,
+      }),
+    ).toBe(true);
+    expect(setError).not.toHaveBeenCalled();
+    expect(files.map((file) => file.type)).toEqual([
+      'text/markdown',
+      'application/octet-stream',
+    ]);
+  });
+
+  it('routes an unknown type as a stored attachment instead of rejecting it', () => {
+    expect(
+      getViableUploadOptions([new File(['bytes'], 'no-known-extension')], routingContext),
+    ).toEqual([undefined]);
   });
 });
 

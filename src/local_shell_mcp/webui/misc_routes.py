@@ -275,7 +275,15 @@ async def files_config(request: Request):
 
     disabled = get_settings().disable_local
     endpoint = {"disabled": disabled, "fileLimit": 32, "fileSizeLimit": MAX_ATTACHMENT_BYTES,
-                "totalSizeLimit": MAX_ATTACHMENT_BYTES, "legacyFileUploadUX": True}
+                "totalSizeLimit": MAX_ATTACHMENT_BYTES, "legacyFileUploadUX": True,
+                # Storage accepts every format. Native media remains an explicit
+                # capability; everything else is delivered as an owner-checked
+                # Controller path by GenerationStore, not fabricated model text.
+                "supportedMimeTypes": [".*"],
+                "defaultLLMDeliveryPath": {
+                    "fallback": "none",
+                    "overrides": {"image/*": "provider", "application/pdf": "provider"},
+                }}
     return JSONResponse({"endpoints": {"default": endpoint, "agents": endpoint},
                          "serverFileSizeLimit": MAX_ATTACHMENT_BYTES, "legacyFileUploadUX": True})
 
