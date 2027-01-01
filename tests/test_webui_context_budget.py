@@ -175,6 +175,65 @@ async def _empty_text(*args, **kwargs):
 
 
 @pytest.mark.asyncio
+async def test_text_attachment_counts_toward_context_before_provider(ctx, monkeypatch):
+    access = []
+    def no_restrictions(*args, **kwargs):
+        access.append((args, kwargs))
+        return ''
+    monkeypatch.setattr('local_shell_mcp.webui.machine_permissions.machine_access_context',
+                        no_restrictions)
+    db, store, repo, profile = ctx
+    repo.save_setting('a', 'endpoints', {'summarization': {'enabled': True,
+        'retainRecent': {'turns': 1}}})
+    folder = db.root.resolve() / 'attachments' / '2026' / '01'
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / 'large.md'
+    path.write_text('attachment-body ' * 5000)
+    with db.connect() as connection:
+        connection.execute('INSERT INTO attachments(id,owner,name,path,content_type,metadata) VALUES(?,?,?,?,?,?)',
+                           ('large-md', 'a', path.name, str(path), 'text/markdown', '{}'))
+    previous = _conversation(store, count=2, size=20)
+    run, _ = store.begin('a', {'text': 'Current question', 'conversationId': previous.conversation_id,
+                              'parentMessageId': previous.response_message_id})
+    history = [
+        {'role': 'user', 'content': 'Read the attachment', 'source': 'attachment',
+         'files': [{'file_id': 'large-md', 'filename': 'large.md', 'type': 'text/markdown'}]},
+        {'role': 'assistant', 'content': 'Attachment acknowledged'},
+        {'role': 'user', 'content': 'Current question'},
+    ]
+    from local_shell_mcp.webui.providers import ModelFinish
+
+    state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 5000}), history)
+    summaries = []
+    requests = []
+
+    async def model(_profile, messages, **kwargs):
+        requests.append(messages)
+        if messages[-1]['content'] == 'Current question':
+            yield 'Done'
+        else:
+            summaries.append(messages)
+            yield 'Summary including the attachment.'
+            yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=model, stream_text=model, on_text=_emit_noop, profile=profile)
+    monkeypatch.setattr(runner, '_conversation_context', lambda: [])
+    monkeypatch.setattr(runner, '_context_limit', lambda _state, _settings: 5000)
+    async def expanded_messages(_db, _owner, messages, _root):
+        return [*messages[:-1], {'role': 'user', 'content': 'attachment-body ' * 5000}]
+    from local_shell_mcp.webui import steer_media
+    monkeypatch.setattr(steer_media, 'stamp_model_messages', expanded_messages)
+    await runner._before_model(state)
+    assert summaries, 'Attachment body must trigger compaction before the provider request'
+    final = runner._project_model_messages(state)
+    assert access, 'The permission source must be isolated from global CI settings'
+    assert any(message.get('role') == 'system' and '<summary>' in str(message.get('content'))
+               for message in final)
+    assert all('attachment-body' not in str(message.get('content')) for message in final)
+
+
+@pytest.mark.asyncio
 async def test_runtime_auto_compacts_with_real_model_callback_and_resume(ctx):
     db, store, _, profile = ctx
     g = _conversation(store, count=5, size=800)

@@ -90,6 +90,15 @@ test('opens the native picker directly for a single provider destination with it
   expect(mockHandleFileChange).toHaveBeenCalledWith(expect.anything(), undefined);
 });
 
+test('leaves the picker unrestricted when LSM supports every stored format', () => {
+  const { container } = mount({
+    endpointFileConfig: { supportedMimeTypes: [/.*/] },
+  });
+  const input = container.querySelector('input[type=file]') as HTMLInputElement;
+  fireEvent.click(screen.getByRole('button', { name: 'com_sidepanel_attach_files' }));
+  expect(input.accept).toBe('');
+});
+
 test('preserves direct upload in unified mode', () => {
   const { container } = mount({ isUnifiedMode: true });
   const input = container.querySelector('input[type=file]') as HTMLInputElement;
