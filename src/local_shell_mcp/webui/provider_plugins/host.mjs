@@ -308,6 +308,19 @@ async function streamFetch(params, id) {
   if (auth.type === 'oauth' && !options.fetch && !key) fail();
   for (const [name, value] of new Headers(options.headers)) headers.set(name, value);
   const body = {...JSON.parse(params.body), ...options.body};
+  if (params.disableReasoning) {
+    if (params.protocol === 'openai') {
+      if (url.hostname === 'openrouter.ai') body.reasoning = {effort: 'none'};
+      else if (url.hostname === 'api.deepseek.com') body.thinking = {type: 'disabled'};
+      else body.reasoning_effort = 'none';
+    } else if (params.protocol === 'openai-responses') {
+      body.reasoning = {effort: 'none'};
+    } else if (params.protocol === 'anthropic') {
+      body.thinking = {type: 'disabled'};
+    } else if (params.protocol === 'google') {
+      body.generationConfig = {...body.generationConfig, thinkingConfig: {thinkingBudget: 0}};
+    }
+  }
   if (params.protocol !== 'google') body.model = params.wireModel;
   failureStage = 'fetch';
   const response = await (options.fetch ?? globalThis.fetch)(url.href, {

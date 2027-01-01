@@ -110,6 +110,24 @@ def _official_endpoint(config: ProviderConfig, host: str, path: str, *, prefix: 
             and (url.path.startswith(path) if prefix else url.path == path))
 
 
+def apply_reasoning_off(config: ProviderConfig, body: dict) -> None:
+    """Request no reasoning using the physical route's wire protocol."""
+    if config.provider == 'openai':
+        host = urlsplit(config.url).hostname
+        if host == 'openrouter.ai':
+            body['reasoning'] = {'effort': 'none'}
+        elif host == 'api.deepseek.com':
+            body['thinking'] = {'type': 'disabled'}
+        else:
+            body['reasoning_effort'] = 'none'
+    elif config.provider == 'openai-responses':
+        body['reasoning'] = {'effort': 'none'}
+    elif config.provider == 'anthropic':
+        body['thinking'] = {'type': 'disabled'}
+    elif config.provider == 'google':
+        body['generationConfig']['thinkingConfig'] = {'thinkingBudget': 0}
+
+
 def _cache_session_id(config: ProviderConfig) -> str | None:
     session_id = config.session_id
     if session_id and not re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", session_id):
@@ -450,13 +468,15 @@ async def stream_model(
     temperature: float | None = None,
     top_p: float | None = None,
     emit_finish_reason: bool = False,
+    disable_reasoning: bool = False,
 ) -> AsyncIterator[str | ModelUsage | ModelFinish | ModelThought]:
     """Stream user-visible answer text without buffering the provider response."""
     if config.provider == "virtual":
         from .virtual_channels import stream_virtual
         async with aclosing(stream_virtual(config, messages, max_tokens=max_tokens,
                                            temperature=temperature, top_p=top_p,
-                                           emit_finish_reason=emit_finish_reason)) as source:
+                                           emit_finish_reason=emit_finish_reason,
+                                           disable_reasoning=disable_reasoning)) as source:
             async for event in source:
                 yield event
         return
@@ -465,7 +485,8 @@ async def stream_model(
 
         async for event in stream_responses(config, messages, tools=[], max_tokens=max_tokens,
                                             temperature=temperature, top_p=top_p,
-                                            emit_finish_reason=emit_finish_reason):
+                                            emit_finish_reason=emit_finish_reason,
+                                            disable_reasoning=disable_reasoning):
             yield event
         return
 
@@ -514,12 +535,14 @@ async def stream_model(
             body["generationConfig"]["topP"] = top_p
     else:
         raise ValueError("Unsupported model provider")
+    if disable_reasoning:
+        apply_reasoning_off(config, body)
     apply_model_cache_options(config, body)
     timeout = httpx.Timeout(connect=20, read=config.timeout_s, write=30, pool=10)
     usage_snapshot = None
     finish_reason = None
     async with (
-        httpx.AsyncClient(timeout=timeout, **client_options(config)) as http,
+        httpx.AsyncClient(timeout=timeout, **client_options(config, disable_reasoning=disable_reasoning)) as http,
         _provider_stream(http, config.url, body=body, headers=headers) as response,
     ):
         async for frame in _data_frames(response):

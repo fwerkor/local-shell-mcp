@@ -79,6 +79,7 @@ class SummaryRequestLimits:
     calibration_ratio: float = 1.0
     output_limit: int | None = None
     concise_output: bool = False
+    disable_reasoning: bool = False
 
     def budget(self, messages: list[dict]) -> int | None:
         return summary_generation_budget(messages, self.context_limit,

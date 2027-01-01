@@ -231,10 +231,11 @@ class PluginStream(httpx.AsyncByteStream):
 
 
 class PluginTransport(httpx.AsyncBaseTransport):
-    def __init__(self, binding, protocol, timeout):
+    def __init__(self, binding, protocol, timeout, disable_reasoning=False):
         self.binding = binding
         self.protocol = protocol
         self.timeout = timeout
+        self.disable_reasoning = disable_reasoning
 
     async def handle_async_request(self, request):
         if self.binding.get("channel"):
@@ -255,6 +256,9 @@ class PluginTransport(httpx.AsyncBaseTransport):
                 "model": self.binding.get("model"), "sessionID": self.binding.get("session_id"),
                 "url": str(request.url), "httpMethod": request.method,
                 "headers": dict(request.headers), "body": (await request.aread()).decode("utf-8"),
+                # Apply after options.body as well, so a loader cannot silently
+                # re-enable reasoning for this explicit summary fallback.
+                "disableReasoning": self.disable_reasoning,
             })
             head = await host.receive()
             host.release_account_lock()
@@ -272,9 +276,12 @@ class PluginTransport(httpx.AsyncBaseTransport):
             raise
 
 
-def client_options(config):
+def client_options(config, *, disable_reasoning=False):
     if config.plugin:
-        return {"transport": PluginTransport({**config.plugin, "session_id": config.session_id}, config.provider, config.timeout_s)}
+        return {"transport": PluginTransport(
+            {**config.plugin, "session_id": config.session_id},
+            config.provider, config.timeout_s, disable_reasoning=disable_reasoning,
+        )}
     from ..provider_network import network_client_options
 
     return network_client_options(config.network_mode, config.url, config.dns_override)

@@ -1375,7 +1375,8 @@ class AgentRunner:
             if limit == 0:
                 raise _SummaryResponseError('Insufficient context for summary generation')
             try:
-                summary = await self._request_summary_once(profile, prepared, limit, limits=limits)
+                summary = await self._request_summary_once(
+                    profile, prepared, limit, limits=limits, disable_reasoning=limits.disable_reasoning)
                 self._check_grant()
                 return summary
             except RuntimeSafetyError:
@@ -1417,6 +1418,14 @@ class AgentRunner:
                     logging.getLogger(__name__).warning(
                         'Summary hit the output limit; retrying with direct checkpoint instructions')
                     continue
+                if (output_shortfall and limits.concise_output and not limits.disable_reasoning
+                        and (retry or retry_capacity) and adjustments < 20):
+                    failures.append(error)
+                    adjustments += 1
+                    limits.disable_reasoning = True
+                    logging.getLogger(__name__).warning(
+                        'Summary hit the output limit again; retrying with reasoning disabled')
+                    continue
                 transient = agent_runtime._retryable_model_error(error)
                 response_retry = isinstance(error, _SummaryResponseError) and (retry_capacity or not summary_capacity_error(error))
                 if attempt == len(delays) or not (transient or response_retry):
@@ -1438,7 +1447,7 @@ class AgentRunner:
             delay -= interval
             self._check_grant()
 
-    async def _request_summary_once(self, profile, summary_messages, limit, *, limits=None):
+    async def _request_summary_once(self, profile, summary_messages, limit, *, limits=None, disable_reasoning=False):
         from contextlib import aclosing
 
         from .tokenizer import count_tokens
@@ -1451,11 +1460,12 @@ class AgentRunner:
             from .provider_tool_protocols import stream_native_tools
 
             response = self._stream_with_image_fallback(stream_native_tools, profile, summary_messages, tools=[],
-                                           max_tokens=limit, temperature=None,
+                                           max_tokens=limit, temperature=None, disable_reasoning=disable_reasoning,
                                            emit_finish_reason=True)
         else:
-            response = self._stream_with_image_fallback(self.stream_text, profile, summary_messages, max_tokens=limit,
-                                        emit_finish_reason=True)
+            response = self._stream_with_image_fallback(
+                self.stream_text, profile, summary_messages, max_tokens=limit,
+                disable_reasoning=disable_reasoning, emit_finish_reason=True)
         async with aclosing(response):
             async for value in response:
                 if isinstance(value, str):
