@@ -28,6 +28,7 @@ from .approval_runtime import (
 )
 from .ask_user_tools import ASK_USER_TOOLS, build_ask_user_payload
 from .checkpoints import RUNTIME_HISTORY, SQLiteCheckpointSaver
+from .compaction import DIRECT_CHECKPOINT_INSTRUCTION, SummaryOutputLimitError
 from .compaction import SummaryResponseError as _SummaryResponseError
 from .handoff import (
     HandoffRouting,
@@ -1348,7 +1349,9 @@ class AgentRunner:
             rejected_summary_output_limit,
             summary_capacity_error,
         )
+        from .content_filters import inspect_content, model_message_fragments
         from .context_budget import message_token_count
+        from .storage import WorkspaceRepository
 
         # Partial text is never committed. Capacity adjustments are independent
         # of the normal transient retry budget and apply to subsequent fragments.
@@ -1356,17 +1359,23 @@ class AgentRunner:
         failures = []
         attempt = 0
         adjustments = 0
+        prepared = summary_messages
         while True:
             self._check_grant()
-            limit = limits.budget(summary_messages)
+            if limits.concise_output and prepared is summary_messages:
+                prepared = [*summary_messages, {'role': 'user', 'content': DIRECT_CHECKPOINT_INSTRUCTION}]
+                policy = configured_filters(WorkspaceRepository(self.database), self.owner)
+                if inspect_content(model_message_fragments(prepared), policy) is not None:
+                    raise RuntimeSafetyError('Summary context was blocked by content protection')
+            limit = limits.budget(prepared)
             logging.getLogger(__name__).info(
                 'Context summary budget: raw_input=%d calibration_ratio=%.5f window=%s output=%s',
-                sum(map(message_token_count, summary_messages)), limits.calibration_ratio,
+                sum(map(message_token_count, prepared)), limits.calibration_ratio,
                 limits.context_limit, limit)
             if limit == 0:
                 raise _SummaryResponseError('Insufficient context for summary generation')
             try:
-                summary = await self._request_summary_once(profile, summary_messages, limit, limits=limits)
+                summary = await self._request_summary_once(profile, prepared, limit, limits=limits)
                 self._check_grant()
                 return summary
             except RuntimeSafetyError:
@@ -1376,13 +1385,13 @@ class AgentRunner:
                 if measured is not None:
                     window, actual = measured
                     limits.context_limit = min(limits.context_limit or window, window)
-                    raw = sum(map(message_token_count, summary_messages))
+                    raw = sum(map(message_token_count, prepared))
                     if raw:
                         limits.calibration_ratio = max(limits.calibration_ratio, actual / raw)
                     # Do not halve an accurately reported window merely because
                     # the previous output allowance was too large.
                     error.summary_context_measured = True
-                    lower_budget = limits.budget(summary_messages)
+                    lower_budget = limits.budget(prepared)
                     logging.getLogger(__name__).warning(
                         'Provider rejected summary context: reported_window=%d inferred_input_lower_bound=%d '
                         'requested_output=%s next_output=%s', window, actual, limit, lower_budget)
@@ -1399,6 +1408,14 @@ class AgentRunner:
                     limits.output_limit = lower
                     adjustments += 1
                     logging.getLogger(__name__).warning('Provider rejected summary output budget; retrying with %d', lower)
+                    continue
+                output_shortfall = isinstance(error, SummaryOutputLimitError)
+                if output_shortfall and not limits.concise_output and (retry or retry_capacity) and adjustments < 20:
+                    failures.append(error)
+                    adjustments += 1
+                    limits.concise_output = True
+                    logging.getLogger(__name__).warning(
+                        'Summary hit the output limit; retrying with direct checkpoint instructions')
                     continue
                 transient = agent_runtime._retryable_model_error(error)
                 response_retry = isinstance(error, _SummaryResponseError) and (retry_capacity or not summary_capacity_error(error))
@@ -1486,19 +1503,23 @@ class AgentRunner:
             f"Finish reason: {finish_reason}",
         )
         logging.getLogger(__name__).info('Summary response: %s', '; '.join(diagnostics))
-        if not summary:
-            raise _SummaryResponseError('Summarization produced empty output', diagnostics=diagnostics)
-        if finish_reason in {'length', 'max_tokens', 'max_tokens_reached', 'max_output_tokens',
-                             'max_output_tokens_reached', 'incomplete'}:
-            raise _SummaryResponseError('Summary response was truncated by the provider output limit', diagnostics=diagnostics)
-        # Some endpoints omit their finish reason. Provider-reported output
-        # includes reasoning for OpenAI-compatible endpoints, so checking only
-        # visible text would miss a cutoff after a long reasoning phase.
+        truncated = finish_reason in {'length', 'max_tokens', 'max_tokens_reached', 'max_output_tokens',
+                                      'max_output_tokens_reached', 'incomplete'}
+        # Provider-reported output includes reasoning for OpenAI-compatible
+        # endpoints. Google's candidate count excludes its separate thoughts.
         used = usage.output_tokens if usage else body_tokens
         if usage and usage.provider == 'google':
             used += reasoning_tokens or 0
-        if limit is not None and finish_reason in {None, 'unknown'} and max(used, body_tokens) >= limit * 0.85:
-            raise _SummaryResponseError('Summary completion is unverified near output token limit', diagnostics=diagnostics)
+        unverified = limit is not None and finish_reason in {None, 'unknown'} and max(used, body_tokens) >= limit * 0.85
+
+        # Check truncation before an empty body: a reasoning-only cutoff is a
+        # recoverable output shortfall, not an unrelated empty model response.
+        if truncated:
+            raise SummaryOutputLimitError('Summary response was truncated by the provider output limit', diagnostics=diagnostics)
+        if unverified:
+            raise SummaryOutputLimitError('Summary completion is unverified near output token limit', diagnostics=diagnostics)
+        if not summary:
+            raise _SummaryResponseError('Summarization produced empty output', diagnostics=diagnostics)
         return summary
 
     async def _summarize_fragments(self, profile, messages, *, prior, limits,
