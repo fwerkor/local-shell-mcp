@@ -52,7 +52,8 @@ def test_stream_upload_bypasses_json_body_limit_and_retains_status(tmp_path, mon
     assert client.get(ticket["url"]).status_code == 404
 
 
-def test_chunk_upload_tracks_offset_and_rejects_overlap(tmp_path, monkeypatch):
+@pytest.mark.parametrize("unit", ["bytes", "ByTeS"])
+def test_chunk_upload_tracks_offset_and_rejects_overlap(tmp_path, monkeypatch, unit):
     client = _client(tmp_path, monkeypatch)
     first = b"first-half"
     second = b"second-half"
@@ -64,7 +65,7 @@ def test_chunk_upload_tracks_offset_and_rejects_overlap(tmp_path, monkeypatch):
         path,
         content=first,
         headers={
-            "Content-Range": f"bytes 0-{len(first) - 1}/{len(data)}",
+            "Content-Range": f"{unit} 0-{len(first) - 1}/{len(data)}",
             "X-Chunk-SHA256": hashlib.sha256(first).hexdigest(),
         },
     )
@@ -1316,14 +1317,15 @@ def test_stream_download_content_disposition_strips_header_injection():
     assert "filename*=UTF-8''evil%0D%0AX-Injected%3A%201.bin" in disposition
 
 
-def test_stream_download_advertises_and_honors_byte_ranges(tmp_path, monkeypatch):
+@pytest.mark.parametrize("unit", ["bytes", "ByTeS"])
+def test_stream_download_advertises_and_honors_byte_ranges(tmp_path, monkeypatch, unit):
     client = _client(tmp_path, monkeypatch)
     data = bytes(range(256)) * 4096
     digest = hashlib.sha256(data).hexdigest()
     (tmp_path / "source.bin").write_bytes(data)
     ticket = create_download_ticket("source.bin", len(data), digest)
 
-    head = client.get(ticket["url"], headers={"Range": "bytes=0-0"})
+    head = client.get(ticket["url"], headers={"Range": f"{unit}=0-0"})
 
     assert head.status_code == 206
     assert head.headers["accept-ranges"] == "bytes"
