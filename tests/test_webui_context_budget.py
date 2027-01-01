@@ -175,7 +175,9 @@ async def _empty_text(*args, **kwargs):
 
 
 @pytest.mark.asyncio
-async def test_text_attachment_counts_toward_context_before_provider(ctx):
+async def test_text_attachment_counts_toward_context_before_provider(ctx, monkeypatch):
+    monkeypatch.setattr('local_shell_mcp.webui.agent_runner.machine_access_context',
+                        lambda **kwargs: '', raising=False)
     db, store, repo, profile = ctx
     repo.save_setting('a', 'endpoints', {'summarization': {'enabled': True,
         'retainRecent': {'turns': 1}}})
