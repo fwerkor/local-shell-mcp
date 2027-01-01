@@ -31,6 +31,7 @@ from .providers import (
     _data_frames,
     _usage_frame,
     apply_model_cache_options,
+    apply_reasoning_off,
     check_image_response,
     image_input_rejected,
     model_request_headers,
@@ -191,7 +192,8 @@ def native_messages(messages: list[dict], provider: str) -> tuple[list[dict], st
 async def stream_native_tools(config: ProviderConfig, messages: list[dict], *, tools: list[dict],
                               max_tokens: int | None, temperature: float | None,
                               top_p: float | None = None,
-                              emit_finish_reason: bool = False) -> AsyncIterator[str | ModelToolCall | ModelUsage | ModelFinish | ModelThought]:
+                              emit_finish_reason: bool = False,
+                              disable_reasoning: bool = False) -> AsyncIterator[str | ModelToolCall | ModelUsage | ModelFinish | ModelThought]:
     import httpx
 
     history, instructions = native_messages(messages, config.provider)
@@ -231,9 +233,13 @@ async def stream_native_tools(config: ProviderConfig, messages: list[dict], *, t
     # and keep draining for the provider's finish reason, without accumulating
     # further argument bytes.
     rejection: ModelToolCallError | None = None
+    if disable_reasoning:
+        apply_reasoning_off(config, body)
     apply_model_cache_options(config, body)
     timeout = httpx.Timeout(connect=20, read=config.timeout_s, write=30, pool=10)
-    async with httpx.AsyncClient(timeout=timeout, **client_options(config)) as client, client.stream(
+    async with httpx.AsyncClient(
+        timeout=timeout, **client_options(config, disable_reasoning=disable_reasoning),
+    ) as client, client.stream(
         "POST", config.url, headers=headers, json=body,
     ) as response:
         await check_image_response(response)

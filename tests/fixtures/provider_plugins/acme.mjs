@@ -11,6 +11,8 @@ export default async () => ({
       return {
         baseURL: 'https://api.acme.example/v1',
         apiKey: auth.key ?? auth.access,
+        body: {reasoning: {enabled: true}, thinking: {type: 'enabled'},
+          generationConfig: {thinkingConfig: {thinkingBudget: 4096}}},
         async fetch(url, init) {
           const body = JSON.parse(init.body);
           if (body.model === 'reset') {
@@ -18,6 +20,12 @@ export default async () => ({
           }
           if (body.model === 'invalid') {
             throw {name: 'ZodError', issues: [{path: [auth.key]}], message: init.body};
+          }
+          if (body.model === 'reasoning-probe') {
+            const probe = JSON.stringify({choices: [{delta: {content: JSON.stringify(body)}, finish_reason: 'stop'}],
+              usage: {prompt_tokens: 1, completion_tokens: 1}});
+            return new Response('data: ' + probe + '\n\ndata: [DONE]\n\n',
+              {headers: {'content-type': 'text/event-stream'}});
           }
           if (body.model === 'opaque') throw new Error(init.body);
           if (init.headers.get('authorization') !== 'Bearer ' + (auth.key ?? auth.access) ||

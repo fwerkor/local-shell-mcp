@@ -21,6 +21,7 @@ from .providers import (
     _data_frames,
     _usage_frame,
     apply_model_cache_options,
+    apply_reasoning_off,
     check_image_response,
     image_input_rejected,
     model_request_headers,
@@ -184,7 +185,8 @@ def _metadata_item(item: dict) -> dict | None:
 
 async def stream_responses(config: ProviderConfig, messages: list[dict], *, tools: list[dict],
                            max_tokens: int | None = None, temperature: float | None = None,
-                           top_p: float | None = None, emit_finish_reason: bool = False
+                           top_p: float | None = None, emit_finish_reason: bool = False,
+                           disable_reasoning: bool = False
                            ) -> AsyncIterator[str | ModelThought | ModelToolCall | ModelUsage | ModelFinish]:
     import httpx
 
@@ -200,13 +202,17 @@ async def stream_responses(config: ProviderConfig, messages: list[dict], *, tool
     for key, value in (("max_output_tokens", max_tokens), ("temperature", temperature), ("top_p", top_p)):
         if value is not None:
             body[key] = value
+    if disable_reasoning:
+        apply_reasoning_off(config, body)
     apply_model_cache_options(config, body)
     timeout = httpx.Timeout(connect=20, read=config.timeout_s, write=30, pool=10)
     done: dict[int, dict] = {}
     seen_text: dict[int, str] = {}
     terminal = None
     async with (
-        httpx.AsyncClient(timeout=timeout, **client_options(config)) as client,
+        httpx.AsyncClient(
+            timeout=timeout, **client_options(config, disable_reasoning=disable_reasoning),
+        ) as client,
         client.stream("POST", config.url, json=body, headers=headers) as response,
     ):
         await check_image_response(response)

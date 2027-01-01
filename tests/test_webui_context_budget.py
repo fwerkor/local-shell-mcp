@@ -695,20 +695,20 @@ async def test_summary_direct_output_retry_survives_fragment_recovery(ctx, monke
     attempts = []
 
     async def summarize(_profile, messages, **kwargs):
-        attempts.append((messages, kwargs['max_tokens']))
-        if len(attempts) <= 3:
-            # The full request, its direct-output retry and a smaller fragment
-            # can all exhaust the same nominal output cap.
+        attempts.append((messages, kwargs))
+        if len(attempts) <= 4:
+            # The full request, direct-output retry, reasoning-off fallback and
+            # a smaller fragment can all exhaust the same nominal output cap.
             yield 'Uncommitted partial summary'
             yield ModelUsage('openai', 817253, 8192, reasoning_tokens=5959)
             yield ModelFinish('openai', 'length')
             return
-        if len(attempts) == 4:
+        if len(attempts) == 5:
             raise httpx.HTTPStatusError(
                 'Cloudflare gateway timeout', request=httpx.Request('POST', profile.url),
                 response=httpx.Response(524))
-        if len(attempts) == 5:
-            assert attempts[4][0] == attempts[3][0]
+        if len(attempts) == 6:
+            assert attempts[5][0] == attempts[4][0]
         yield 'Complete checkpoint.'
         yield ModelFinish('openai', 'stop')
 
@@ -717,10 +717,11 @@ async def test_summary_direct_output_retry_survives_fragment_recovery(ctx, monke
                          profile=profile)
     state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 1000000}), list(original))
     await runner._before_model(state)
-    assert len(attempts) >= 5
+    assert len(attempts) >= 6
     assert 'Complete checkpoint.' in state.messages[0]['content']
-    assert all(limit == 8192 for _, limit in attempts)
-    assert 'consecutive fragment' in attempts[2][0][0]['content']
+    assert all(kwargs['max_tokens'] == 8192 for _, kwargs in attempts)
+    assert [kwargs.get('disable_reasoning', False) for _, kwargs in attempts[:4]] == [False, False, True, True]
+    assert 'consecutive fragment' in attempts[3][0][0]['content']
     assert all('Write the complete checkpoint now' in messages[-1]['content']
                for messages, _ in attempts[1:])
     assert called_summary(store, run.run_id)
@@ -761,6 +762,40 @@ async def test_manual_summary_retries_reasoning_only_cutoff_with_direct_output(
     assert await runner._manual_compact(history) == history
     assert [limit for _, limit in attempts] == [8192, 8192]
     assert 'Write the complete checkpoint now' in attempts[1][0][-1]['content']
+    assert called_summary(store, run.run_id)
+
+
+@pytest.mark.asyncio
+async def test_manual_summary_disables_reasoning_after_concise_retry_truncates(
+        ctx, monkeypatch, isolated_controller_settings):
+    from dataclasses import replace
+
+    from local_shell_mcp.webui.providers import ModelFinish, ModelThought, ModelUsage
+
+    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', (0, 0))
+    db, store, _, base_profile = ctx
+    profile = replace(base_profile, max_output_tokens=8192)
+    run, _ = store.begin('a', {'text': 'Compact the original history'})
+    attempts = []
+
+    async def summarize(_profile, messages, **kwargs):
+        attempts.append((messages, kwargs))
+        if len(attempts) <= 2:
+            yield ModelThought('thinking', 'Reasoning consumed the completion allowance')
+            yield ModelUsage('openai', 4193, 8192, reasoning_tokens=8192)
+            yield ModelFinish('openai', 'length')
+            return
+        yield 'Complete checkpoint without reasoning.'
+        yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop,
+                         profile=profile)
+    history = [{'role': 'user', 'content': 'Important context ' * 100}]
+    assert await runner._manual_compact(history) == history
+    assert [kwargs.get('disable_reasoning', False) for _, kwargs in attempts] == [False, False, True]
+    assert all(kwargs['max_tokens'] == 8192 for _, kwargs in attempts)
+    assert 'Write the complete checkpoint now' in attempts[-1][0][-1]['content']
     assert called_summary(store, run.run_id)
 
 

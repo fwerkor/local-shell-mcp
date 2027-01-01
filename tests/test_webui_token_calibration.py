@@ -197,6 +197,44 @@ async def test_native_provider_stream_propagates_usage(model_events, provider, e
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('provider,expected', [
+    ('openai', {'reasoning_effort': 'none'}),
+    ('anthropic', {'thinking': {'type': 'disabled'}}),
+    ('google', {'generationConfig': {'maxOutputTokens': 128,
+                                    'thinkingConfig': {'thinkingBudget': 0}}}),
+])
+async def test_summary_reasoning_fallback_reaches_native_http_body(model_events, provider, expected):
+    received, requests = model_events
+    profile = ProviderConfig(provider, 'test-model', 'https://test.invalid/stream', 'token')
+    messages = [{'role': 'user', 'content': 'hi'}]
+    if provider == 'openai':
+        _ = [item async for item in stream_model(profile, messages, disable_reasoning=True)]
+    else:
+        received[:] = [{'type': 'message_start', 'message': {'usage': {'input_tokens': 1,
+            'output_tokens': 0}}}] if provider == 'anthropic' else []
+        _ = [item async for item in stream_native_tools(
+            profile, messages, tools=[], max_tokens=128, temperature=None, disable_reasoning=True)]
+    body = json.loads(requests[0].content)
+    assert expected.items() <= body.items()
+    assert 'extensions' not in body
+
+
+@pytest.mark.asyncio
+async def test_responses_reasoning_fallback_reaches_http_body(model_events):
+    from local_shell_mcp.webui.provider_responses import stream_responses
+
+    received, requests = model_events
+    received[:] = [{'type': 'response.completed', 'response': {'status': 'completed', 'output': [],
+        'usage': {'input_tokens': 10, 'output_tokens': 0}}}]
+    profile = ProviderConfig('openai-responses', 'test-model', 'https://test.invalid/stream', 'token')
+    _ = [item async for item in stream_responses(
+        profile, [{'role': 'user', 'content': 'hi'}], tools=[], disable_reasoning=True)]
+    body = json.loads(requests[0].content)
+    assert body['reasoning'] == {'effort': 'none'}
+    assert 'extensions' not in body
+
+
+@pytest.mark.asyncio
 async def test_runner_consumes_usage_without_leaking_into_assistant_or_summary(tmp_path):
     db = SQLiteDatabase(tmp_path / '.local-shell-mcp')
     store = GenerationStore(db)

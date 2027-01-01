@@ -147,6 +147,27 @@ class PluginRuntimeTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(usage)
         self.assertNotIn("plugin=", repr(config))
 
+    async def test_summary_reasoning_fallback_overrides_plugin_body(self):
+        from local_shell_mcp.webui.provider_plugins.runtime import open_plugin
+        from local_shell_mcp.webui.providers import ProviderConfig, stream_model
+
+        async with open_plugin('acme') as (host, _):
+            auth = await host.call('apiKey', {
+                'provider': 'acme', 'method': 0, 'answers': {'region': 'local'},
+                'key': 'fixture-secret',
+            })
+        config = ProviderConfig('openai', 'reasoning-probe', 'https://api.acme.example/v1/chat/completions',
+                                'fixture-secret', plugin={
+                                    'plugin': 'acme', 'provider': 'acme', 'auth': auth,
+                                    'wire_model': 'reasoning-probe',
+                                })
+        events = [event async for event in stream_model(
+            config, [{'role': 'user', 'content': 'test'}], disable_reasoning=True)]
+        sent = json.loads(next(event for event in events if isinstance(event, str)))
+        self.assertEqual(sent['reasoning_effort'], 'none')
+        self.assertEqual(sent['reasoning'], {'enabled': True})
+        self.assertEqual(sent['thinking'], {'type': 'enabled'})
+
     async def test_runtime_seeds_auth_only_plugin(self):
         from unittest.mock import AsyncMock, patch
 
