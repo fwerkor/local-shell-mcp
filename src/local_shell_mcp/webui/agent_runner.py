@@ -132,6 +132,7 @@ class AgentRunner:
         self.memory_artifacts: dict[str, dict] = {}
         self._last_compaction_attempt_size = -1
         self._compaction_status = None
+        self._expanded_attachment_messages = None
 
     def _check_grant(self):
         if self.webui_cookie is not None:
@@ -1809,6 +1810,8 @@ class AgentRunner:
                                                    (state.context.agent or {}).get("id")),
         )
         projected = [*self._conversation_context(), *state.messages]
+        if self._expanded_attachment_messages is not None:
+            projected = [*self._conversation_context(), *self._expanded_attachment_messages]
         if restrictions:
             return [{"role": "system", "content": restrictions}, *projected]
         return projected
@@ -1828,6 +1831,8 @@ class AgentRunner:
         repository = WorkspaceRepository(self.database)
         policy = configured_filters(repository, self.owner)
         conversation_context = self._conversation_context()
+        # Do not read files merely to inspect content: the provider preparation
+        # remains the single point that checks expanded attachment content.
         blocked = inspect_content(model_message_fragments(state.messages), policy)
         if blocked is not None:
             # No source text is copied into a model/user-visible error.
@@ -1844,11 +1849,17 @@ class AgentRunner:
         calibration = self.store.token_calibration(
             self.owner, self.generation.run_id,
             state.context.profile.provider, state.context.profile.model)
+        from .steer_media import stamp_model_messages
+        expanded = await stamp_model_messages(
+            self.database, self.owner, state.messages, self.database.root)
+        # Expansion is a transient view used for the budget and any summary;
+        # path-only checkpoint messages remain canonical.
+        self._expanded_attachment_messages = None
         try:
             config = settings.get('summarization') or {}
             if not isinstance(config, dict):
                 config = {}
-            budget = calculate_budget([*conversation_context, *state.messages], state.context.tools, int(max_raw),
+            budget = calculate_budget([*conversation_context, *expanded], state.context.tools, int(max_raw),
                                       reserve_ratio=config.get('reserveRatio', 0.05),
                                       calibration_ratio=calibration.ratio) if max_raw is not None else None
             if config.get('enabled') is False:
@@ -1870,7 +1881,7 @@ class AgentRunner:
                 ):
                     return
             system = [message for message in state.messages if message.get('role') == 'system']
-            messages = [message for message in state.messages if message.get('role') != 'system']
+            messages = [message for message in expanded if message.get('role') != 'system']
             retain = config.get('retainRecent') or {}
             # Keep the last two turns when they fit; a long single user turn
             # needs an exchange-aligned boundary within that turn.
@@ -1907,6 +1918,10 @@ class AgentRunner:
                     isinstance(message.get('content'), str)
                     and message['content'].startswith('<summary>\n'))]
                 state.messages = [*plain_system, {'role': 'system', 'content': build_summary_carrier_text(summary)}, *tail]
+                # Persist the original path-only tail; expansion is never a
+                # durable checkpoint representation. The already-expanded tail
+                # is used only by this invocation's provider projection.
+                self._expanded_attachment_messages = state.messages
                 await self._save(state, [])
                 compacted = True
                 self._compaction_status = 'complete'
@@ -2286,6 +2301,7 @@ class AgentRunner:
             return coalesce_deltas(source)
 
         async def stream_tools_with_media(profile, messages, **kwargs):
+            self._expanded_attachment_messages = None
             prepared = await prepared_provider_messages(messages)
             from contextlib import aclosing
             async with aclosing(buffer_root_stream(
@@ -2295,6 +2311,7 @@ class AgentRunner:
                     yield event
 
         async def stream_text_with_media(profile, messages, **kwargs):
+            self._expanded_attachment_messages = None
             prepared = await prepared_provider_messages(messages)
             from contextlib import aclosing
             async with aclosing(buffer_root_stream(
