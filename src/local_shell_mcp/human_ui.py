@@ -1256,7 +1256,7 @@ async def api_file_download_ticket(request: Request) -> Response:
 def _file_download_range(value: str | None, size: int) -> tuple[int, int] | None:
     if not value:
         return None
-    match = re.fullmatch(r"bytes=(\d*)-(\d*)", value.strip())
+    match = re.fullmatch(r"bytes=(\d*)-(\d*)", value.strip(), re.ASCII | re.IGNORECASE)
     if not match or not any(match.groups()) or not size:
         raise ValueError("Invalid range")
     first, last = match.groups()

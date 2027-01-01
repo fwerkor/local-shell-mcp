@@ -38,8 +38,8 @@ from .transfer_ops import (
 REMOTE_TRANSFER_PREFIX = "/remote/transfer"
 _TRANSFER_CHUNK_BYTES = 1024 * 1024
 _STREAM_LEASE_REFRESH_INTERVAL_S = 60.0
-_CONTENT_RANGE_RE = re.compile(r"^bytes (\d+)-(\d+)/(\d+)$")
-_RANGE_RE = re.compile(r"^bytes=(\d+)-(\d*)$")
+_CONTENT_RANGE_RE = re.compile(r"^bytes (\d+)-(\d+)/(\d+)$", re.ASCII | re.IGNORECASE)
+_RANGE_RE = re.compile(r"^bytes=(\d+)-(\d*)$", re.ASCII | re.IGNORECASE)
 _TICKET_LOCK = threading.RLock()
 _ACTIVE_SNAPSHOT_PATHS: set[str] = set()
 _ORPHAN_PRUNE_INTERVAL_S = 60.0

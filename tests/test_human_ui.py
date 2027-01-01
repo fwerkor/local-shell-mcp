@@ -1767,7 +1767,8 @@ async def test_worker_list_page_opt_in_preserves_legacy_response(tmp_path, monke
     assert page["truncated"] is False
 
 
-def test_native_remote_file_download_grant_and_range(tmp_path, monkeypatch):
+@pytest.mark.parametrize("unit", ["bytes", "ByTeS"])
+def test_native_remote_file_download_grant_and_range(tmp_path, monkeypatch, unit):
     _configure(tmp_path, monkeypatch)
     import hashlib
 
@@ -1805,7 +1806,7 @@ def test_native_remote_file_download_grant_and_range(tmp_path, monkeypatch):
     assert head.headers["Content-Length"] == str(len(payload))
     assert head.headers["Accept-Ranges"] == "bytes"
     assert remote_reads == []
-    head_range = client.head(url, headers={"Range": "bytes=10-31"})
+    head_range = client.head(url, headers={"Range": f"{unit}=10-31"})
     assert head_range.status_code == 206
     assert head_range.headers["Content-Range"] == f"bytes 10-31/{len(payload)}"
     assert remote_reads == []
