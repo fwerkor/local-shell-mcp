@@ -677,7 +677,7 @@ async def test_auto_compaction_can_recover_after_more_than_three_failures(ctx, m
 
 
 @pytest.mark.asyncio
-async def test_summary_retries_cloudflare_timeout_during_fragment_recovery(ctx, monkeypatch):
+async def test_summary_direct_output_retry_survives_fragment_recovery(ctx, monkeypatch):
     from dataclasses import replace
 
     from local_shell_mcp.webui.agent_runtime import AgentContext, AgentLoopState
@@ -696,19 +696,19 @@ async def test_summary_retries_cloudflare_timeout_during_fragment_recovery(ctx, 
 
     async def summarize(_profile, messages, **kwargs):
         attempts.append((messages, kwargs['max_tokens']))
-        if len(attempts) == 1:
-            # Reasoning and visible output share the provider's completion cap.
-            # Never checkpoint the unterminated text from this attempt.
+        if len(attempts) <= 3:
+            # The full request, its direct-output retry and a smaller fragment
+            # can all exhaust the same nominal output cap.
             yield 'Uncommitted partial summary'
             yield ModelUsage('openai', 817253, 8192, reasoning_tokens=5959)
             yield ModelFinish('openai', 'length')
             return
-        if len(attempts) == 2:
+        if len(attempts) == 4:
             raise httpx.HTTPStatusError(
                 'Cloudflare gateway timeout', request=httpx.Request('POST', profile.url),
                 response=httpx.Response(524))
-        if len(attempts) == 3:
-            assert attempts[2][0] == attempts[1][0]
+        if len(attempts) == 5:
+            assert attempts[4][0] == attempts[3][0]
         yield 'Complete checkpoint.'
         yield ModelFinish('openai', 'stop')
 
@@ -717,15 +717,50 @@ async def test_summary_retries_cloudflare_timeout_during_fragment_recovery(ctx, 
                          profile=profile)
     state = AgentLoopState(AgentContext(profile, [], {'max_context_tokens': 1000000}), list(original))
     await runner._before_model(state)
-    assert len(attempts) >= 3
+    assert len(attempts) >= 5
     assert 'Complete checkpoint.' in state.messages[0]['content']
     assert all(limit == 8192 for _, limit in attempts)
-    assert 'consecutive fragment' in attempts[1][0][0]['content']
+    assert 'consecutive fragment' in attempts[2][0][0]['content']
+    assert all('Write the complete checkpoint now' in messages[-1]['content']
+               for messages, _ in attempts[1:])
     assert called_summary(store, run.run_id)
     with store.database.connect() as connection:
         checkpoint = json.loads(connection.execute(
             'SELECT state FROM runs WHERE id=?', (run.run_id,)).fetchone()[0])['summaryCheckpoint']
     assert 'Uncommitted partial summary' not in str(checkpoint)
+
+
+@pytest.mark.asyncio
+async def test_manual_summary_retries_reasoning_only_cutoff_with_direct_output(ctx, monkeypatch):
+    from dataclasses import replace
+
+    from local_shell_mcp.webui.providers import ModelFinish, ModelThought, ModelUsage
+
+    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', (0, 0))
+    db, store, _, base_profile = ctx
+    profile = replace(base_profile, max_output_tokens=8192)
+    run, _ = store.begin('a', {'text': 'Compact the original history'})
+    attempts = []
+
+    async def summarize(_profile, messages, **kwargs):
+        attempts.append((messages, kwargs['max_tokens']))
+        if len(attempts) == 1:
+            # A reasoning-only cutoff has no partial checkpoint to commit.
+            yield ModelThought('thinking', 'Reasoning consumed the completion allowance')
+            yield ModelUsage('openai', 4193, 8192, reasoning_tokens=8192)
+            yield ModelFinish('openai', 'length')
+            return
+        yield 'Complete manual checkpoint.'
+        yield ModelFinish('openai', 'stop')
+
+    runner = AgentRunner('a', run, db, store, scopes=set(), grant_expires=None,
+                         stream_tools=_empty_text, stream_text=summarize, on_text=_emit_noop,
+                         profile=profile)
+    history = [{'role': 'user', 'content': 'Important context ' * 100}]
+    assert await runner._manual_compact(history) == history
+    assert [limit for _, limit in attempts] == [8192, 8192]
+    assert 'Write the complete checkpoint now' in attempts[1][0][-1]['content']
+    assert called_summary(store, run.run_id)
 
 
 @pytest.mark.asyncio
