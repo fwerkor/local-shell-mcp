@@ -5,7 +5,6 @@ import {
   Button,
   OGDialog,
   OGDialogTemplate,
-  OGDialogTrigger,
   TooltipAnchor,
   useToastContext,
 } from '@librechat/client';
@@ -55,25 +54,30 @@ function DeleteMessageTurnButton({
   const label = localize('com_ui_message_turn_delete');
   return (
     <OGDialog open={open} onOpenChange={setOpen} triggerRef={triggerRef}>
-      <OGDialogTrigger asChild>
-        <TooltipAnchor
-          description={label}
-          render={
+      {/* Native disabled buttons cannot fire click, but the hit target falls back
+          to their parent. Put the hover fill and tooltip on that parent so the
+          disabled action still has the same pointer feedback as its neighbours. */}
+      <TooltipAnchor
+        description={label}
+        render={
+          <span className="inline-flex rounded-lg hover:bg-surface-hover" tabIndex={-1}>
             <Button
               data-context-action
               ref={triggerRef}
               variant="ghost"
               size="icon"
               aria-label={label}
+              aria-haspopup="dialog"
+              aria-expanded={open}
               className={hoverButtonClasses({ isLast, className: '' })}
               disabled={disabled || mutation.isLoading}
               onClick={() => setOpen(true)}
             >
               <Trash2 className="size-[19px]" aria-hidden="true" />
             </Button>
-          }
-        />
-      </OGDialogTrigger>
+          </span>
+        }
+      />
       <OGDialogTemplate
         showCloseButton={false}
         title={label}
