@@ -731,7 +731,8 @@ async def test_summary_direct_output_retry_survives_fragment_recovery(ctx, monke
 
 
 @pytest.mark.asyncio
-async def test_manual_summary_retries_reasoning_only_cutoff_with_direct_output(ctx, monkeypatch):
+async def test_manual_summary_retries_reasoning_only_cutoff_with_direct_output(
+        ctx, monkeypatch, isolated_controller_settings):
     from dataclasses import replace
 
     from local_shell_mcp.webui.providers import ModelFinish, ModelThought, ModelUsage
