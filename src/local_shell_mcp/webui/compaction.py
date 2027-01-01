@@ -24,6 +24,18 @@ class SummaryResponseError(ValueError):
         self.diagnostics = diagnostics
 
 
+class SummaryOutputLimitError(SummaryResponseError):
+    """Explicit or inferred cutoff before the checkpoint completed."""
+
+
+DIRECT_CHECKPOINT_INSTRUCTION = (
+    'Write the complete checkpoint now. Start directly with the checkpoint; '
+    'do not spend the generation budget on planning, analysis, or commentary. '
+    'Use compact bullets, merge repeated details, and prioritize exact identifiers, '
+    'decisions, and unfinished work. Output only the checkpoint.'
+)
+
+
 def _provider_capacity_problem(error: Exception) -> str:
     """Inspect only explicit request errors, never transport/authentication errors."""
     import httpx
