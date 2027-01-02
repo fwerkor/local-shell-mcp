@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Overskrifter",
   "com_lsm_mcp_registered": "Nestet MCP registrert",
   "com_lsm_mcp_connection_updated": "Tilkoblingen er oppdatert. Oppdater verktøy for å laste det nye endepunktet.",
+  "com_lsm_model_max_retries": "Nye forsøk på modellforespørsler",
+  "com_lsm_model_max_retries_description": "Antall nye forsøk etter den første forespørselen ved midlertidige feil før noe resultat. Standard {{default}}, maksimum {{maximum}}; 0 deaktiverer nye forsøk.",
   "com_lsm_settings_models": "Kanaler og modeller",
   "com_lsm_settings_title": "Kontrollerinnstillinger",
   "com_lsm_settings_description": "Administrer konfigurasjonsoverstyringer, validering og omstart av kontroller.",

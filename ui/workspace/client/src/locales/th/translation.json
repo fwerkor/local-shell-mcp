@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "ส่วนหัว",
   "com_lsm_mcp_registered": "ลงทะเบียน MCP ที่ซ้อนกันแล้ว",
   "com_lsm_mcp_connection_updated": "อัปเดตการเชื่อมต่อแล้ว รีเฟรชเครื่องมือเพื่อโหลดปลายทางใหม่",
+  "com_lsm_model_max_retries": "การลองคำขอโมเดลใหม่",
+  "com_lsm_model_max_retries_description": "จำนวนครั้งที่ลองใหม่หลังคำขอแรกเมื่อเกิดข้อผิดพลาดชั่วคราวก่อนมีผลลัพธ์ ค่าเริ่มต้น {{default}} สูงสุด {{maximum}}; 0 ปิดการลองใหม่",
   "com_lsm_settings_models": "ช่องและรุ่น",
   "com_lsm_settings_title": "การตั้งค่าคอนโทรลเลอร์",
   "com_lsm_settings_description": "จัดการการแทนที่การกำหนดค่า การตรวจสอบ และการรีสตาร์ทคอนโทรลเลอร์",

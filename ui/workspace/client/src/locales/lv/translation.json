@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Virsraksti",
   "com_lsm_mcp_registered": "Reģistrēts ligzdots MCP",
   "com_lsm_mcp_connection_updated": "Savienojums atjaunināts. Atsvaidziniet rīkus, lai ielādētu jauno galapunktu.",
+  "com_lsm_model_max_retries": "Modeļa pieprasījumu atkārtojumi",
+  "com_lsm_model_max_retries_description": "Atkārtojumu skaits pēc sākotnējā pieprasījuma īslaicīgas kļūmes gadījumā pirms jebkādas izvades. Noklusējums {{default}}, maksimums {{maximum}}; 0 atslēdz atkārtojumus.",
   "com_lsm_settings_models": "Kanāli un modeļi",
   "com_lsm_settings_title": "Kontrollera iestatījumi",
   "com_lsm_settings_description": "Pārvaldiet konfigurācijas ignorēšanu, validāciju un kontrollera restartēšanu.",

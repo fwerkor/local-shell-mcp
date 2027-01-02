@@ -85,6 +85,18 @@ async def test_startup_config_is_public_but_private_endpoints_require_auth(tmp_p
         }
         assert (await client.patch("/api/user/preferences", headers=alice,
                                    json={"theme": "light"})).json()["autoExpandTools"] is False
+        for value in (0, 30, 100):
+            saved = await client.patch("/api/user/preferences", headers=alice,
+                                       json={"modelMaxRetries": value})
+            assert saved.status_code == 200
+            assert saved.json()["modelMaxRetries"] == value
+            assert saved.json()["theme"] == "light"
+        for value in (-1, 101, 1.5, True, "30", [], {}):
+            rejected = await client.patch("/api/user/preferences", headers=alice,
+                                          json={"modelMaxRetries": value})
+            assert rejected.status_code == 422
+            assert "integer from 0 to 100" in rejected.text
+        assert (await client.get("/api/user/preferences", headers=alice)).json()["modelMaxRetries"] == 100
         assert (await client.patch("/api/user/preferences", json={"theme": "dark"})).status_code == 401
         assert (await client.get("/api/user/preferences", headers={"x-test-owner": "bob"})).json() == {}
         assert (await client.patch("/api/user/preferences", headers=alice,

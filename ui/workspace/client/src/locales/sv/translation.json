@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Rubriker",
   "com_lsm_mcp_registered": "Kapslad MCP registrerad",
   "com_lsm_mcp_connection_updated": "Anslutningen uppdaterad. Uppdatera verktyg för att ladda den nya slutpunkten.",
+  "com_lsm_model_max_retries": "Nya försök för modellförfrågningar",
+  "com_lsm_model_max_retries_description": "Antal nya försök efter den första förfrågan vid tillfälliga fel före något resultat. Standard {{default}}, max {{maximum}}; 0 stänger av nya försök.",
   "com_lsm_settings_models": "Kanaler & modeller",
   "com_lsm_settings_title": "Kontrollinställningar",
   "com_lsm_settings_description": "Hantera åsidosättningar av konfigurationer, validering och omstarter av kontroller.",

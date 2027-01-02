@@ -1,4 +1,5 @@
 import ConversationTitleSettings from './ConversationTitleSettings';
+import ModelRetrySetting from './ModelRetrySetting';
 import KeyboardShortcutsSettings from './KeyboardShortcuts';
 import ModelProviders from './ModelProviders';
 import ControllerSettings from './ControllerSettings';
@@ -215,6 +216,14 @@ export const registry: SettingEntry[] = [
       switchId: 'enterToSend',
       hoverCardText: 'com_nav_info_enter_to_send',
     }),
+  },
+  {
+    id: 'modelMaxRetries',
+    tab: CHAT,
+    section: 'sending',
+    labelKey: 'com_lsm_model_max_retries',
+    keywords: ['model', 'request', 'failure', 'retry', 'retries', '重试', '模型请求'],
+    Component: ModelRetrySetting,
   },
   {
     id: 'saveDrafts',

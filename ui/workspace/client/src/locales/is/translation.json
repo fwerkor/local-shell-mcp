@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Hausar",
   "com_lsm_mcp_registered": "Hreiður MCP skráð",
   "com_lsm_mcp_connection_updated": "Tenging uppfærð. Endurnýjaðu verkfæri til að hlaða nýja endapunktinum.",
+  "com_lsm_model_max_retries": "Endurtilraunir líkana beiðna",
+  "com_lsm_model_max_retries_description": "Fjöldi endurtilrauna eftir upphaflegu beiðni við tímabundin bilun áður en úttak kemur. Sjálfgefið {{default}}, hámark {{maximum}}; 0 slekkur á endurtilraunum.",
   "com_lsm_settings_models": "Rásir og módel",
   "com_lsm_settings_title": "Stillingar stjórnanda",
   "com_lsm_settings_description": "Hafa umsjón með hnekkingum á stillingum, staðfestingu og endurræsingu stjórnanda.",

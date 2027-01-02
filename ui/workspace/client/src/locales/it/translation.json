@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Intestazioni",
   "com_lsm_mcp_registered": "MCP nidificato registrato",
   "com_lsm_mcp_connection_updated": "Connessione aggiornata. Aggiorna gli strumenti per caricare il nuovo endpoint.",
+  "com_lsm_model_max_retries": "Nuovi tentativi delle richieste al modello",
+  "com_lsm_model_max_retries_description": "Numero di nuovi tentativi dopo la richiesta iniziale in caso di errore temporaneo prima di qualsiasi output. Predefinito {{default}}, massimo {{maximum}}; 0 disattiva i nuovi tentativi.",
   "com_lsm_settings_models": "Canali e modelli",
   "com_lsm_settings_title": "Impostazioni del controller",
   "com_lsm_settings_description": "Gestisci le sostituzioni della configurazione, la convalida e i riavvii del controller.",

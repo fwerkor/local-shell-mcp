@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 8bf71f16778c706db4c2be3029c9a4ab2e03f150fb24b44bbf6d5aed4599e14d -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Quản lý và khắc phục sự cố
 
@@ -46,7 +46,7 @@ Việc rollback không chỉ đơn thuần là thay đổi cấu hình của cơ
 
 ## Các dịch vụ có khả năng tái tạo lại quá trình xử lý lỗi.
 
-Trước khi mô hình bắt đầu phản hồi, các lỗi kết nối tạm thời và một số lỗi HTTP (408, 429, 500, 502, 503, 504) có thể được thử lại với thời gian chờ giới hạn. Các khoảng chờ thông thường hiện tại là 1, 2, 4, 8, 16, 30, 30 và 30 giây (tám lần thử lại sau yêu cầu đầu tiên). HTTP Retry-After có thể kéo dài khoảng chờ đến 120 giây; một số lỗi truyền phát thêm độ lệch ngẫu nhiên. Giới hạn thử lại áp dụng cho từng yêu cầu mô hình, không phải tổng số lần trong cả cuộc trò chuyện. Việc nén ngữ cảnh có cơ chế khôi phục riêng. Giới hạn tốc độ do hết tín dụng có thể kéo dài đến khi nhà cung cấp bổ sung hạn mức. Thử lại tự động không bảo đảm thành công và không làm gói đăng ký trở thành không giới hạn.
+Trước khi mô hình bắt đầu phản hồi, các lỗi kết nối tạm thời và một số lỗi HTTP (408, 429, 500, 502, 503, 504) có thể được thử lại với thời gian chờ giới hạn. Theo mặc định, tối đa 30 lần thử bổ sung được thực hiện sau yêu cầu ban đầu, với thời gian chờ 1, 2, 4, 8 và 16 giây, sau đó là 30 giây giữa các lần thử. Trong Cài đặt → Trò chuyện → Gửi, mỗi người dùng có thể đặt Số lần thử lại yêu cầu mô hình từ 0 đến 100; 0 tắt thử lại tự động. Giới hạn áp dụng riêng cho từng yêu cầu mô hình thông thường hoặc tóm tắt ngữ cảnh, không phải tổng số lần trong toàn bộ cuộc trò chuyện. HTTP Retry-After có thể kéo dài thời gian chờ đến 120 giây; một số lỗi truyền phát thêm độ lệch ngẫu nhiên. Nén ngữ cảnh cũng có cơ chế khôi phục thích ứng. Giới hạn tốc độ do hết tín dụng có thể kéo dài đến khi nhà cung cấp bổ sung hạn mức, vì vậy giới hạn cao hơn có thể làm tăng đáng kể thời gian trước khi yêu cầu thất bại cuối cùng. Thử lại tự động không bảo đảm thành công và không làm gói đăng ký trở thành không giới hạn.
 
 Sự gián đoạn trong quá trình xử lý yêu cầu khác với lỗi xảy ra trước khi hệ thống trả lời yêu cầu đầu tiên. Đừng tin tưởng vào việc tự động thực hiện lại các thao tác đã được thực hiện một phần. Hãy kiểm tra lại dữ liệu đã lưu và trạng thái bên ngoài trước khi tái gửi yêu cầu. Nếu quá trình xử lý vẫn đang diễn ra, hãy kết nối lại thay vì bắt đầu lại từ đầu. Nếu quá trình xử lý thất bại, hãy sử dụng các chức năng hồi phục hoặc tái gửi yêu cầu một cách phù hợp, hoặc bắt đầu một cuộc trò chuyện mới nếu cuộc trò chuyện ban đầu không thể tiếp tục được.
 

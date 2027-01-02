@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Tiêu đề",
   "com_lsm_mcp_registered": "Đã đăng ký MCP lồng nhau",
   "com_lsm_mcp_connection_updated": "Đã cập nhật kết nối. Làm mới các công cụ để tải điểm cuối mới.",
+  "com_lsm_model_max_retries": "Số lần thử lại yêu cầu mô hình",
+  "com_lsm_model_max_retries_description": "Số lần thử lại sau yêu cầu ban đầu khi có lỗi tạm thời trước bất kỳ đầu ra nào. Mặc định {{default}}, tối đa {{maximum}}; 0 tắt thử lại.",
   "com_lsm_settings_models": "Kênh & mô hình",
   "com_lsm_settings_title": "Cài đặt bộ điều khiển",
   "com_lsm_settings_description": "Quản lý ghi đè cấu hình, xác thực và khởi động lại bộ điều khiển.",

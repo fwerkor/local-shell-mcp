@@ -2923,6 +2923,8 @@
   "com_lsm_mcp_headers": "標頭",
   "com_lsm_mcp_registered": "嵌套 MCP 已註冊",
   "com_lsm_mcp_connection_updated": "連線已更新。刷新工具以載入新端點。",
+  "com_lsm_model_max_retries": "模型請求失敗重試次數",
+  "com_lsm_model_max_retries_description": "在產生任何輸出前遇到暫時性故障時，初始請求之後的額外重試次數。預設 {{default}}，最大 {{maximum}}；設為 0 可關閉自動重試。",
   "com_lsm_settings_models": "渠道與模型",
   "com_lsm_settings_title": "控制器設定",
   "com_lsm_settings_description": "管理配置覆蓋、驗證和控制器重新啟動。",

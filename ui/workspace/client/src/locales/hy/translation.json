@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Վերնագրեր",
   "com_lsm_mcp_registered": "Ներդրված MCP գրանցված է",
   "com_lsm_mcp_connection_updated": "Կապը թարմացվել է: Թարմացրեք գործիքները՝ նոր վերջնակետը բեռնելու համար:",
+  "com_lsm_model_max_retries": "Մոդելի հարցումների կրկն փորձեր",
+  "com_lsm_model_max_retries_description": "Կրկն փորձերի քանակը սկզբնական հարցումից հետո՝ ժամանակավոր սխալի և որևէ արդյունքից առաջ։ Լռելյայն {{default}}, առավելագույնը {{maximum}}. 0-ն անջատում է կրկն փորձերը։",
   "com_lsm_settings_models": "Ալիքներ և մոդելներ",
   "com_lsm_settings_title": "Կարգավորիչի կարգավորումներ",
   "com_lsm_settings_description": "Կառավարեք կազմաձևման անտեսումները, վավերացումը և վերահսկիչի վերագործարկումը:",

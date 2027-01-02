@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Cabeçalhos",
   "com_lsm_mcp_registered": "MCP aninhado registrado",
   "com_lsm_mcp_connection_updated": "Conexão atualizada. Atualize as ferramentas para carregar o novo endpoint.",
+  "com_lsm_model_max_retries": "Novas tentativas de solicitações ao modelo",
+  "com_lsm_model_max_retries_description": "Número de novas tentativas após a solicitação inicial em caso de falha temporária antes de qualquer saída. Padrão {{default}}, máximo {{maximum}}; 0 desativa as novas tentativas.",
   "com_lsm_settings_models": "Canais e modelos",
   "com_lsm_settings_title": "Configurações do controlador",
   "com_lsm_settings_description": "Gerencie substituições de configuração, validação e reinicializações do controlador.",

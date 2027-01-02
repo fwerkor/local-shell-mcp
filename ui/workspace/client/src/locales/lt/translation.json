@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Antraštės",
   "com_lsm_mcp_registered": "Įdėtas MCP užregistruotas",
   "com_lsm_mcp_connection_updated": "Ryšys atnaujintas. Atnaujinkite įrankius, kad įkeltumėte naują galinį tašką.",
+  "com_lsm_model_max_retries": "Modelio užklausų pakartojimai",
+  "com_lsm_model_max_retries_description": "Pakartojimų skaičius po pradinės užklausos įvykus laikinai klaidai prieš bet kokį išvedimą. Numatyta {{default}}, daugiausia {{maximum}}; 0 išjungia pakartojimus.",
   "com_lsm_settings_models": "Kanalai ir modeliai",
   "com_lsm_settings_title": "Valdiklio nustatymai",
   "com_lsm_settings_description": "Tvarkykite konfigūracijos nepaisymus, patvirtinimą ir valdiklio paleidimą iš naujo.",

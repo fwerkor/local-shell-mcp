@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Päised",
   "com_lsm_mcp_registered": "Pesastatud MCP registreeritud",
   "com_lsm_mcp_connection_updated": "Ühendust värskendati. Uue lõpp-punkti laadimiseks värskendage tööriistu.",
+  "com_lsm_model_max_retries": "Mudelipäringute uuesti proovimine",
+  "com_lsm_model_max_retries_description": "Uute katsete arv pärast esimest päringut ajutise vea korral enne väljundit. Vaikimisi {{default}}, maksimaalselt {{maximum}}; 0 lülitab uued katsed välja.",
   "com_lsm_settings_models": "Kanalid ja mudelid",
   "com_lsm_settings_title": "Kontrolleri sätted",
   "com_lsm_settings_description": "Hallake konfiguratsiooni alistamisi, valideerimist ja kontrolleri taaskäivitamist.",

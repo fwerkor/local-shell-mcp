@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 8bf71f16778c706db4c2be3029c9a4ab2e03f150fb24b44bbf6d5aed4599e14d -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Administração e resolução de problemas.
 
@@ -46,7 +46,7 @@ Não assuma que todos os erros do tipo HTTP vêm da mesma serviço. É necessár
 
 ## Tentativas de recuperação do provedor
 
-Antes de uma resposta do modelo começar, erros transitórios de conexão e determinados erros HTTP (408, 429, 500, 502, 503, 504) podem ser tratados com novas tentativas e espera limitada. Os intervalos normais atuais são de 1, 2, 4, 8, 16, 30, 30 e 30 segundos (oito novas tentativas após a solicitação inicial). HTTP Retry-After pode estender a espera até 120 segundos; certos erros de streaming adicionam variação aleatória. O limite de tentativas se aplica a cada solicitação ao modelo, não à conversa inteira. A compactação tem seu próprio mecanismo de recuperação. Um limite por créditos esgotados pode persistir até o provedor repor a cota. As novas tentativas automáticas não garantem sucesso nem tornam uma assinatura ilimitada.
+Antes de uma resposta do modelo começar, erros transitórios de conexão e determinados erros HTTP (408, 429, 500, 502, 503, 504) podem ser tratados com novas tentativas e espera limitada. Por padrão, até 30 tentativas adicionais seguem a solicitação inicial, com esperas de 1, 2, 4, 8 e 16 segundos e depois 30 segundos entre tentativas. Em Configurações → Chat → Envio, cada usuário pode definir Novas tentativas de solicitações ao modelo entre 0 e 100; 0 desativa as novas tentativas automáticas. O limite se aplica separadamente a cada solicitação comum ao modelo ou de resumo de contexto, não como um total de toda a conversa. HTTP Retry-After pode estender a espera até 120 segundos; certos erros de streaming adicionam variação aleatória. A compactação também possui recuperação adaptativa. Um limite por créditos esgotados pode persistir até o provedor repor a cota, portanto limites maiores podem aumentar muito o tempo até a falha definitiva. As novas tentativas automáticas não garantem sucesso nem tornam uma assinatura ilimitada.
 
 A interrupção durante o processo de execução difere de um erro que ocorre antes do primeiro evento de resposta. Não se deve confiar na reprodução automática de uma sequência de comandos parcialmente executada. É necessário verificar o histórico salvo e o estado externo antes de tentar novamente. Se o processo ainda estiver ativo, é melhor reconectar, em vez de iniciar um trabalho duplicado. Se o processo terminou com falha, use os controles de recuperação/repetição conforme apropriado, ou inicie um novo chat com uma transferência explícita do controle do processo original, caso este não possa continuar.
 

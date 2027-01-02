@@ -111,6 +111,12 @@ class AgentRunner:
         self.recovery_steers = recovery_steers
         self.on_tool_completed = on_tool_completed
         self.initial_parameters = parameters or {}
+        from .storage import WorkspaceRepository
+
+        preferences = WorkspaceRepository(self.database).setting(
+            self.owner, "user.preferences", {},
+        )
+        self.model_max_retries = agent_runtime.model_max_retries(preferences)
         self.ask_user_enabled, self.mcp_enabled = ask_user_enabled, mcp_enabled
         self.namespace, self.child_configs, self.selected_tools = namespace, child_configs, selected_tools
         self.resume_history, self.resume_namespace = resume_history, resume_namespace
@@ -1292,8 +1298,10 @@ class AgentRunner:
             if summary_context_rejected(error) and not getattr(error, 'summary_context_measured', False):
                 limits.reduce_context(estimated)
             logging.getLogger(__name__).warning('Full context summary failed; trying adaptive fragments (context=%s)', limits.context_limit)
-            if agent_runtime._retryable_model_error(error) and agent_runtime._MODEL_RETRY_DELAYS:
-                await self._wait_summary_retry(agent_runtime._model_retry_delay(error, 0))
+            if (agent_runtime._retryable_model_error(error)
+                    and agent_runtime._model_retry_delays(self.model_max_retries)):
+                delays = agent_runtime._model_retry_delays(self.model_max_retries)
+                await self._wait_summary_retry(agent_runtime._model_retry_delay(error, 0, delays))
             summary = await self._summarize_fragments(
                 profile, summary_messages[:-1], prior=prior, limits=limits,
                 prompt=prompt or DEFAULT_SUMMARIZATION_PROMPT,
@@ -1356,7 +1364,7 @@ class AgentRunner:
 
         # Partial text is never committed. Capacity adjustments are independent
         # of the normal transient retry budget and apply to subsequent fragments.
-        delays = agent_runtime._MODEL_RETRY_DELAYS if retry else ()
+        delays = agent_runtime._model_retry_delays(self.model_max_retries) if retry else ()
         failures = []
         attempt = 0
         adjustments = 0
@@ -1433,7 +1441,8 @@ class AgentRunner:
                     error.summary_attempts = tuple(failures)
                     raise
                 failures.append(error)
-                delay = agent_runtime._model_retry_delay(error, attempt) if transient else delays[attempt]
+                delay = (agent_runtime._model_retry_delay(error, attempt, delays)
+                         if transient else delays[attempt])
                 attempt += 1
                 logging.getLogger(__name__).warning(
                     'Context summary request failed (%s); retry %d/%d in %.1fs',
@@ -2369,6 +2378,7 @@ class AgentRunner:
             preflight_calls=self._preflight_model_calls,
             on_boundary=inject_steers, on_stream_chunk=should_seal_stream,
             on_model_retry=on_model_retry,
+            model_max_retries=self.model_max_retries,
             inject_controls=inject if self.task_control_host else None,
             should_preempt=(lambda: self.task_control_host.has_interrupt(self.task_control_id))
             if self.task_control_host and self.task_control_id else None,

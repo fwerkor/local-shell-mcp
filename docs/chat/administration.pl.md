@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 8bf71f16778c706db4c2be3029c9a4ab2e03f150fb24b44bbf6d5aed4599e14d -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Administracja i rozwiązywanie problemów
 
@@ -46,7 +46,7 @@ Nie zakłaniaj się, że wszystkie błędy HTTP pochodzą z tego samego serwisu.
 
 ## Ponowne próby i proces naprawczy przez dostawcę usług.
 
-Przed rozpoczęciem odpowiedzi modelu przejściowe błędy połączenia i wybrane błędy HTTP (408, 429, 500, 502, 503, 504) można ponawiać z ograniczonymi opóźnieniami. Obecne zwykłe opóźnienia wynoszą 1, 2, 4, 8, 16, 30, 30 i 30 sekund (osiem ponowień po pierwszym żądaniu). HTTP Retry-After może wydłużyć opóźnienie do 120 sekund; niektóre błędy strumieniowania dodają losowe odchylenie. Limit ponowień dotyczy pojedynczego żądania modelu, a nie całego czasu trwania rozmowy. Kompaktowanie ma własną ścieżkę odzyskiwania. Ograniczenie szybkości spowodowane wyczerpaniem kredytów może trwać do uzupełnienia limitu przez dostawcę. Automatyczne ponawianie nie gwarantuje powodzenia ani nie czyni subskrypcji nieograniczoną.
+Przed rozpoczęciem odpowiedzi modelu przejściowe błędy połączenia i wybrane błędy HTTP (408, 429, 500, 502, 503, 504) można ponawiać z ograniczonymi opóźnieniami. Domyślnie po początkowym żądaniu wykonywanych jest maksymalnie 30 dodatkowych prób z opóźnieniami 1, 2, 4, 8 i 16 sekund, a następnie 30 sekund między próbami. W Ustawienia → Czat → Wysyłanie każdy użytkownik może ustawić Ponowne próby żądań modelu od 0 do 100; 0 wyłącza automatyczne ponawianie. Limit obowiązuje osobno dla każdego zwykłego żądania modelu lub podsumowania kontekstu, a nie jako suma całej rozmowy. HTTP Retry-After może wydłużyć opóźnienie do 120 sekund; niektóre błędy strumieniowania dodają losowe odchylenie. Kompaktowanie ma także adaptacyjną ścieżkę odzyskiwania. Ograniczenie szybkości spowodowane wyczerpaniem kredytów może trwać do uzupełnienia limitu przez dostawcę, więc wyższy limit może znacznie wydłużyć czas do ostatecznej porażki. Automatyczne ponawianie nie gwarantuje powodzenia ani nie czyni subskrypcji nieograniczoną.
 
 Przerwanie procesu w trakcie jego trwania różni się od błędu, który wystąpił przed pierwszym momentem wydania odpowiedzi. Nie należy polegać na automatycznym powtórzeniu częściowo wykonanej operacji. Sprawdź zapisy historii i stan zewnętrzny przed ponownymi próbami. Jeśli proces nadal jest aktywny, należy połączyć się ponownie, a nie rozpocząć nową pracę. Jeśli proces zakończył się niepowodzeniem, należy użyć kontrolerów naprawy/ponownego prób w odpowiedni sposób, lub rozpocząć nowy proces, jeśli pierwszy nie może kontynuować.
 

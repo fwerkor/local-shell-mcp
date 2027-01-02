@@ -84,17 +84,43 @@ def _drop_rejected_tool_calls(messages: list[dict], call_ids: set[str]) -> None:
             message.pop("tool_calls", None)
 
 
-_MODEL_RETRY_DELAYS = (1, 2, 4, 8, 16, 30, 30, 30)
+DEFAULT_MODEL_MAX_RETRIES = 30
+MAX_MODEL_RETRIES = 100
+_MODEL_RETRY_DELAYS = (1, 2, 4, 8, 16) + (30,) * (DEFAULT_MODEL_MAX_RETRIES - 5)
 _MAX_RETRY_AFTER = 120
 
 
-def _model_retry_delay(error: Exception, attempt: int) -> float:
+def model_max_retries(preferences: object) -> int | None:
+    """Return an explicit, validated preference, or None for the runtime default."""
+    if not isinstance(preferences, dict) or preferences.get("modelMaxRetries") is None:
+        return None
+    value = preferences["modelMaxRetries"]
+    if type(value) is int and 0 <= value <= MAX_MODEL_RETRIES:
+        return value
+    return DEFAULT_MODEL_MAX_RETRIES
+
+
+def _model_retry_delays(max_retries: int | None = None) -> tuple[int, ...]:
+    if max_retries is None:
+        return _MODEL_RETRY_DELAYS
+    if type(max_retries) is not int or not 0 <= max_retries <= MAX_MODEL_RETRIES:
+        raise ValueError("Model retry count must be an integer from 0 to 100")
+    if max_retries <= len(_MODEL_RETRY_DELAYS):
+        return _MODEL_RETRY_DELAYS[:max_retries]
+    return _MODEL_RETRY_DELAYS + (_MODEL_RETRY_DELAYS[-1],) * (
+        max_retries - len(_MODEL_RETRY_DELAYS)
+    )
+
+
+def _model_retry_delay(
+    error: Exception, attempt: int, delays: tuple[int, ...] | None = None,
+) -> float:
     from datetime import datetime
     from email.utils import parsedate_to_datetime
 
     import httpx
 
-    delay = _MODEL_RETRY_DELAYS[attempt]
+    delay = (_MODEL_RETRY_DELAYS if delays is None else delays)[attempt]
     if isinstance(error, ProviderStreamError):
         # Parallel children should not all reconnect on the same boundary.
         import random
@@ -209,6 +235,7 @@ async def run_agent_loop(
     on_boundary: Callable[[AgentLoopState, str], Awaitable[bool]] | None = None,
     on_stream_chunk: Callable[[], Awaitable[bool]] | None = None,
     on_model_retry: Callable[[int, int, float, int | None], Awaitable[None]] | None = None,
+    model_max_retries: int | None = None,
 ) -> list[dict]:
     if state.completed:
         return state.messages
@@ -318,7 +345,8 @@ async def run_agent_loop(
         # Retry only an *empty* model attempt. Text and complete tool proposals
         # are observable, so replaying them could duplicate output or actions.
         # A new model attempt keeps the graph turn and completed tool results.
-        for attempt in range(len(_MODEL_RETRY_DELAYS) + 1):
+        retry_delays = _model_retry_delays(model_max_retries)
+        for attempt in range(len(retry_delays) + 1):
             received_event = False
             retry_delay = None
             source = stream_tools(context.profile, projected, tools=context.tools,
@@ -369,7 +397,7 @@ async def run_agent_loop(
                 unusable = error
                 calls.clear()
             except Exception as error:
-                if (attempt == len(_MODEL_RETRY_DELAYS) or received_event
+                if (attempt == len(retry_delays) or received_event
                         or not _retryable_model_error(error)):
                     raise
                 # Honor revocation and user interrupts even during backoff.
@@ -379,11 +407,11 @@ async def run_agent_loop(
                     break
                 import httpx
 
-                retry_delay = _model_retry_delay(error, attempt)
+                retry_delay = _model_retry_delay(error, attempt, retry_delays)
                 status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
                 diagnostic = type(error).__name__
                 log.warning("Model transport %s (HTTP %s) before first event; retry %d/%d in %.1fs (model=%s)",
-                            diagnostic, status, attempt + 1, len(_MODEL_RETRY_DELAYS),
+                            diagnostic, status, attempt + 1, len(retry_delays),
                             retry_delay, context.profile.model)
             finally:
                 close = getattr(source, "aclose", None)
@@ -392,7 +420,7 @@ async def run_agent_loop(
             if retry_delay is None:
                 break
             if on_model_retry is not None:
-                await on_model_retry(attempt + 1, len(_MODEL_RETRY_DELAYS), retry_delay, status)
+                await on_model_retry(attempt + 1, len(retry_delays), retry_delay, status)
             # Release the failed stream before waiting, and keep user steering
             # and permission revocation responsive throughout the backoff.
             remaining = retry_delay

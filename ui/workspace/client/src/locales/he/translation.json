@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "כותרות",
   "com_lsm_mcp_registered": "מקונן MCP רשום",
   "com_lsm_mcp_connection_updated": "החיבור עודכן. רענן כלים כדי לטעון את נקודת הקצה החדשה.",
+  "com_lsm_model_max_retries": "ניסיונות חוזרים לבקשות מודל",
+  "com_lsm_model_max_retries_description": "מספר הניסיונות החוזרים אחרי הבקשה הראשונה במקרה של כשל זמני לפני כל פלט. ברירת מחדל {{default}}, מקסימום {{maximum}}; 0 משביט ניסיונות חוזרים.",
   "com_lsm_settings_models": "ערוצים ודגמים",
   "com_lsm_settings_title": "הגדרות הבקר",
   "com_lsm_settings_description": "נהל עקיפות תצורה, אימות והפעלות מחדש של הבקר.",

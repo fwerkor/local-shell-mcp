@@ -44,6 +44,63 @@ async def _wait_tasks():
 
 
 @pytest.mark.asyncio
+async def test_model_retry_preference_applies_to_generation_and_summary(runtime, monkeypatch):
+    from local_shell_mcp.webui import agent_runtime
+    from local_shell_mcp.webui.context_budget import SummaryRequestLimits
+
+    _, database, store, profile = runtime
+    generation, _ = store.begin("local", {"text": "keep trying"})
+    async def emit(_text):
+        pass
+
+    arguments = dict(scopes=set(), grant_expires=None, stream_tools=None,
+                     stream_text=None, on_text=emit, profile=profile)
+    assert AgentRunner("local", generation, database, store, **arguments).model_max_retries is None
+    _repo().save_setting("local", "user.preferences", {"modelMaxRetries": 42})
+    runner = AgentRunner("local", generation, database, store, **arguments)
+    assert runner.model_max_retries == 42
+    requests = 0
+
+    async def fail_once(*args, **kwargs):
+        nonlocal requests
+        requests += 1
+        if requests <= 12:
+            raise httpx.RemoteProtocolError("temporary")
+        return "summary"
+
+    runner._request_summary_once = fail_once
+    runner._wait_summary_retry = lambda _delay: asyncio.sleep(0)
+    result = await runner._request_summary(
+        profile, [], SummaryRequestLimits(100_000, disable_reasoning=True),
+    )
+    assert result == "summary"
+    assert requests == 13
+
+    generation, _ = store.begin("local", {"text": "keep the model turn alive"})
+    attempts = 0
+
+    async def recover_after_twelve_failures(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 12:
+            raise httpx.RemoteProtocolError("temporary")
+        yield "recovered"
+
+    async def no_sleep(_seconds):
+        pass
+
+    monkeypatch.setattr(agent_runtime.asyncio, "sleep", no_sleep)
+    runner = AgentRunner("local", generation, database, store, **{
+        **arguments,
+        "stream_tools": recover_after_twelve_failures,
+        "stream_text": recover_after_twelve_failures,
+    })
+    history = await runner.run(store.history("local", generation.conversation_id))
+    assert attempts == 13
+    assert history[-1]["content"] == "recovered"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "dangerous", "all"])
 async def test_real_batch_edit_and_reject_resume_updates_only_reviewed_file(runtime, monkeypatch, mode):
     root, database, store, profile = runtime

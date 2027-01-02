@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "ماۋزۇلار",
   "com_lsm_mcp_registered": "Nested MCP تىزىملاتتى",
   "com_lsm_mcp_connection_updated": "ئۇلىنىش يېڭىلاندى. يېڭى ئاخىرقى نۇقتىنى يۈكلەيدىغان قوراللارنى يېڭىلاڭ.",
+  "com_lsm_model_max_retries": "مودېل تەلىپىنى قايتا سىناش",
+  "com_lsm_model_max_retries_description": "ھەرقانداق نەتىجە چىقىشتىن بۇرۇن ۋاقىتلىق خاتالىق يۈز بەرگەندە تۇنجى تەلەپتىن كېيىنكى قايتا سىناش سانى. سۈكۈتتىكى {{default}}، ئەڭ كۆپ {{maximum}}؛ 0 قايتا سىناشنى ئېتىۋېتىدۇ.",
   "com_lsm_settings_models": "قانال ۋە مودېل",
   "com_lsm_settings_title": "كونتروللىغۇچ تەڭشىكى",
   "com_lsm_settings_description": "سەپلىمە قاپلاشنى باشقۇرۇش ، دەلىللەش ۋە كونتروللىغۇچنى قايتا قوزغىتىش.",

@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "En-têtes",
   "com_lsm_mcp_registered": "Imbriqué MCP enregistré",
   "com_lsm_mcp_connection_updated": "Connexion mise à jour. Actualisez les outils pour charger le nouveau point de terminaison.",
+  "com_lsm_model_max_retries": "Nouvelles tentatives des requêtes au modèle",
+  "com_lsm_model_max_retries_description": "Nombre de nouvelles tentatives après la requête initiale en cas d’erreur temporaire avant toute sortie. Par défaut {{default}}, maximum {{maximum}} ; 0 désactive les nouvelles tentatives.",
   "com_lsm_settings_models": "Chaînes et modèles",
   "com_lsm_settings_title": "Paramètres du contrôleur",
   "com_lsm_settings_description": "Gérez les remplacements de configuration, la validation et les redémarrages du contrôleur.",

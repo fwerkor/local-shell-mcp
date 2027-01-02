@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Заголовки",
   "com_lsm_mcp_registered": "Зареєстровано вкладений MCP",
   "com_lsm_mcp_connection_updated": "Connection updated. Оновіть інструменти, щоб завантажити нову кінцеву точку.",
+  "com_lsm_model_max_retries": "Повторні спроби запитів до моделі",
+  "com_lsm_model_max_retries_description": "Кількість повторних спроб після початкового запиту за тимчасової помилки перед будь-яким виводом. Типово {{default}}, максимум {{maximum}}; 0 вимикає повторні спроби.",
   "com_lsm_settings_models": "Канали та моделі",
   "com_lsm_settings_title": "Налаштування контролера",
   "com_lsm_settings_description": "Керуйте заміною конфігурації, перевіркою та перезапуском контролера.",

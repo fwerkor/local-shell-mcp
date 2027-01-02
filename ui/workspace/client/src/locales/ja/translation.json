@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "ヘッダー",
   "com_lsm_mcp_registered": "ネストされた MCP が登録されました",
   "com_lsm_mcp_connection_updated": "接続が更新されました。ツールを更新して新しいエンドポイントをロードします。",
+  "com_lsm_model_max_retries": "モデルリクエストの再試行",
+  "com_lsm_model_max_retries_description": "何らかの出力が出る前の一時的な障害時に、初回リクエスト後に再試行する回数。デフォルト {{default}}、最大 {{maximum}}。0 で再試行を無効にします。",
   "com_lsm_settings_models": "チャンネルとモデル",
   "com_lsm_settings_title": "コントローラーの設定",
   "com_lsm_settings_description": "構成の上書き、検証、コントローラーの再起動を管理します。",
