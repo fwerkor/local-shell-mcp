@@ -9,6 +9,8 @@ LSM is an open-source machine-control MCP server and self-hosted agent harness. 
 
 Use this Skill to understand and improve LSM itself. It does not grant additional permissions or authorize changes to an installation. For an ordinary usage question, prefer existing tools and documentation rather than changing code.
 
+**Never restart or stop a live LSM Controller or its service without the user's explicit permission.** This includes `systemctl restart`, `service restart`, and `remote_manage(action='reset')` used as a substitute. Troubleshooting, tool errors, source changes, or administrative access do not imply permission. Diagnose with read-only checks first; if a restart may be necessary, ask the user and wait for approval.
+
 ## Start here
 
 1. Identify which component is affected: external MCP client, controller, hosted chat, remote Worker, frontend, provider, or packaging. Confirm the actual deployment version and target machine before making changes. Controller and Worker versions can differ.
@@ -29,4 +31,4 @@ Read with `skill_read` using the exact Skill name and reference path. The curren
 
 ## Boundaries
 
-Respect the user's current authorization, machine permissions and tool approvals. Do not disable authentication, approval, isolation, TLS or content filtering to make tests pass. Use disposable state and test credentials; never include tokens, private prompts, database contents or user paths in public issues, PRs, test fixtures or logs. Do not install untrusted executable plugins or reuse third-party subscription credentials outside authorized integrations. Do not restart, upgrade or migrate a live controller/Worker without authorization and a recovery plan.
+Respect the user's current authorization, machine permissions and tool approvals. Do not disable authentication, approval, isolation, TLS or content filtering to make tests pass. Use disposable state and test credentials; never include tokens, private prompts, database contents or user paths in public issues, PRs, test fixtures or logs. Do not install untrusted executable plugins or reuse third-party subscription credentials outside authorized integrations. Do not restart, upgrade or migrate a live controller/Worker without authorization and a recovery plan. Never treat a restart as a routine troubleshooting step.

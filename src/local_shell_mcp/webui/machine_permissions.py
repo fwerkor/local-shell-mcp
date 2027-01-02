@@ -203,6 +203,8 @@ def machine_access_context(owner: str, conversation_id: str, *, agent: dict | No
                            scopes: set[str], expires: int | None = None,
                            repo: Any = None, agent_only: bool = False) -> str:
     """Render the live native-machine ACL, not a grant or a history message."""
+    from ..tools import CONTROLLER_RESTART_AUTHORIZATION
+
     effective, default = effective_machine_access(
         owner, conversation_id, agent=agent, scopes=scopes, expires=expires, repo=repo, agent_only=agent_only,
     )
@@ -211,7 +213,7 @@ def machine_access_context(owner: str, conversation_id: str, *, agent: dict | No
         groups[level].append(name)
     execution_restricted = "shell:execute" not in scopes and bool(groups["write"])
     if not (groups["none"] or groups["read"] or default != "write" or execution_restricted):
-        return ""
+        return CONTROLLER_RESTART_AUTHORIZATION
     lines = ["Current native machine access restrictions (server-enforced):"]
     for level, label in (("none", "No access"), ("read", "Read-only"), ("write", "Read/write")):
         if groups[level]:
@@ -225,7 +227,7 @@ def machine_access_context(owner: str, conversation_id: str, *, agent: dict | No
                  "Use read-only inspection tools on read-only machines; do not run shell "
                  "commands, scripts, or other mutating operations on them. "
                  "Other tool-specific restrictions still apply.")
-    return "\n".join(lines)
+    return "\n".join(lines) + "\n" + CONTROLLER_RESTART_AUTHORIZATION
 
 
 def access_level(owner: str, conversation_id: str, machine: str, *, repo: Any = None) -> str:

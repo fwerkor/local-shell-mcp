@@ -414,7 +414,9 @@ def test_live_machine_context_is_provider_only(machine_agent):
     # object and canonical history still held by the running graph.
     agents.update("local", agent["id"], {"machine_permissions": {}})
     repo.save_setting("local", "agent.machine_policy.conversation." + cid, {})
-    assert runner._project_model_messages(state) == [*runner._conversation_context(), *history]
+    projected = runner._project_model_messages(state)
+    assert "Never restart the LSM Controller/service without the user's explicit permission" in projected[0]["content"]
+    assert projected[1:] == [*runner._conversation_context(), *history]
 
     agents.update("local", agent["id"], {"machine_default_permission": "read"})
     projected = runner._project_model_messages(state)
@@ -427,6 +429,9 @@ def test_machine_context_respects_principal_scopes(machine_agent):
     from local_shell_mcp.webui.machine_permissions import machine_access_context
 
     repo, cid, _, _ = machine_agent
+    unrestricted = machine_access_context("local", cid, agent=None, scopes=SCOPES, repo=repo)
+    assert "Never restart the LSM Controller/service without the user's explicit permission" in unrestricted
+    assert "diagnose read-only and ask first" in unrestricted
     context = machine_access_context("local", cid, agent=None,
                                      scopes={"shell:read"}, repo=repo)
     assert "Read-only: local" in context
