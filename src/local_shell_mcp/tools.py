@@ -406,15 +406,18 @@ def _oauth_security_scheme(scopes: list[str] | tuple[str, ...]) -> dict[str, Any
 
 
 NOAUTH_SECURITY_SCHEMES = [{"type": "noauth"}]
+CONTROLLER_RESTART_AUTHORIZATION = (
+    "Never restart the LSM Controller/service without the user's explicit permission; "
+    "diagnose read-only and ask first."
+)
 MCP_BASE_INSTRUCTIONS = (
-    "Skills: skill_list -> skill_load -> skill_read as needed. External MCP: "
-    "mcp_tool_search -> mcp_tool_inspect -> mcp_tool_call."
+    "Skills: skill_list -> skill_load -> skill_read. External MCP: "
+    "mcp_tool_search -> mcp_tool_inspect -> mcp_tool_call. " + CONTROLLER_RESTART_AUTHORIZATION
 )
 LOGICAL_SESSION_MCP_INSTRUCTIONS = (
-    "For substantive tool work, use one durable Logical Session. Start with "
-    "session_manage(action='start'); resume only an id from this conversation or user; never infer elsewhere. "
-    "Ordinary tools use logical_session_id; explicit-session tools use session_id. State the id after start/resume, "
-    "at checkpoints, and before ending. Persist progress via session_manage(action='report'). "
+    "For substantive tool work, use a durable Logical Session: session_manage(action='start'). "
+    "Resume only an id from this conversation or user, never infer. Tools use logical_session_id "
+    "(session_id for explicit-session tools). Report progress via session_manage(action='report'). "
 )
 MCP_INSTRUCTIONS = LOGICAL_SESSION_MCP_INSTRUCTIONS + MCP_BASE_INSTRUCTIONS
 

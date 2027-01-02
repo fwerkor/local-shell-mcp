@@ -23,6 +23,10 @@ def test_bundled_manual_available_without_installation(tmp_path, monkeypatch):
         assert "Developer manual" in record["description"]
         loaded = load_installed_skill(NAME)
         assert "https://github.com/fwerkor/local-shell-mcp" in loaded["content"]
+        assert "Never restart or stop a live LSM Controller" in loaded["content"]
+        assert "without the user's explicit permission" in loaded["content"]
+        assert "Diagnose with read-only checks first" in loaded["content"]
+        assert "ask the user and wait for approval" in loaded["content"]
         assert len(loaded["related_files"]) == 5
         for path in loaded["related_files"]:
             assert path in loaded["content"]

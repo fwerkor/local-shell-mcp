@@ -167,7 +167,7 @@ def test_mcp_instructions_describe_the_fixed_skill_flow(tmp_path, monkeypatch):
 
     instructions = build_mcp().instructions
 
-    assert "skill_list -> skill_load -> skill_read as needed" in instructions
+    assert "skill_list -> skill_load -> skill_read" in instructions
     assert "activate_skill__" not in instructions
 
 

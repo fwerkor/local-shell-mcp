@@ -103,12 +103,12 @@ async def test_mcp_metadata_for_chatgpt_developer_mode(tmp_path, monkeypatch):
     assert initialization.icons[0].mimeType == "image/svg+xml"
     instructions = mcp.instructions or ""
     assert len(instructions) <= 512
-    assert instructions.startswith("For substantive tool work, use one durable Logical Session")
-    assert "resume only an id from this conversation or user" in instructions
-    assert "never infer elsewhere" in instructions
-    assert "Ordinary tools use logical_session_id; explicit-session tools use session_id" in instructions
-    assert "State the id after start/resume, at checkpoints, and before ending" in instructions
-    assert "Persist progress via session_manage(action='report')" in instructions
+    assert "For substantive tool work, use a durable Logical Session" in instructions
+    assert "Resume only an id from this conversation or user, never infer" in instructions
+    assert "Tools use logical_session_id (session_id for explicit-session tools)" in instructions
+    assert "Report progress via session_manage(action='report')" in instructions
+    assert "Never restart the LSM Controller/service without the user's explicit permission" in instructions
+    assert "diagnose read-only and ask first" in instructions
 
     tools = {tool.name: tool for tool in await mcp.list_tools()}
     assert tools["environment_get"].meta["securitySchemes"][0]["type"] == "oauth2"

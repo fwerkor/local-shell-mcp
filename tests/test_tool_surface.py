@@ -167,7 +167,9 @@ async def test_logical_sessions_can_be_disabled_from_surface(tmp_path, monkeypat
     assert "logical_session_id" not in tools["run_shell"].inputSchema["properties"]
     assert "logical_session_id" not in tools["file_read"].inputSchema["properties"]
     assert "workspace_open" in tools
-    assert "Logical Session" not in (mcp._mcp_server.instructions or "")  # noqa: SLF001
+    instructions = mcp._mcp_server.instructions or ""  # noqa: SLF001
+    assert "Logical Session" not in instructions
+    assert "Never restart the LSM Controller/service without the user's explicit permission" in instructions
 
 
 @pytest.mark.asyncio
