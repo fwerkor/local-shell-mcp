@@ -227,7 +227,7 @@ def machine_access_context(owner: str, conversation_id: str, *, agent: dict | No
                  "Use read-only inspection tools on read-only machines; do not run shell "
                  "commands, scripts, or other mutating operations on them. "
                  "Other tool-specific restrictions still apply.")
-    return CONTROLLER_RESTART_AUTHORIZATION + "\n" + "\n".join(lines)
+    return "\n".join(lines) + "\n" + CONTROLLER_RESTART_AUTHORIZATION
 
 
 def access_level(owner: str, conversation_id: str, machine: str, *, repo: Any = None) -> str:
