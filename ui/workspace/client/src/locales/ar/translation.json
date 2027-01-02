@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "الرؤوس",
   "com_lsm_mcp_registered": "تم تسجيل MCP المتداخل",
   "com_lsm_mcp_connection_updated": "تم تحديث الاتصال. قم بتحديث الأدوات لتحميل نقطة النهاية الجديدة.",
+  "com_lsm_model_max_retries": "إعادة محاولات طلب النموذج",
+  "com_lsm_model_max_retries_description": "عدد إعادة المحاولات بعد الطلب الأول عند فشل مؤقت قبل ظهور أي مخرجات. الافتراضي {{default}}، والحد الأقصى {{maximum}}؛ يعني 0 تعطيل إعادة المحاولات.",
   "com_lsm_settings_models": "القنوات والنماذج",
   "com_lsm_settings_title": "إعدادات وحدة التحكم",
   "com_lsm_settings_description": "إدارة تجاوزات التكوين والتحقق من الصحة وإعادة تشغيل وحدة التحكم.",

@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Başlıklar",
   "com_lsm_mcp_registered": "Yuvalanmış MCP kayıtlı",
   "com_lsm_mcp_connection_updated": "Bağlantı güncellendi. Yeni uç noktayı yüklemek için araçları yenileyin.",
+  "com_lsm_model_max_retries": "Model isteklerini yeniden deneme",
+  "com_lsm_model_max_retries_description": "Herhangi bir çıktıdan önce geçici hata olduğunda ilk istekten sonraki yeniden deneme sayısı. Varsayılan {{default}}, en fazla {{maximum}}; 0 yeniden denemeyi kapatır.",
   "com_lsm_settings_models": "Kanallar ve modeller",
   "com_lsm_settings_title": "Denetleyici ayarları",
   "com_lsm_settings_description": "Yapılandırma geçersiz kılmalarını, doğrulamayı ve denetleyici yeniden başlatmalarını yönetin.",

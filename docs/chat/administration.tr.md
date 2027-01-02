@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 8bf71f16778c706db4c2be3029c9a4ab2e03f150fb24b44bbf6d5aed4599e14d -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Yönetim ve sorun giderme
 
@@ -46,7 +46,7 @@ Lütfen tüm HTTP hatalarının aynı hizmetten kaynaklandığını varsaymayın
 
 ## Sağlayıcıların yeniden deneme ve kurtarma işlemleri
 
-Model yanıtı başlamadan önce geçici bağlantı hataları ve belirli HTTP hataları (408, 429, 500, 502, 503, 504) sınırlı bekleme süreleriyle yeniden denenebilir. Güncel normal yeniden deneme gecikmeleri 1, 2, 4, 8, 16, 30, 30 ve 30 saniyedir (ilk istekten sonra sekiz yeniden deneme). HTTP Retry-After gecikmeyi 120 saniyeye kadar uzatabilir; bazı akış hataları rastgele sapma ekler. Yeniden deneme sınırı tüm sohbetin ömrüne değil, her bir model isteğine uygulanır. Bağlam sıkıştırmanın kendi kurtarma yolu vardır. Kredilerin tükenmesi nedeniyle hız sınırı, sağlayıcı kotayı yenileyene kadar devam edebilir. Otomatik yeniden deneme başarıyı garanti etmez ve aboneliği sınırsız yapmaz.
+Model yanıtı başlamadan önce geçici bağlantı hataları ve belirli HTTP hataları (408, 429, 500, 502, 503, 504) sınırlı bekleme süreleriyle yeniden denenebilir. Varsayılan olarak ilk istekten sonra en fazla 30 ek deneme yapılır; denemeler arasında önce 1, 2, 4, 8 ve 16 saniye, sonra 30 saniye beklenir. Ayarlar → Sohbet → Gönderme bölümünde her kullanıcı Model isteklerini yeniden deneme değerini 0–100 arasında ayarlayabilir; 0 otomatik yeniden denemeyi kapatır. Bu sınır her normal model veya bağlam özeti isteğine ayrı uygulanır, tüm sohbetin toplamı değildir. HTTP Retry-After beklemeyi 120 saniyeye kadar uzatabilir; bazı akış hataları rastgele sapma ekler. Bağlam sıkıştırmanın ayrıca uyarlanabilir kurtarma yolu vardır. Kredilerin tükenmesi nedeniyle hız sınırı sağlayıcı kotayı yenileyene kadar devam edebilir; bu nedenle daha yüksek sınırlar nihai hatadan önceki süreyi önemli ölçüde uzatabilir. Otomatik yeniden deneme başarıyı garanti etmez ve aboneliği sınırsız yapmaz.
 
 Ara sıra meydana gelen kesintiler, ilk yanıt verme olayından önceki hatalardan farklıdır. Kısmen gerçekleştirilmiş bir işlemin otomatik olarak yeniden çalıştırılmasına güvenmeyin. Yeniden denemeden önce kaydedilen verileri ve dış durumları kontrol edin. Eğer işlem hala devam ediyorsa, aynı işi tekrar yapmak yerine yeniden bağlantı kurun. Eğer işlem başarısız olduysa, chat kurtarma/yeniden deneme kontrollerini uygun şekilde kullanın; ya da orijinal işlemin devam edememesi durumunda yeni bir chat başlatın.
 

@@ -1,4 +1,4 @@
-<!-- i18n-source-sha256: 91fa7e8e41354be2761864ffe05d1efb85063953c79a40065ad61661cc15b836 -->
+<!-- i18n-source-sha256: 8bf71f16778c706db4c2be3029c9a4ab2e03f150fb24b44bbf6d5aed4599e14d -->
 <!-- Machine-assisted translation; English source is authoritative. -->
 # Pembuatan administrasi dan penanganan masalah yang muncul
 
@@ -46,7 +46,7 @@ Jangan menganggap bahwa semua kesalahan HTTP berasal dari satu layanan yang sama
 
 ## Proses percobaan dan pemulihan oleh penyedia layanan
 
-Sebelum respons model dimulai, galat koneksi sementara dan galat HTTP tertentu (408, 429, 500, 502, 503, 504) dapat dicoba ulang dengan waktu tunggu terbatas. Jeda percobaan ulang biasa saat ini adalah 1, 2, 4, 8, 16, 30, 30, dan 30 detik (delapan percobaan ulang setelah permintaan awal). HTTP Retry-After dapat memperpanjang jeda hingga 120 detik; galat streaming tertentu menambahkan variasi acak. Batas percobaan ulang berlaku untuk setiap permintaan model, bukan hitungan seumur percakapan. Kompaksi memiliki jalur pemulihannya sendiri. Pembatasan laju akibat kredit habis dapat bertahan hingga penyedia mengisi kuota kembali. Percobaan ulang otomatis tidak menjamin keberhasilan dan tidak membuat langganan tak terbatas.
+Sebelum respons model dimulai, galat koneksi sementara dan galat HTTP tertentu (408, 429, 500, 502, 503, 504) dapat dicoba ulang dengan waktu tunggu terbatas. Secara default, hingga 30 percobaan tambahan dilakukan setelah permintaan awal, dengan jeda 1, 2, 4, 8, dan 16 detik, kemudian 30 detik antarpercobaan. Di Pengaturan → Chat → Kirim, setiap pengguna dapat mengatur Percobaan ulang permintaan model dari 0 hingga 100; 0 menonaktifkan percobaan ulang otomatis. Batas ini berlaku terpisah untuk setiap permintaan model biasa atau ringkasan konteks, bukan total seluruh percakapan. HTTP Retry-After dapat memperpanjang jeda hingga 120 detik; galat streaming tertentu menambahkan variasi acak. Kompaksi juga memiliki pemulihan adaptif. Pembatasan laju akibat kredit habis dapat bertahan hingga penyedia mengisi kuota, sehingga batas lebih tinggi dapat memperpanjang waktu sebelum kegagalan akhir secara signifikan. Percobaan ulang otomatis tidak menjamin keberhasilan dan tidak membuat langganan tak terbatas.
 
 Interupsi yang terjadi di tengah proses berbeda dengan kesalahan yang terjadi sebelum terjadinya respons pertama. Jangan mengandalkan kembali urutan eksekusi alat tersebut secara otomatis. Periksa riwayat proses yang telah disimpan serta keadaan eksternal sebelum mencoba lagi. Jika proses masih berlangsung, hubungkan kembali sistem tersebut, bukan memulai proses yang sama dari awal. Jika proses berakhir dengan kegagalan, gunakan fitur pemulihan/percobaan yang tersedia, atau mulailah proses baru dengan cara yang sesuai, jika proses asli tidak dapat dilanjutkan.
 

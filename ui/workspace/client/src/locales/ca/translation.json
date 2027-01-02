@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Capçaleres",
   "com_lsm_mcp_registered": "MCP anidat registrat",
   "com_lsm_mcp_connection_updated": "Connexió actualitzada. Actualitzeu les eines per carregar el nou punt final.",
+  "com_lsm_model_max_retries": "Reintents de sol·licituds al model",
+  "com_lsm_model_max_retries_description": "Nombre de reintents després de la sol·licitud inicial quan hi ha un error temporal abans de qualsevol sortida. Per defecte {{default}}, màxim {{maximum}}; 0 desactiva els reintents.",
   "com_lsm_settings_models": "Canals i models",
   "com_lsm_settings_title": "Configuració del controlador",
   "com_lsm_settings_description": "Gestioneu les substitucions de configuració, la validació i els reinicis del controlador.",

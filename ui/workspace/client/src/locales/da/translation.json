@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Overskrifter",
   "com_lsm_mcp_registered": "Indlejret MCP registreret",
   "com_lsm_mcp_connection_updated": "Forbindelsen er opdateret. Opdater værktøjer for at indlæse det nye slutpunkt.",
+  "com_lsm_model_max_retries": "Forsøg på modelanmodninger igen",
+  "com_lsm_model_max_retries_description": "Antal nye forsøg efter den første anmodning ved midlertidige fejl før output. Standard {{default}}, maksimum {{maximum}}; 0 deaktiverer nye forsøg.",
   "com_lsm_settings_models": "Kanaler og modeller",
   "com_lsm_settings_title": "Controllerindstillinger",
   "com_lsm_settings_description": "Administrer konfigurationstilsidesættelser, validering og genstart af controller.",

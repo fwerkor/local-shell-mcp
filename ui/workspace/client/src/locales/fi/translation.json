@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Otsikot",
   "com_lsm_mcp_registered": "Sisäkkäinen MCP rekisteröity",
   "com_lsm_mcp_connection_updated": "Yhteys päivitetty. Päivitä työkalut ladataksesi uuden päätepisteen.",
+  "com_lsm_model_max_retries": "Mallipyyntöjen uudelleenyritykset",
+  "com_lsm_model_max_retries_description": "Uudelleenyritysten määrä alkuperäisen pyynnön jälkeen tilapäisen virhen sattuessa ennen tulostetta. Oletus {{default}}, enintään {{maximum}}; 0 poistaa uudelleenyritykset käytöstä.",
   "com_lsm_settings_models": "Kanavat ja mallit",
   "com_lsm_settings_title": "Ohjaimen asetukset",
   "com_lsm_settings_description": "Hallitse konfiguroinnin ohituksia, validointia ja ohjaimen uudelleenkäynnistystä.",

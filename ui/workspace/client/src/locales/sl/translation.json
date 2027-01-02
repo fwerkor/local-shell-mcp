@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Glave",
   "com_lsm_mcp_registered": "Ugnezdeni MCP registriran",
   "com_lsm_mcp_connection_updated": "Povezava posodobljena. Osvežite orodja, da naložite novo končno točko.",
+  "com_lsm_model_max_retries": "Ponovni poskusi zahtev modelu",
+  "com_lsm_model_max_retries_description": "Število ponovnih poskusov po prvi zahtevi ob začasni napaki pred kakršnim koli izhodom. Privzeto {{default}}, največ {{maximum}}; 0 onemogoči ponovne poskuse.",
   "com_lsm_settings_models": "Kanali in modeli",
   "com_lsm_settings_title": "Nastavitve krmilnika",
   "com_lsm_settings_description": "Upravljajte preglasitve konfiguracije, preverjanje in ponovne zagone krmilnika.",

@@ -2924,6 +2924,8 @@
   "com_lsm_mcp_headers": "Headers",
   "com_lsm_mcp_registered": "Nested MCP registered",
   "com_lsm_mcp_connection_updated": "Connection updated. Refresh tools to load the new endpoint.",
+  "com_lsm_model_max_retries": "Model request retries",
+  "com_lsm_model_max_retries_description": "Extra attempts after the initial request when a transient failure occurs before any output. Default {{default}}, maximum {{maximum}}; 0 disables automatic retries.",
   "com_lsm_settings_models": "Channels & models",
   "com_lsm_settings_title": "Controller settings",
   "com_lsm_settings_description": "Manage configuration overrides, validation and controller restarts.",

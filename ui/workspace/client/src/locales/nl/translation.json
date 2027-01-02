@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Kopteksten",
   "com_lsm_mcp_registered": "Geneste MCP geregistreerd",
   "com_lsm_mcp_connection_updated": "Verbinding bijgewerkt. Vernieuw tools om het nieuwe eindpunt te laden.",
+  "com_lsm_model_max_retries": "Nieuwe pogingen voor modelverzoeken",
+  "com_lsm_model_max_retries_description": "Aantal nieuwe pogingen na het eerste verzoek bij een tijdelijke fout vóór enige uitvoer. Standaard {{default}}, maximaal {{maximum}}; 0 schakelt nieuwe pogingen uit.",
   "com_lsm_settings_models": "Kanalen & modellen",
   "com_lsm_settings_title": "Controller-instellingen",
   "com_lsm_settings_description": "Beheer configuratieoverschrijvingen, validatie en herstart van de controller.",

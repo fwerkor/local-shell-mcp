@@ -474,11 +474,12 @@ async def test_reasoning_signature_and_redaction_are_kept_out_of_answer_text():
 
 
 @pytest.mark.asyncio
-async def test_default_eight_retries_keep_one_model_turn_and_emit_status(monkeypatch):
+async def test_default_thirty_retries_keep_one_model_turn_and_emit_status(monkeypatch):
     from local_shell_mcp.webui import agent_runtime
 
-    assert agent_runtime._MODEL_RETRY_DELAYS == (1, 2, 4, 8, 16, 30, 30, 30)
-    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', (0,) * 8)
+    assert agent_runtime.DEFAULT_MODEL_MAX_RETRIES == 30
+    assert agent_runtime._MODEL_RETRY_DELAYS == (1, 2, 4, 8, 16) + (30,) * 25
+    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', (0,) * 30)
     state = AgentLoopState(AgentContext(profile(), []), [])
     attempts = 0
     notices = []
@@ -486,7 +487,7 @@ async def test_default_eight_retries_keep_one_model_turn_and_emit_status(monkeyp
     async def stream(*args, **kwargs):
         nonlocal attempts
         attempts += 1
-        if attempts <= 8:
+        if attempts <= 30:
             request = httpx.Request('POST', 'https://example.invalid/chat')
             raise httpx.HTTPStatusError('gateway timeout', request=request,
                                         response=httpx.Response(504, request=request))
@@ -498,9 +499,67 @@ async def test_default_eight_retries_keep_one_model_turn_and_emit_status(monkeyp
     await run_agent_loop(state, stream_tools=forbidden, stream_text=stream,
                          dispatch=forbidden, on_text=lambda _: asyncio.sleep(0),
                          on_model_retry=notice)
-    assert attempts == 9 and state.model_turn == 1
-    assert notices == [(i, 8, 0, 504) for i in range(1, 9)]
+    assert attempts == 31 and state.model_turn == 1
+    assert notices == [(i, 30, 0, 504) for i in range(1, 31)]
     assert state.messages[-1]['content'] == 'ok'
+
+
+@pytest.mark.parametrize('preferences,expected', [
+    ({}, None),
+    ({'modelMaxRetries': None}, None),
+    ({'modelMaxRetries': 0}, 0),
+    ({'modelMaxRetries': 100}, 100),
+    ({'modelMaxRetries': 31}, 31),
+    ({'modelMaxRetries': -1}, 30),
+    ({'modelMaxRetries': 101}, 30),
+    ({'modelMaxRetries': True}, 30),
+    ({'modelMaxRetries': 1.5}, 30),
+    ({'modelMaxRetries': '30'}, 30),
+    (None, None),
+])
+def test_model_retry_preference_and_extended_backoff(preferences, expected):
+    from local_shell_mcp.webui import agent_runtime
+
+    retries = agent_runtime.model_max_retries(preferences)
+    assert retries == expected
+    delays = agent_runtime._model_retry_delays(retries)
+    assert len(delays) == (
+        agent_runtime.DEFAULT_MODEL_MAX_RETRIES if retries is None else retries
+    )
+    if retries is None:
+        assert delays == agent_runtime._MODEL_RETRY_DELAYS
+    elif retries == 100:
+        assert delays == (1, 2, 4, 8, 16) + (30,) * 95
+
+
+@pytest.mark.parametrize('retries', [-1, 101, True, 1.5, '30'])
+def test_runtime_rejects_invalid_retry_budget(retries):
+    from local_shell_mcp.webui import agent_runtime
+
+    with pytest.raises(ValueError, match='0 to 100'):
+        agent_runtime._model_retry_delays(retries)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('max_retries,expected_attempts', [(0, 1), (1, 2), (12, 13), (100, 101)])
+async def test_explicit_model_retry_budget_controls_attempts(max_retries, expected_attempts, monkeypatch):
+    from local_shell_mcp.webui import agent_runtime
+
+    monkeypatch.setattr(agent_runtime, '_MODEL_RETRY_DELAYS', (0,) * 100)
+    attempts = 0
+
+    async def stream(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        raise httpx.RemoteProtocolError('temporary upstream failure')
+        yield 'unreachable'
+
+    state = AgentLoopState(AgentContext(profile(), []), [])
+    with pytest.raises(httpx.RemoteProtocolError):
+        await run_agent_loop(state, stream_tools=forbidden, stream_text=stream,
+                             dispatch=forbidden, on_text=forbidden,
+                             model_max_retries=max_retries)
+    assert attempts == expected_attempts
 
 
 @pytest.mark.parametrize('value,expected', [('45', 45), ('999', 120),

@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Header",
   "com_lsm_mcp_registered": "MCP bersarang terdaftar",
   "com_lsm_mcp_connection_updated": "Koneksi diperbarui. Segarkan alat untuk memuat titik akhir baru.",
+  "com_lsm_model_max_retries": "Percobaan ulang permintaan model",
+  "com_lsm_model_max_retries_description": "Jumlah percobaan ulang setelah permintaan awal saat terjadi kegagalan sementara sebelum ada keluaran. Default {{default}}, maksimum {{maximum}}; 0 menonaktifkan percobaan ulang.",
   "com_lsm_settings_models": "Saluran & model",
   "com_lsm_settings_title": "Pengaturan pengontrol",
   "com_lsm_settings_description": "Kelola penggantian konfigurasi, validasi, dan mulai ulang pengontrol.",

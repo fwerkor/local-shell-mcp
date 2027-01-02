@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Überschriften",
   "com_lsm_mcp_registered": "Verschachtelter MCP registriert",
   "com_lsm_mcp_connection_updated": "Verbindung aktualisiert. Aktualisieren Sie die Tools, um den neuen Endpunkt zu laden.",
+  "com_lsm_model_max_retries": "Wiederholungen von Modellanfragen",
+  "com_lsm_model_max_retries_description": "Anzahl der Wiederholungen nach der ersten Anfrage bei einem vorübergehenden Fehler vor jeglicher Ausgabe. Standard {{default}}, Maximum {{maximum}}; 0 deaktiviert Wiederholungen.",
   "com_lsm_settings_models": "Kanäle und Modelle",
   "com_lsm_settings_title": "Controller-Einstellungen",
   "com_lsm_settings_description": "Verwalten Sie Konfigurationsüberschreibungen, Validierungen und Controller-Neustarts.",

@@ -2916,6 +2916,8 @@
   "com_lsm_mcp_headers": "Zaglavlja",
   "com_lsm_mcp_registered": "Registrovan ugniježđeni MCP",
   "com_lsm_mcp_connection_updated": "Veza je ažurirana. Osvježite alate za učitavanje nove krajnje točke.",
+  "com_lsm_model_max_retries": "Ponovni pokušaji zahtjeva modelu",
+  "com_lsm_model_max_retries_description": "Broj ponovnih pokušaja nakon početnog zahtjeva pri prolaznoj grešci prije bilo kakvog izlaza. Zadano {{default}}, najviše {{maximum}}; 0 isključuje ponovne pokušaje.",
   "com_lsm_settings_models": "Kanali i modeli",
   "com_lsm_settings_title": "Postavke kontrolera",
   "com_lsm_settings_description": "Upravljajte poništavanjem konfiguracije, provjerom valjanosti i ponovnim pokretanjem kontrolera.",

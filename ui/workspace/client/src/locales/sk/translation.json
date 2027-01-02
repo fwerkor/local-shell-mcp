@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Hlavičky",
   "com_lsm_mcp_registered": "Vnorené MCP zaregistrované",
   "com_lsm_mcp_connection_updated": "Pripojenie aktualizované. Obnovte nástroje na načítanie nového koncového bodu.",
+  "com_lsm_model_max_retries": "Opakovanie požiadaviek modelu",
+  "com_lsm_model_max_retries_description": "Počet opakovaní po počiatočnej požiadavke pri dočasnej chybe pred akýmkoľvek výstupom. Predvolené {{default}}, maximálne {{maximum}}; 0 vypína opakovanie.",
   "com_lsm_settings_models": "Kanály a modely",
   "com_lsm_settings_title": "Nastavenia ovládača",
   "com_lsm_settings_description": "Spravujte prepisy konfigurácie, overenie a reštarty ovládača.",

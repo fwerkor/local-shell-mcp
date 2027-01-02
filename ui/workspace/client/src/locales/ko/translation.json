@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "헤더",
   "com_lsm_mcp_registered": "중첩된 MCP가 등록되었습니다.",
   "com_lsm_mcp_connection_updated": "연결이 업데이트되었습니다. 새 엔드포인트를 로드하는 도구를 새로 고칩니다.",
+  "com_lsm_model_max_retries": "모델 요청 재시도",
+  "com_lsm_model_max_retries_description": "출력이 시작되기 전 일시적인 오류가 발생하면 첫 요청 후 재시도하는 횟수입니다. 기본값 {{default}}, 최대 {{maximum}}이며 0은 재시도를 끕니다.",
   "com_lsm_settings_models": "채널 및 모델",
   "com_lsm_settings_title": "컨트롤러 설정",
   "com_lsm_settings_description": "구성 재정의, 검증 및 컨트롤러 재시작을 관리합니다.",

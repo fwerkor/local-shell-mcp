@@ -201,6 +201,14 @@ async def preferences(request: Request):
     if request.method == "GET":
         return JSONResponse(repository.setting(owner, "user.preferences", {}))
     body = await _body(request)
+    if isinstance(body, dict) and body.get("modelMaxRetries") is not None:
+        from .agent_runtime import MAX_MODEL_RETRIES, model_max_retries
+
+        if model_max_retries(body) != body["modelMaxRetries"]:
+            raise HTTPException(
+                422,
+                detail=f"modelMaxRetries must be an integer from 0 to {MAX_MODEL_RETRIES}",
+            )
     if len(str(body).encode("utf-8")) > 128 * 1024:
         raise HTTPException(413, detail="Preferences are too large")
     if request.method == "PATCH":

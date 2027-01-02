@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Encabezados",
   "com_lsm_mcp_registered": "Anidado MCP registrado",
   "com_lsm_mcp_connection_updated": "Conexión actualizada. Actualice las herramientas para cargar el nuevo punto final.",
+  "com_lsm_model_max_retries": "Reintentos de solicitudes al modelo",
+  "com_lsm_model_max_retries_description": "Número de reintentos tras la solicitud inicial ante un fallo temporal antes de cualquier salida. Predeterminado {{default}}, máximo {{maximum}}; 0 desactiva los reintentos.",
   "com_lsm_settings_models": "Canales y modelos",
   "com_lsm_settings_title": "Configuración del controlador",
   "com_lsm_settings_description": "Administre anulaciones de configuración, validación y reinicios del controlador.",

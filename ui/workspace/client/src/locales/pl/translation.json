@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Nagłówki",
   "com_lsm_mcp_registered": "Zarejestrowany zagnieżdżony MCP",
   "com_lsm_mcp_connection_updated": "Połączenie zaktualizowane. Odśwież narzędzia, aby załadować nowy punkt końcowy.",
+  "com_lsm_model_max_retries": "Ponowne próby żądań modelu",
+  "com_lsm_model_max_retries_description": "Liczba ponownych prób po początkowym żądaniu przy błędzie przejściowym przed jakimkolwiek wynikiem. Domyślnie {{default}}, maksymalnie {{maximum}}; 0 wyłącza ponowne próby.",
   "com_lsm_settings_models": "Kanały i modele",
   "com_lsm_settings_title": "Ustawienia kontrolera",
   "com_lsm_settings_description": "Zarządzaj nadpisywaniem konfiguracji, sprawdzaniem poprawności i ponownym uruchamianiem kontrolera.",

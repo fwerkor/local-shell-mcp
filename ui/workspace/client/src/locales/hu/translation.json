@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Fejlécek",
   "com_lsm_mcp_registered": "Beágyazott MCP regisztrálva",
   "com_lsm_mcp_connection_updated": "Kapcsolat frissítve. Az új végpont betöltéséhez frissítse az eszközöket.",
+  "com_lsm_model_max_retries": "Modellkérések újrapróbálása",
+  "com_lsm_model_max_retries_description": "Az első kérés utáni újrapróbálkozások száma átmeneti hiba esetén, bármilyen kimenet előtt. Alapértelmezett {{default}}, legfeljebb {{maximum}}; 0 letiltja az újrapróbálkozást.",
   "com_lsm_settings_models": "Csatornák és modellek",
   "com_lsm_settings_title": "A vezérlő beállításai",
   "com_lsm_settings_description": "Kezelje a konfiguráció felülbírálását, az érvényesítést és a vezérlő újraindítását.",

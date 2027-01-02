@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "سرصفحه ها",
   "com_lsm_mcp_registered": "MCP تودرتو ثبت شد",
   "com_lsm_mcp_connection_updated": "اتصال به روز شد. ابزارها را برای بارگیری نقطه پایانی جدید بازخوانی کنید.",
+  "com_lsm_model_max_retries": "تلاش مجدد درخواست‌های مدل",
+  "com_lsm_model_max_retries_description": "تعداد تلاش‌های مجدد پس از درخواست اولیه هنگام خطای موقت و پیش از هر خروجی. پیش‌فرض {{default}}، حداکثر {{maximum}}؛ 0 تلاش مجدد را غیرفعال می‌کند.",
   "com_lsm_settings_models": "کانال ها و مدل ها",
   "com_lsm_settings_title": "تنظیمات کنترلر",
   "com_lsm_settings_description": "لغو تنظیمات، اعتبارسنجی و راه اندازی مجدد کنترلر را مدیریت کنید.",

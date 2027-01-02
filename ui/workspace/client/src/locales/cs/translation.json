@@ -2917,6 +2917,8 @@
   "com_lsm_mcp_headers": "Záhlaví",
   "com_lsm_mcp_registered": "Vnořený registr MCP",
   "com_lsm_mcp_connection_updated": "Připojení aktualizováno. Chcete-li načíst nový koncový bod, aktualizujte nástroje.",
+  "com_lsm_model_max_retries": "Opakování požadavků modelu",
+  "com_lsm_model_max_retries_description": "Počet opakování po počátečním požadavku při dočasné chybě před jakýmkoli výstupem. Výchozí {{default}}, maximum {{maximum}}; 0 opakování zakáže.",
   "com_lsm_settings_models": "Kanály a modely",
   "com_lsm_settings_title": "Nastavení ovladače",
   "com_lsm_settings_description": "Spravujte přepsání konfigurace, ověřování a restarty řadiče.",
